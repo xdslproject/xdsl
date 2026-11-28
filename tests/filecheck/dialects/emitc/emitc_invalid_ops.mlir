@@ -310,3 +310,43 @@ emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
 
 // CHECK: Unexpected attribute i32
 %v = "emitc.variable"() <{value = 42 : i32}> : () -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// VerbatimOp
+//===----------------------------------------------------------------------===//
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: expected '}' after unescaped '{' at end of string
+emitc.verbatim "{} + {} {" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "abc" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "{}" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "{} {} {}" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: expected '}' after unescaped '{'
+emitc.verbatim "{ " args %arg0, %arg1 : !emitc.ptr<i32>, i32
