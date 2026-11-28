@@ -26,6 +26,7 @@ from xdsl.dialects.emitc import (
     EmitC_SignedSizeT,
     EmitC_SizeT,
     EmitC_VariableOp,
+    EmitC_VerbatimOp,
     verify_initialization_attribute,
 )
 from xdsl.ir import Attribute
@@ -210,3 +211,47 @@ def test_variable_op_opaque_init():
     op.verify()
     assert op.value == value
     assert op.result.type == result_type
+
+
+def test_verbatim_op_init():
+    op = EmitC_VerbatimOp("typedef float f32;")
+
+    op.verify()
+    assert op.value == StringAttr("typedef float f32;")
+    assert not op.fmt_args
+
+    assert EmitC_VerbatimOp(
+        StringAttr("typedef float f32;")
+    ).is_structurally_equivalent(op)
+
+
+def test_verbatim_op_init_with_args():
+    lhs = create_ssa_value(EmitC_PointerType(i32))
+    rhs = create_ssa_value(EmitC_LValueType(i32))
+    op = EmitC_VerbatimOp("{} + {};", [lhs, rhs])
+
+    op.verify()
+    assert op.value == StringAttr("{} + {};")
+    assert tuple(op.fmt_args) == (lhs, rhs)
+
+
+def test_verbatim_op_parse_format_string():
+    lhs = create_ssa_value(EmitC_PointerType(i32))
+    rhs = create_ssa_value(EmitC_LValueType(i32))
+
+    assert EmitC_VerbatimOp("{} {{ {").parse_format_string() == ["{} {{ {"]
+
+    op = EmitC_VerbatimOp("{} + {}; {{ }", [lhs, rhs])
+    assert op.parse_format_string() == [None, " + ", None, "; ", "{", " }"]
+
+
+def test_verbatim_op_parse_format_string_unescaped_brace():
+    arg = create_ssa_value(i32)
+
+    with pytest.raises(VerifyException, match=r"expected '\}' after unescaped '\{'$"):
+        EmitC_VerbatimOp("{ ", [arg]).parse_format_string()
+
+    with pytest.raises(
+        VerifyException, match=r"expected '\}' after unescaped '\{' at end of string"
+    ):
+        EmitC_VerbatimOp("{} {", [arg]).parse_format_string()
