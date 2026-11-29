@@ -35,7 +35,9 @@ def offseted_block_clone(apply: ApplyOp, unroll_offset: Sequence[int]):
 
     offseted = region.clone().detach_block(0)
 
-    for op in offseted.ops:
+    # Walk the block so that accesses in nested regions, e.g. in an scf.if, are
+    # shifted too.
+    for op in offseted.walk():
         match op:
             case AccessOp():
                 if op.offset_mapping is None:
@@ -107,17 +109,21 @@ class StencilUnrollPattern(RewritePattern):
         unrolled_return = unrolled_block.last_op
         assert isinstance(unrolled_return, ReturnOp)
         assert unrolled_return is not None
+        copies_returned = [tuple(unrolled_return.operands)]
         for block in offsetted_blocks[1:]:
             for marg, arg in zip(unrolled_block.args, block.args):
                 arg.replace_all_uses_with(marg)
             for o in block.ops:
                 if o is block.last_op:
-                    unrolled_return.set_operands(
-                        [*unrolled_return.operands, *o.operands]
-                    )
+                    copies_returned.append(tuple(o.operands))
                     break
                 o.detach()
                 unrolled_block.insert_op_before(o, unrolled_return)
+        # The return takes the unrolled values of each result in turn: all the values
+        # of the first result, then all the values of the second, and so on.
+        unrolled_return.set_operands(
+            [value for values in zip(*copies_returned) for value in values]
+        )
         unrolled_return.unroll = IndexAttr.from_indices(*unroll)
         new_apply = ApplyOp(op.args, unrolled_block, res_types)
         rewriter.replace(op, new_apply)
