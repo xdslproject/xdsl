@@ -35,7 +35,9 @@ def offseted_block_clone(apply: ApplyOp, unroll_offset: Sequence[int]):
 
     offseted = region.clone().detach_block(0)
 
-    for op in offseted.ops:
+    # Walk the block so that accesses in nested regions, e.g. in an scf.if, are
+    # shifted too.
+    for op in offseted.walk():
         match op:
             case AccessOp():
                 if op.offset_mapping is None:
