@@ -411,6 +411,9 @@ class CslPrintContext:
         self.variables[val] = name
         return name
 
+    def _join_index_list(self, idxs: Sequence[str]) -> str:
+        return ", ".join(idxs) if idxs else "1"
+
     def _memref_type_to_string(self, val: SSAValue):
         """
         Generate the string representing the type of a memref.
@@ -434,7 +437,7 @@ class CslPrintContext:
                 idx += 1
             else:
                 dims.append(str(dim))
-        dims_str = ",".join(dims)
+        dims_str = self._join_index_list(dims)
         return f"[{dims_str}]{self.mlir_type_to_csl_type(type.element_type)}"
 
     def mlir_type_to_csl_type(self, type_attr: Attribute) -> str:
@@ -794,12 +797,16 @@ class CslPrintContext:
                 self.variables[res] = name.string_value()
             case memref.StoreOp(value=val, memref=arr, indices=idxs):
                 arr_name = self._get_variable_name_for(arr)
-                idx_args = ", ".join(map(self._get_variable_name_for, idxs))
+                idx_args = self._join_index_list(
+                    [self._get_variable_name_for(i) for i in idxs]
+                )
                 val_name = self._get_variable_name_for(val)
                 self.print(f"{arr_name}[{idx_args}] = {val_name};")
             case memref.LoadOp(memref=arr, indices=idxs, res=res):
                 arr_name = self._get_variable_name_for(arr)
-                idx_args = ", ".join(map(self._get_variable_name_for, idxs))
+                idx_args = self._join_index_list(
+                    [self._get_variable_name_for(i) for i in idxs]
+                )
                 # Use the array access syntax instead of copying the value out
                 self.variables[res] = f"({arr_name}[{idx_args}])"
             case csl.AddressOfOp(value=val, res=res):
