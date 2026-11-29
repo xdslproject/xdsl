@@ -351,3 +351,55 @@ func.func @simple_buffer(%arg0: !stencil.field<[-3,67]x[-3,67]x[-3,67]xf64>, %ar
 // CHECK-NEXT:      stencil.store %3 to %arg1(<[0, 0, 0], [64, 64, 60]>) : !stencil.temp<[0,64]x[0,64]x[0,60]xf64> to !stencil.field<[-3,67]x[-3,67]x[-3,67]xf64>
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
+
+// -----
+
+// Accesses in nested regions of the producer are shifted too.
+func.func @nested(%a: !stencil.field<[-4,12]x[-4,12]xf64>, %b: !stencil.field<[-4,12]x[-4,12]xf64>, %c: i1) {
+  %t = stencil.load %a : !stencil.field<[-4,12]x[-4,12]xf64> -> !stencil.temp<[-2,10]x[0,8]xf64>
+  %p = stencil.apply(%x = %t : !stencil.temp<[-2,10]x[0,8]xf64>, %cond = %c : i1) -> (!stencil.temp<[-1,9]x[0,8]xf64>) {
+    %v = scf.if %cond -> (f64) {
+      %u = stencil.access %x[1, 0] : !stencil.temp<[-2,10]x[0,8]xf64>
+      scf.yield %u : f64
+    } else {
+      %i = stencil.index 0 <[0, 0]>
+      %d = stencil.dyn_access %x[%i, %i] in <[0, 0]> : <[0, 0]> : !stencil.temp<[-2,10]x[0,8]xf64>
+      scf.yield %d : f64
+    }
+    stencil.return %v : f64
+  }
+  %q = stencil.apply(%y = %p : !stencil.temp<[-1,9]x[0,8]xf64>) -> (!stencil.temp<[0,8]x[0,8]xf64>) {
+    %l = stencil.access %y[-1, 0] : !stencil.temp<[-1,9]x[0,8]xf64>
+    %r = stencil.access %y[1, 0] : !stencil.temp<[-1,9]x[0,8]xf64>
+    %s = arith.addf %l, %r : f64
+    stencil.return %s : f64
+  }
+  stencil.store %q to %b(<[0, 0], [8, 8]>) : !stencil.temp<[0,8]x[0,8]xf64> to !stencil.field<[-4,12]x[-4,12]xf64>
+  func.return
+}
+
+// CHECK:         func.func @nested(%a: !stencil.field<[-4,12]x[-4,12]xf64>, %b: !stencil.field<[-4,12]x[-4,12]xf64>, %c: i1) {
+// CHECK-NEXT:      %t = stencil.load %a : !stencil.field<[-4,12]x[-4,12]xf64> -> !stencil.temp<[-2,10]x[0,8]xf64>
+// CHECK-NEXT:      %q = stencil.apply(%x = %t : !stencil.temp<[-2,10]x[0,8]xf64>, %cond = %c : i1) -> (!stencil.temp<[0,8]x[0,8]xf64>) {
+// CHECK-NEXT:        %v = scf.if %cond -> (f64) {
+// CHECK-NEXT:          %u = stencil.access %x[0, 0] : !stencil.temp<[-2,10]x[0,8]xf64>
+// CHECK-NEXT:          scf.yield %u : f64
+// CHECK-NEXT:        } else {
+// CHECK-NEXT:          %i = stencil.index 0 <[-1, 0]>
+// CHECK-NEXT:          %d = stencil.dyn_access %x[%i, %i] in <[-1, 0]> : <[-1, 0]> : !stencil.temp<[-2,10]x[0,8]xf64>
+// CHECK-NEXT:          scf.yield %d : f64
+// CHECK-NEXT:        }
+// CHECK-NEXT:        %v_1 = scf.if %cond -> (f64) {
+// CHECK-NEXT:          %u_1 = stencil.access %x[2, 0] : !stencil.temp<[-2,10]x[0,8]xf64>
+// CHECK-NEXT:          scf.yield %u_1 : f64
+// CHECK-NEXT:        } else {
+// CHECK-NEXT:          %i_1 = stencil.index 0 <[1, 0]>
+// CHECK-NEXT:          %d_1 = stencil.dyn_access %x[%i_1, %i_1] in <[1, 0]> : <[1, 0]> : !stencil.temp<[-2,10]x[0,8]xf64>
+// CHECK-NEXT:          scf.yield %d_1 : f64
+// CHECK-NEXT:        }
+// CHECK-NEXT:        %s = arith.addf %v, %v_1 : f64
+// CHECK-NEXT:        stencil.return %s : f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      stencil.store %q to %b(<[0, 0], [8, 8]>) : !stencil.temp<[0,8]x[0,8]xf64> to !stencil.field<[-4,12]x[-4,12]xf64>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
