@@ -177,7 +177,7 @@
 // CHECK-NEXT:        %cst_7 = arith.constant -4.000000e+00 : f64
 // CHECK-NEXT:        %87 = arith.mulf %83, %cst_7 : f64
 // CHECK-NEXT:        %88 = arith.addf %87, %86 : f64
-// CHECK-NEXT:        stencil.return %18, %17, %28, %27, %38, %37, %48, %47, %58, %57, %68, %67, %78, %77, %88, %87 unroll <[1, 8, 1]> : f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64
+// CHECK-NEXT:        stencil.return %18, %28, %38, %48, %58, %68, %78, %88, %17, %27, %37, %47, %57, %67, %77, %87 unroll <[1, 8, 1]> : f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64
 // CHECK-NEXT:      }
 // CHECK-NEXT:      stencil.store %6 to %4(<[0, 0, 0], [64, 64, 64]>) : !stencil.temp<[0,64]x[0,64]x[0,64]xf64> to !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
 // CHECK-NEXT:      func.return
@@ -292,3 +292,42 @@ func.func @nested(%a: !stencil.field<[-4,12]x[-4,12]xf64>, %b: !stencil.field<[-
 // NESTED-NEXT:      stencil.store %r to %b(<[0, 0], [8, 8]>) : !stencil.temp<[0,8]x[0,8]xf64> to !stencil.field<[-4,12]x[-4,12]xf64>
 // NESTED-NEXT:      func.return
 // NESTED-NEXT:    }
+
+// Results of different types: the return takes the 8 values of each result in turn.
+func.func @mixed_types(%a: !stencil.field<[-4,68]x[-4,68]xf64>, %b: !stencil.field<[-4,68]x[-4,68]xf64>, %c: !stencil.field<[-4,68]x[-4,68]xf32>) {
+  %t = stencil.load %a : !stencil.field<[-4,68]x[-4,68]xf64> -> !stencil.temp<[0,64]x[0,64]xf64>
+  %r1, %r2 = stencil.apply(%x = %t : !stencil.temp<[0,64]x[0,64]xf64>) -> (!stencil.temp<[0,64]x[0,64]xf64>, !stencil.temp<[0,64]x[0,64]xf32>) {
+    %v = stencil.access %x[0, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+    %w = arith.truncf %v : f64 to f32
+    stencil.return %v, %w : f64, f32
+  }
+  stencil.store %r1 to %b(<[0, 0], [64, 64]>) : !stencil.temp<[0,64]x[0,64]xf64> to !stencil.field<[-4,68]x[-4,68]xf64>
+  stencil.store %r2 to %c(<[0, 0], [64, 64]>) : !stencil.temp<[0,64]x[0,64]xf32> to !stencil.field<[-4,68]x[-4,68]xf32>
+  func.return
+}
+
+// CHECK:         func.func @mixed_types(%a: !stencil.field<[-4,68]x[-4,68]xf64>, %b: !stencil.field<[-4,68]x[-4,68]xf64>, %c: !stencil.field<[-4,68]x[-4,68]xf32>) {
+// CHECK-NEXT:      %t = stencil.load %a : !stencil.field<[-4,68]x[-4,68]xf64> -> !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:      %r1, %r2 = stencil.apply(%x = %t : !stencil.temp<[0,64]x[0,64]xf64>) -> (!stencil.temp<[0,64]x[0,64]xf64>, !stencil.temp<[0,64]x[0,64]xf32>) {
+// CHECK-NEXT:        %v = stencil.access %x[0, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w = arith.truncf %v : f64 to f32
+// CHECK-NEXT:        %v_1 = stencil.access %x[1, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w_1 = arith.truncf %v_1 : f64 to f32
+// CHECK-NEXT:        %v_2 = stencil.access %x[2, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w_2 = arith.truncf %v_2 : f64 to f32
+// CHECK-NEXT:        %v_3 = stencil.access %x[3, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w_3 = arith.truncf %v_3 : f64 to f32
+// CHECK-NEXT:        %v_4 = stencil.access %x[4, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w_4 = arith.truncf %v_4 : f64 to f32
+// CHECK-NEXT:        %v_5 = stencil.access %x[5, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w_5 = arith.truncf %v_5 : f64 to f32
+// CHECK-NEXT:        %v_6 = stencil.access %x[6, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w_6 = arith.truncf %v_6 : f64 to f32
+// CHECK-NEXT:        %v_7 = stencil.access %x[7, 0] : !stencil.temp<[0,64]x[0,64]xf64>
+// CHECK-NEXT:        %w_7 = arith.truncf %v_7 : f64 to f32
+// CHECK-NEXT:        stencil.return %v, %v_1, %v_2, %v_3, %v_4, %v_5, %v_6, %v_7, %w, %w_1, %w_2, %w_3, %w_4, %w_5, %w_6, %w_7 unroll <[8, 1]> : f64, f64, f64, f64, f64, f64, f64, f64, f32, f32, f32, f32, f32, f32, f32, f32
+// CHECK-NEXT:      }
+// CHECK-NEXT:      stencil.store %r1 to %b(<[0, 0], [64, 64]>) : !stencil.temp<[0,64]x[0,64]xf64> to !stencil.field<[-4,68]x[-4,68]xf64>
+// CHECK-NEXT:      stencil.store %r2 to %c(<[0, 0], [64, 64]>) : !stencil.temp<[0,64]x[0,64]xf32> to !stencil.field<[-4,68]x[-4,68]xf32>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
