@@ -787,8 +787,8 @@ csl.func @intptrcast(%p : !csl.ptr<i32, #csl<ptr_kind many>, #csl<ptr_const cons
 // CHECK-NEXT:   var v1 : [1]i16 = @zeros([1]i16);
 // CHECK-NEXT:   var v2 : [1]i16 = @constants([1]i16, const27);
 // CHECK-NEXT:   var v3 : [1]i32 = @constants([1]i32, 1);
-// CHECK-NEXT:   v1[1] = const27;
-// CHECK-NEXT:   return (v0[1]);
+// CHECK-NEXT:   v1[0] = const27;
+// CHECK-NEXT:   return (v0[0]);
 // CHECK-NEXT: }
 // CHECK-NEXT: {{ *}}
 // CHECK-NEXT: task data_task(arg : f32) void {

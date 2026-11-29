@@ -412,7 +412,7 @@ class CslPrintContext:
         return name
 
     def _join_index_list(self, idxs: Sequence[str]) -> str:
-        return ", ".join(idxs) if idxs else "1"
+        return ", ".join(idxs) if idxs else "0"
 
     def _memref_type_to_string(self, val: SSAValue):
         """
@@ -437,7 +437,7 @@ class CslPrintContext:
                 idx += 1
             else:
                 dims.append(str(dim))
-        dims_str = self._join_index_list(dims)
+        dims_str = ", ".join(dims) if dims else "1"
         return f"[{dims_str}]{self.mlir_type_to_csl_type(type.element_type)}"
 
     def mlir_type_to_csl_type(self, type_attr: Attribute) -> str:
