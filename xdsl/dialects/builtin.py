@@ -3469,16 +3469,14 @@ class DenseIntOrFPElementsAttr(
     def print_without_type(self, printer: Printer):
         printer.print_string("dense")
         length = len(self)
-        # Only the list form needs every value. The splat and hex forms skip the unpack.
-        data = self.get_values() if length <= 100 else ()
-        is_splat = length > 0 and self.is_splat()
+        data = self.get_values()
         shape = self.get_shape() if self.shape_is_complete else (length,)
         assert shape is not None, "If shape is complete, then it cannot be None"
         with printer.in_angle_brackets():
             if length == 0:
                 pass
-            elif is_splat:
-                self._print_one_elem(next(self.iter_values()), printer)
+            elif self.is_splat():
+                self._print_one_elem(data[0], printer)
             elif length > 100:
                 printer.print_string(f'"0x{self.data.data.hex().upper()}"')
             else:
