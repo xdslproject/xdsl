@@ -1,13 +1,13 @@
 from typing import cast
 
 from xdsl.dialects import stencil
-from xdsl.ir import Block, Region, SSAValue
+from xdsl.dialects.builtin import DenseArrayBase, i32
+from xdsl.ir import Region, SSAValue
 from xdsl.pattern_rewriter import (
     PatternRewriter,
     RewritePattern,
     op_type_rewrite_pattern,
 )
-from xdsl.rewriter import InsertPoint
 from xdsl.transforms.common_subexpression_elimination import cse
 
 
@@ -55,21 +55,17 @@ class ApplyUnusedOperands(RewritePattern):
         unused = {a for a in op_args if not a.uses}
         if not unused:
             return
-        bbargs = [a for a in op_args if a not in unused]
-        bbargs_type = [a.type for a in bbargs]
-        operands = [a for i, a in enumerate(op.args) if op_args[i] not in unused]
+        operands = [a for a, arg in zip(op.args, op_args) if arg not in unused]
+        dest = op.dest
 
         for arg in unused:
-            op.region.block.erase_arg(arg)
+            rewriter.erase_block_argument(arg)
 
-        new = stencil.ApplyOp(
-            operands,
-            block := Block(arg_types=bbargs_type),
-            [r.type for r in op.res],
+        op.set_operands((*operands, *dest))
+        op.properties["operandSegmentSizes"] = DenseArrayBase.from_list(
+            i32, (len(operands), len(dest))
         )
-
-        rewriter.inline_block(op.region.block, InsertPoint.at_start(block), block.args)
-        rewriter.replace(op, new)
+        rewriter.notify_op_modified(op)
 
 
 class ApplyUnusedResults(RewritePattern):
