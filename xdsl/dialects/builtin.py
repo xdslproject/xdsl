@@ -3411,6 +3411,13 @@ class DenseIntOrFPElementsAttr(
         Return whether or not this dense attribute is defined entirely
         by a single value (splat).
         """
+        raw = self.data.data
+        element_type = self.get_element_type()
+        if isinstance(element_type, IntegerType | IndexType):
+            size = element_type.compile_time_size
+            if raw and len(raw) % size == 0:
+                # Equal integers have equal packed bytes, so compare without unpacking.
+                return raw == raw[:size] * len(self)
         values = self.get_values()
         return values.count(values[0]) == len(values)
 
