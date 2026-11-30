@@ -444,6 +444,21 @@ def test_print_clashing_names():
     assert_print_op(module, expected)
 
 
+def test_print_empty_block_name_hint():
+    first = Block()
+    second = Block()
+    first.name_hint = "_0"
+    stream = StringIO()
+    printer = Printer(stream=stream)
+
+    assert printer.print_block_name(first) == "bb0"
+    printer.print_string(" ")
+    assert printer.print_block_name(second) == "bb1"
+    printer.print_string(" ")
+    assert printer.print_block_name(first) == "bb0"
+    assert stream.getvalue() == "^bb0 ^bb1 ^bb0"
+
+
 def test_print_custom_block_arg_name():
     block = Block(arg_types=[i32, i32])
     block.args[0].name_hint = "test"
@@ -1209,30 +1224,23 @@ def test_symbol_ref(attr: SymbolRefAttr, expected: str):
 
 
 def test_get_printed_name():
-    ctx = Context()
-    ctx.load_dialect(Builtin)
-
-    printer = Printer()
-    val = create_ssa_value(i32)
-
-    # Test printing without constraints
+    """Allocate numeric or hinted names and reuse them on subsequent prints."""
+    first = create_ssa_value(i32)
+    second = create_ssa_value(i32)
+    named = create_ssa_value(i32)
+    first.name_hint = "_0"
+    named.name_hint = "named"
     stream = StringIO()
-    printer.stream = stream
-    picked_name = printer.print_ssa_value(val)
-    assert f"%{picked_name}" == printer.stream.getvalue()
+    printer = Printer(stream=stream)
 
-    # Test printing when name has already been picked
-    stream = StringIO()
-    printer.stream = stream
-    picked_name = printer.print_ssa_value(val)
-    assert f"%{picked_name}" == printer.stream.getvalue()
-
-    # Test printing with name hint
-    val = create_ssa_value(i32)
-    val.name_hint = "foo"
-    printed = StringIO()
-    picked_name = Printer(printed).print_ssa_value(val)
-    assert f"%{picked_name}" == printed.getvalue()
+    assert printer.print_ssa_value(first) == "0"
+    printer.print_string(" ")
+    assert printer.print_ssa_value(second) == "1"
+    printer.print_string(" ")
+    assert printer.print_ssa_value(first) == "0"
+    printer.print_string(" ")
+    assert printer.print_ssa_value(named) == "named"
+    assert stream.getvalue() == "%0 %1 %0 %named"
 
 
 def test_delimiters():

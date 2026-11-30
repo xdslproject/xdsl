@@ -41,9 +41,7 @@ def insert_subview(
     `upper_bounds` the new shape.
     Any new operations should be inserted at `location`.
     """
-    name_hint_prefix = (
-        memref_val.name_hint + "_" if memref_val.name_hint is not None else ""
-    )
+    name_hint_prefix = memref_val.name_hint + "_" if memref_val.name_hint else ""
     apply_ops = tuple(
         affine.ApplyOp(
             dim_offsets,

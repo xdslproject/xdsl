@@ -291,7 +291,7 @@ def test_op_clone():
 
     assert b.results[0].name_hint == "name_hint"
     assert c.results[0].name_hint == "name_hint"
-    assert d.results[0].name_hint is None
+    assert d.results[0].name_hint == ""
 
 
 def test_op_clone_with_regions():
@@ -337,7 +337,7 @@ def test_op_clone_with_regions():
     assert tuple(name_hints(pa)) == ("ca0", "ca1", "a", "b")
     assert tuple(name_hints(pb)) == ("ca0", "ca1", "a", "b")
     assert tuple(name_hints(pc)) == ("ca0", "ca1", "a", "b")
-    assert tuple(name_hints(pd)) == (None, None, None, None)
+    assert tuple(name_hints(pd)) == ("", "", "", "")
 
 
 def test_op_clone_graph_region():
@@ -1184,18 +1184,24 @@ def test_replace_all_uses_with_self():
     assert set(u.operation for u in a.uses) == {b}
 
 
-def test_replace_by_if():
+@pytest.mark.parametrize("replacement_hint", ["", "replacement"])
+def test_replace_by_if(replacement_hint: str):
     a = create_ssa_value(i32)
+    a.name_hint = "source"
     b = test.TestOp((a,))
     c = test.TestOp((a,))
 
     assert set(u.operation for u in a.uses) == {b, c}
 
     d = create_ssa_value(i32)
+    d.name_hint = replacement_hint
     a.replace_uses_with_if(d, lambda u: u.operation is not c)
 
     assert set(u.operation for u in a.uses) == {c}
     assert set(u.operation for u in d.uses) == {b}
+    assert b.operands[0] is d
+    assert c.operands[0] is a
+    assert d.name_hint == (replacement_hint or "source")
 
 
 def test_same_block():
@@ -1405,23 +1411,23 @@ def test_repr():
 
     block_reprs = tuple(repr(block) for block in blocks)
     assert block_reprs == (
-        f"<Block {id(blocks[0])}(_args=(<BlockArgument[i32] name_hint: bb0arg, index: 0, uses: 2>,), num_ops=1)>",
-        f"<Block {id(blocks[1])}(_args=(<BlockArgument[i32] name_hint: None, index: 0, uses: 0>,), num_ops=1)>",
-        f"<Block {id(blocks[2])}(_args=(<BlockArgument[i32] name_hint: None, index: 0, uses: 0>,), num_ops=1)>",
+        f"<Block {id(blocks[0])}(_args=(<BlockArgument[i32] name_hint: 'bb0arg', index: 0, uses: 2>,), num_ops=1)>",
+        f"<Block {id(blocks[1])}(_args=(<BlockArgument[i32] name_hint: '', index: 0, uses: 0>,), num_ops=1)>",
+        f"<Block {id(blocks[2])}(_args=(<BlockArgument[i32] name_hint: '', index: 0, uses: 0>,), num_ops=1)>",
     )
 
     op_result_reprs = tuple(repr(result) for result in results)
     assert op_result_reprs == (
-        "<OpResult[i32] name_hint: op1res, index: 0, operation: test.termop, uses: 0>",
-        "<OpResult[i32] name_hint: None, index: 0, operation: test.termop, uses: 0>",
-        "<OpResult[i32] name_hint: None, index: 0, operation: test.termop, uses: 0>",
+        "<OpResult[i32] name_hint: 'op1res', index: 0, operation: test.termop, uses: 0>",
+        "<OpResult[i32] name_hint: '', index: 0, operation: test.termop, uses: 0>",
+        "<OpResult[i32] name_hint: '', index: 0, operation: test.termop, uses: 0>",
     )
 
     block_arg_reprs = tuple(repr(arg) for arg in args)
     assert block_arg_reprs == (
-        "<BlockArgument[i32] name_hint: bb0arg, index: 0, uses: 2>",
-        "<BlockArgument[i32] name_hint: None, index: 0, uses: 0>",
-        "<BlockArgument[i32] name_hint: None, index: 0, uses: 0>",
+        "<BlockArgument[i32] name_hint: 'bb0arg', index: 0, uses: 2>",
+        "<BlockArgument[i32] name_hint: '', index: 0, uses: 0>",
+        "<BlockArgument[i32] name_hint: '', index: 0, uses: 0>",
     )
 
     block_use_reprs = tuple(repr(use) for use in block_uses)

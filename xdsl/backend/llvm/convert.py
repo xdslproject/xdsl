@@ -151,7 +151,7 @@ def _convert_func(op: llvm.FuncOp, llvm_module: ir.Module):
 
     # Create all blocks first so that forward references work
     for i, block in enumerate(op.body.blocks):
-        llvm_block = func.append_basic_block(name=block.name_hint or "")
+        llvm_block = func.append_basic_block(name=block.name_hint)
         block_map[block] = llvm_block
         if i == 0:
             for arg, llvm_arg in zip(block.args, func.args):
