@@ -402,10 +402,10 @@ class CslPrintContext:
         if hint is None:
             hint = val.name_hint
 
-        if hint is not None and hint not in taken_names:
+        if hint and hint not in taken_names:
             name = hint
         else:
-            prefix = "v" if val.name_hint is None else val.name_hint
+            prefix = val.name_hint or "v"
             name = self._fresh_name(prefix, taken_names)
 
         self.variables[val] = name

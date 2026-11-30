@@ -56,7 +56,7 @@ class ScfForLowering(RewritePattern):
         cast_op_results(rewriter, op)
 
         new_op = rewriter.insert(x86_scf.ForOp(lb, ub, step, values, new_region))
-        if lb.name_hint is not None:
+        if lb.name_hint:
             new_op.iv_end.name_hint = f"{lb.name_hint}_end"
         rewriter.insertion_point = InsertPoint.after(op)
 

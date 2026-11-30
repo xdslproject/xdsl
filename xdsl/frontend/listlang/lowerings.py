@@ -15,10 +15,10 @@ from xdsl.rewriter import InsertPoint
 from xdsl.utils.hints import isa
 
 
-def _name_hint_ext(name_hint: str | None, extension: str) -> str | None:
-    if name_hint is None:
-        return None
-    if name_hint[0] != "_":
+def _name_hint_ext(name_hint: str, extension: str) -> str:
+    if not name_hint:
+        return ""
+    if not name_hint.startswith("_"):
         name_hint = "_" + name_hint
     return f"{name_hint}_{extension}"
 
