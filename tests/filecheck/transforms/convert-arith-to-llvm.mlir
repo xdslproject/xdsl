@@ -184,8 +184,6 @@ func.func @vector(%a : vector<4xi32>, %b : vector<[2]xf64>, %c : i1) {
 }
 
 // Discardable attributes are forwarded to the converted operations.
-// The custom format of `llvm.mlir.constant` does not print them, so they are checked in
-// the generic format.
 
 // CHECK-LABEL: func.func @discardable_attributes
 func.func @discardable_attributes(%a : i32, %b : f32) {
@@ -193,8 +191,7 @@ func.func @discardable_attributes(%a : i32, %b : f32) {
   %addi = arith.addi %a, %a {test.attr} : i32
   // CHECK-NEXT: %addf = llvm.fadd %b, %b {test.attr, fastmathFlags = #llvm.fastmath<fast>} : f32
   %addf = arith.addf %b, %b fastmath<fast> {test.attr} : f32
-  // CHECK-NEXT: %constant = llvm.mlir.constant(0 : i32) : i32
-  // GENERIC: %constant = "llvm.mlir.constant"() <{value = 0 : i32}> {test.attr} : () -> i32
+  // CHECK-NEXT: %constant = llvm.mlir.constant(0 : i32) {test.attr} : i32
   %constant = arith.constant {test.attr} 0 : i32
   // CHECK-NEXT: "test.op"(%addi, %addf, %constant) : (i32, f32, i32) -> ()
   "test.op"(%addi, %addf, %constant) : (i32, f32, i32) -> ()
