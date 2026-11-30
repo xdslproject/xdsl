@@ -62,10 +62,12 @@ class ApplyUnusedOperands(RewritePattern):
         for arg in unused:
             op.region.block.erase_arg(arg)
 
-        new = stencil.ApplyOp(
-            operands,
-            block := Block(arg_types=bbargs_type),
-            [r.type for r in op.res],
+        new = stencil.ApplyOp.build(
+            operands=[operands, op.dest],
+            regions=[Region(block := Block(arg_types=bbargs_type))],
+            result_types=[[r.type for r in op.res]],
+            properties=op.properties.copy(),
+            attributes=op.attributes.copy(),
         )
 
         rewriter.inline_block(op.region.block, InsertPoint.at_start(block), block.args)
