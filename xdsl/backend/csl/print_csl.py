@@ -291,11 +291,11 @@ class CslPrintContext:
             case UnitAttr():
                 return ""
             case DenseIntOrFPElementsAttr():
-                data = init.get_attrs()
-                assert len(data) == 1, (
-                    f"MemRef global initialiser has to have 1 value, got {len(data)}"
+                assert init.is_splat(), (
+                    f"MemRef global initialiser has to be a splat, got {init}"
                 )
-                return f" = @constants({type}, {self.attribute_value_to_str(data[0])})"
+                value = self.attribute_value_to_str(init.get_attrs()[0])
+                return f" = @constants({type}, {value})"
             case other:
                 return f"<unknown memref.global init type {other}>"
 
