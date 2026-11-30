@@ -206,6 +206,19 @@
     csl.return
   }
 
+  csl.func @zero_dim_memref() -> i16 {
+    %const1 = arith.constant 1 : i32
+    %1 = "csl.zeros"() <{is_const}> : () -> memref<i16>
+    %2 = "csl.zeros"() : () -> memref<i16>
+    %3 = "csl.constants"(%const1, %const27) : (i32, i16) -> memref<i16>
+    %4 = "csl.constants"(%const1, %const1) : (i32, i32) -> memref<i32>
+
+    %loaded = memref.load %1[] : memref<i16>
+    memref.store %const27, %2[] : memref<i16>
+
+    csl.return %loaded : i16
+  }
+
 
   csl.task @data_task(%arg: f32) attributes {kind = #csl<task_kind data>, id = 0 : ui5} {
     csl.return
@@ -770,6 +783,15 @@ csl.func @intptrcast(%p : !csl.ptr<i32, #csl<ptr_kind many>, #csl<ptr_const cons
 // CHECK-NEXT:   return;
 // CHECK-NEXT: }
 // CHECK-NEXT: {{ *}}
+// CHECK-NEXT: fn zero_dim_memref() i16 {
+// CHECK-NEXT:   const v0 : [1]i16 = @zeros([1]i16);
+// CHECK-NEXT:   var v1 : [1]i16 = @zeros([1]i16);
+// CHECK-NEXT:   var v2 : [1]i16 = @constants([1]i16, const27);
+// CHECK-NEXT:   var v3 : [1]i32 = @constants([1]i32, 1);
+// CHECK-NEXT:   v1[0] = const27;
+// CHECK-NEXT:   return (v0[0]);
+// CHECK-NEXT: }
+// CHECK-NEXT: {{ *}}
 // CHECK-NEXT: task data_task(arg : f32) void {
 // CHECK-NEXT:   return;
 // CHECK-NEXT: }
@@ -1054,7 +1076,7 @@ csl.func @intptrcast(%p : !csl.ptr<i32, #csl<ptr_kind many>, #csl<ptr_const cons
 // CHECK-EMPTY:
 // CHECK-NEXT: fn memref_alloc_bitcast(f : f32, i : i32) void {
 // CHECK-NEXT:   var alloc : [10]f32 = @zeros([10]f32);
-// CHECK-NEXT:   var alloca : [2,3]i16 = @zeros([2,3]i16);
+// CHECK-NEXT:   var alloca : [2, 3]i16 = @zeros([2, 3]i16);
 // CHECK-NEXT:   var dyn : [4]f32 = @zeros([4]f32);
 // CHECK-NEXT:   const f_to_i : i32 = @bitcast(i32, f);
 // CHECK-NEXT:   const i_to_f : f32 = @bitcast(f32, i);
