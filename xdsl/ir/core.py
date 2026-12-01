@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import warnings
 from abc import ABC, abstractmethod
 from collections.abc import (
     Callable,
@@ -507,22 +508,44 @@ _VALUE_NAME_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
 
 @dataclass(eq=False)
 class IRWithName(ABC):
-    _name: str | None = field(init=False, default=None)
+    _name: str = field(init=False, default="")
 
     @property
-    def name_hint(self) -> str | None:
+    def name_hint(self) -> str:
+        """
+        The preferred printed name, or an empty string for no hint.
+
+        Assign an empty string to clear the hint, and use truthiness to test whether
+        a hint is present. Assigning None is deprecated and also clears the hint.
+        A trailing numeric suffix is stripped when assigning a hint.
+        """
         return self._name
 
     @name_hint.setter
-    def name_hint(self, name: str | None):
+    def name_hint(self, name: str | None) -> None:
+        if name is None:
+            warnings.warn(
+                "Setting name_hint to None is deprecated. Use an empty string instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            name = ""
         self._name = self.extract_valid_name(name)
 
     @classmethod
-    def is_valid_name(cls, name: str | None):
+    def is_valid_name(cls, name: str | None) -> bool:
         """
-        Returns `True` if `name` is None or a valid name for an identifier.
+        Returns `True` for an empty hint or a valid non-numeric identifier.
+        Passing None is deprecated, but still returns `True`.
         """
-        return name is None or _VALUE_NAME_PATTERN.fullmatch(name)
+        if name is None:
+            warnings.warn(
+                "Passing None to is_valid_name is deprecated. Use an empty string instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            return True
+        return not name or _VALUE_NAME_PATTERN.fullmatch(name) is not None
 
     @overload
     @classmethod
@@ -530,16 +553,25 @@ class IRWithName(ABC):
 
     @overload
     @classmethod
+    @deprecated("Pass an empty string instead of None to extract_valid_name.")
     def extract_valid_name(cls, name: None) -> None: ...
 
     @classmethod
     def extract_valid_name(cls, name: str | None) -> str | None:
         """
         If the name is valid, extracts the name before an optional `_\\d+` suffix.
+        An empty string represents no hint. Passing None is deprecated and returns None.
         Raises ValueError otherwise.
         """
         if name is None:
+            warnings.warn(
+                "Passing None to extract_valid_name is deprecated. Use an empty string instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
             return
+        if not name:
+            return ""
         if _VALUE_NAME_PATTERN.fullmatch(name) is None:
             raise ValueError(
                 f"Invalid {cls.__name__} name format `{name}`.",
@@ -611,7 +643,7 @@ class SSAValue(
         for use in tuple(self.uses):
             use.operation.operands[use.index] = value
         # carry over name if possible
-        if value.name_hint is None:
+        if not value.name_hint:
             value.name_hint = self.name_hint
         assert self.first_use is None, "unexpected error in xdsl"
 
@@ -626,7 +658,7 @@ class SSAValue(
             if predicate(use):
                 use.operation.operands[use.index] = value
         # carry over name if possible
-        if value.name_hint is None:
+        if not value.name_hint:
             value.name_hint = self.name_hint
 
     def erase(self, safe_erase: bool = True) -> None:
@@ -686,7 +718,7 @@ class OpResult(SSAValue[AttributeCovT], Generic[AttributeCovT]):
     def __repr__(self) -> str:
         return (
             f"<{self.__class__.__name__}[{self.type}]"
-            f" name_hint: {self.name_hint},"
+            f" name_hint: {self.name_hint!r},"
             f" index: {self.index},"
             f" operation: {self.op.name},"
             f" uses: {self.uses.get_length()}>"
@@ -713,7 +745,7 @@ class BlockArgument(SSAValue[AttributeCovT], Generic[AttributeCovT]):
     def __repr__(self) -> str:
         return (
             f"<{self.__class__.__name__}[{self.type}]"
-            f" name_hint: {self.name_hint},"
+            f" name_hint: {self.name_hint!r},"
             f" index: {self.index},"
             f" uses: {self.uses.get_length()}>"
         )

@@ -46,3 +46,21 @@ func.func @unused_res(%f1: !stencil.field<[0,64]xf64>, %f2: !stencil.field<[0,64
 // CHECK-NEXT:      stencil.store %o1 to %of(<[0], [64]>) : !stencil.temp<?xf64> to !stencil.field<[0,64]xf64>
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
+
+// -----
+
+func.func @unused_operand_buffer(%a: !stencil.field<[-2,10]x[-2,10]xf64>, %b: !stencil.field<[-2,10]x[-2,10]xf64>, %o1: !stencil.field<[-2,10]x[-2,10]xf64>) {
+    stencil.apply(%x = %a : !stencil.field<[-2,10]x[-2,10]xf64>, %y = %b : !stencil.field<[-2,10]x[-2,10]xf64>) outs (%o1 : !stencil.field<[-2,10]x[-2,10]xf64>) {
+        %v = stencil.access %x[1, 0] : !stencil.field<[-2,10]x[-2,10]xf64>
+        stencil.return %v : f64
+    } to <[0, 0], [8, 8]>
+    func.return
+}
+
+// CHECK:         func.func @unused_operand_buffer(%a: !stencil.field<[-2,10]x[-2,10]xf64>, %b: !stencil.field<[-2,10]x[-2,10]xf64>, %o1: !stencil.field<[-2,10]x[-2,10]xf64>) {
+// CHECK-NEXT:      stencil.apply(%x = %a : !stencil.field<[-2,10]x[-2,10]xf64>) outs (%o1 : !stencil.field<[-2,10]x[-2,10]xf64>) {
+// CHECK-NEXT:        %v = stencil.access %x[1, 0] : !stencil.field<[-2,10]x[-2,10]xf64>
+// CHECK-NEXT:        stencil.return %v : f64
+// CHECK-NEXT:      } to <[0, 0], [8, 8]>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }

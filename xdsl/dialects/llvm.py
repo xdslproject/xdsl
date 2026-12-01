@@ -2578,9 +2578,12 @@ class ConstantOp(IRDLOperation):
         parser.parse_characters("(")
         value = cls.parse_value(parser)
         parser.parse_characters(")")
+        attrs = parser.parse_optional_attr_dict()
         parser.parse_characters(":")
         value_type = parser.parse_type()
-        return cls(value, value_type)
+        op = cls(value, value_type)
+        op.attributes |= attrs
+        return op
 
     def print(self, printer: Printer) -> None:
         with printer.in_parens():
@@ -2588,6 +2591,7 @@ class ConstantOp(IRDLOperation):
                 self.value.print_without_type(printer)
             else:
                 printer.print_attribute(self.value)
+        printer.print_op_attributes(self.attributes)
         printer.print_string(" : ")
         printer.print_attribute(self.result.type)
 
