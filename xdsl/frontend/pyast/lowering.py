@@ -235,13 +235,14 @@ class PyLowering:
     """
     The `py` values that stand for a number of values other than one, such as the
     results of a call or the elements of a tuple, with the operation that produced
-    them. These values can only be unpacked.
+    them. These values can only be unpacked, or for tuples, also passed to a call.
     """
 
     def lower(self, op: Operation) -> None:
         """Lower all `py` operations nested in `op`."""
         self._lower_regions(op)
-        for _, producer in self.packs.values():
+        # Erase the latest first, as it may use earlier ones, such as a tuple argument.
+        for _, producer in reversed(self.packs.values()):
             Rewriter.erase_op(producer)
         self.packs.clear()
 
@@ -257,13 +258,17 @@ class PyLowering:
     def _lower_op(self, op: Operation) -> None:
         if not isinstance(op, py.PyUnpackOp):
             for operand in op.operands:
-                if operand in self.packs:
-                    producer = self.packs[operand][1]
+                if operand not in self.packs:
+                    continue
+                producer = self.packs[operand][1]
+                if not isinstance(producer, py.PyBuildTupleOp):
+                    raise self._error(
+                        producer, "Expected an expression with exactly one result."
+                    )
+                if not isinstance(op, py.PyCallOp):
                     raise self._error(
                         producer,
-                        "Tuples are only supported when unpacked."
-                        if isinstance(producer, py.PyBuildTupleOp)
-                        else "Expected an expression with exactly one result.",
+                        "Tuples are only supported when unpacked or passed to a call.",
                     )
 
         match op:
@@ -383,10 +388,12 @@ class PyLowering:
 
     def _lower_call(self, op: py.PyCallOp) -> None:
         ir_op = resolve_callee(self.type_converter, op.callee.data, self._error_at(op))
+        # A tuple is passed to the constructor as a tuple of its elements.
+        values = [self.packs[arg][0] if arg in self.packs else arg for arg in op.args]
         keywords = op.keyword_names
-        num_positional = len(op.args) - len(keywords)
-        args = op.args[:num_positional]
-        kwargs = dict(zip(keywords, op.args[num_positional:], strict=True))
+        num_positional = len(values) - len(keywords)
+        args = values[:num_positional]
+        kwargs = dict(zip(keywords, values[num_positional:], strict=True))
         self._replace(op, ir_op(*args, **kwargs))
 
     def _lower_unpack(self, op: py.PyUnpackOp) -> None:

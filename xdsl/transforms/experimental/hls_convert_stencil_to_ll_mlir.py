@@ -860,7 +860,7 @@ class StencilStoreToSubview(RewritePattern):
                 sizes,
                 [1] * len(sizes),
             )
-            name = None
+            name = ""
             if subview.source.name_hint:
                 name = subview.source.name_hint + "_storeview"
             subview.result.name_hint = name

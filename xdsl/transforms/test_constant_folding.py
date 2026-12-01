@@ -251,7 +251,7 @@ class TestSpecialisedConstantFoldingPass(ModulePass):
                         ## Newly constructed `ErasedSSAValue`s have no uses, so can
                         ## elide copying its uses
                         # carry over name if possible
-                        if replace_value.name_hint is None:
+                        if not replace_value.name_hint:
                             replace_value.name_hint = result.name_hint
                     rewriter_has_done_action = True
 

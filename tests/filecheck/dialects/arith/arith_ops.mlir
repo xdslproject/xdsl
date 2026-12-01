@@ -233,6 +233,10 @@
 
 // CHECK-NEXT: %trunci = arith.trunci %lhsi64 : i64 to i32
 
+%trunci_overflow = "arith.trunci"(%lhsi64) <{overflowFlags = #arith.overflow<nsw, nuw>}> : (i64) -> i32
+
+// CHECK-NEXT: %trunci_overflow = arith.trunci %lhsi64 overflow<nsw,nuw> : i64 to i32
+
 %cmpf = "arith.cmpf"(%lhsf32, %rhsf32) {"predicate" = 2 : i64} : (f32, f32) -> i1
 
 // CHECK-NEXT: %cmpf = arith.cmpf ogt, %lhsf32, %rhsf32 : f32

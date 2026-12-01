@@ -163,7 +163,7 @@ try:
     kept_tuple.module
 except CodeGenerationException as error:
     print(error.msg)
-# CHECK: Tuples are only supported when unpacked.
+# CHECK: Tuples are only supported when unpacked or passed to a call.
 
 
 @ctx.parse_program

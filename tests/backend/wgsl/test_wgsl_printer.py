@@ -9,6 +9,17 @@ lhs_op = test.TestOp(result_types=[IndexType()])
 rhs_op = test.TestOp(result_types=[IndexType()])
 
 
+def test_empty_name_hint():
+    first = create_ssa_value(i32)
+    second = create_ssa_value(i32)
+    first.name_hint = "_0"
+    printer = WGSLPrinter()
+
+    assert printer.wgsl_name(first) == "v0"
+    assert printer.wgsl_name(second) == "v1"
+    assert printer.wgsl_name(first) == "v0"
+
+
 def test_printer_name_state_is_isolated():
     first = WGSLPrinter()
     second = WGSLPrinter()

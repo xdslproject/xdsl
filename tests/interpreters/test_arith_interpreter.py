@@ -1,6 +1,6 @@
 import operator
 from collections.abc import Callable
-from math import copysign, isnan
+from math import copysign, inf, isnan, nan
 from typing import Literal
 
 import pytest
@@ -34,23 +34,30 @@ from xdsl.dialects.arith import (
     XOrIOp,
 )
 from xdsl.dialects.builtin import (
+    AnyFloat,
+    Float32Type,
     FloatAttr,
     IndexType,
     IntegerAttr,
     IntegerType,
     ModuleOp,
     VectorType,
+    f16,
+    f32,
     f64,
     i1,
     i8,
+    i16,
     i32,
     i64,
 )
 from xdsl.interpreter import Interpreter
 from xdsl.interpreters.arith import ArithFunctions
+from xdsl.interpreters.builtin import scalar_attr
 from xdsl.interpreters.shaped_array import ShapedArray
 from xdsl.interpreters.utils.ptr import TypedPtr
 from xdsl.utils.exceptions import InterpretationError
+from xdsl.utils.hints import isa
 
 interpreter = Interpreter(ModuleOp([]), index_bitwidth=64)
 interpreter.register_implementations(ArithFunctions())
@@ -1043,3 +1050,147 @@ def test_float_to_int_poison(
 
     with pytest.raises(InterpretationError, match="Cannot convert"):
         interpreter.run_op(op, (FloatAttr(value, f64),))
+
+
+@pytest.mark.parametrize(
+    "lhs_value,rhs_value,sum_value,overflow",
+    [
+        (5, 3, 8, 0),
+        # i8 values are signless: 100 + 100 = 200 fits in 8 unsigned bits
+        (100, 100, 200, 0),
+        (-1, 1, 0, 1),
+        (-56, 100, 44, 1),
+    ],
+)
+def test_i8_addui_extended(
+    lhs_value: int, rhs_value: int, sum_value: int, overflow: int
+):
+    lhs = test.TestOp(result_types=[i8])
+    rhs = test.TestOp(result_types=[i8])
+    op = arith.AddUIExtendedOp(lhs, rhs)
+    op.verify()
+
+    ret = interpreter.run_op(
+        op, (IntegerAttr(lhs_value, i8), IntegerAttr(rhs_value, i8))
+    )
+
+    assert ret == (IntegerAttr(sum_value, i8), IntegerAttr(overflow, i1))
+
+
+@pytest.mark.parametrize(
+    "op_type,lhs_value,rhs_value,low,high",
+    [
+        (arith.MulUIExtendedOp, 3, 5, 15, 0),
+        (arith.MulUIExtendedOp, 16, 16, 0, 1),
+        # 255 * 255 = 0xFE01
+        (arith.MulUIExtendedOp, 255, 255, 1, 254),
+        (arith.MulSIExtendedOp, -1, -1, 1, 0),
+        # 100 * 100 = 0x2710
+        (arith.MulSIExtendedOp, 100, 100, 16, 39),
+        (arith.MulSIExtendedOp, -128, 2, 0, -1),
+        (arith.MulSIExtendedOp, -3, 5, -15, -1),
+    ],
+)
+def test_i8_mul_extended(
+    op_type: type[arith.MulUIExtendedOp | arith.MulSIExtendedOp],
+    lhs_value: int,
+    rhs_value: int,
+    low: int,
+    high: int,
+):
+    lhs = test.TestOp(result_types=[i8])
+    rhs = test.TestOp(result_types=[i8])
+    op = op_type(lhs.res[0], rhs.res[0])
+    op.verify()
+
+    ret = interpreter.run_op(
+        op, (IntegerAttr(lhs_value, i8), IntegerAttr(rhs_value, i8))
+    )
+
+    assert ret == (IntegerAttr(low, i8), IntegerAttr(high, i8))
+
+
+@pytest.mark.parametrize(
+    "value,input_type,result_type,result",
+    [
+        (1.0, f32, i32, 0x3F800000),
+        (0x3F800000, i32, f32, 1.0),
+        (-0.0, f64, i64, -(1 << 63)),
+        (0x7FF0000000000000, i64, f64, inf),
+        (0x3C00, i16, f16, 1.0),
+        # Same bits, different interpretation: 0xC000 is f16 -2.0 and i16 -0x4000
+        (-2.0, f16, i16, -0x4000),
+        (-1, i64, IndexType(), -1),
+    ],
+)
+def test_bitcast(
+    value: int | float,
+    input_type: IntegerType | IndexType | AnyFloat,
+    result_type: IntegerType | IndexType | AnyFloat,
+    result: int | float,
+):
+    op = arith.BitcastOp(test.TestOp(result_types=[input_type]).res[0], result_type)
+    op.verify()
+
+    assert interpreter.run_op(
+        op, (scalar_attr(value, input_type, interpreter.index_bitwidth),)
+    ) == (scalar_attr(result, result_type, interpreter.index_bitwidth),)
+
+
+def test_bitcast_index_of_a_different_bitwidth():
+    interpreter = Interpreter(ModuleOp([]), index_bitwidth=32)
+    interpreter.register_implementations(ArithFunctions())
+    op = arith.BitcastOp(test.TestOp(result_types=[IndexType()]).res[0], i64)
+    op.verify()
+
+    with pytest.raises(InterpretationError, match="Cannot bitcast index to i64"):
+        interpreter.run_op(op, (IntegerAttr(1, i32),))
+
+
+@pytest.mark.parametrize(
+    "value,input_type,result_type,result",
+    [
+        (1.5, f32, f64, 1.5),
+        (1.100000023841858, f32, f64, 1.100000023841858),
+        (1.099609375, f16, f32, 1.099609375),
+        (-inf, f32, f64, -inf),
+    ],
+)
+def test_extf(value: float, input_type: AnyFloat, result_type: AnyFloat, result: float):
+    op = arith.ExtFOp(test.TestOp(result_types=[input_type]).res[0], result_type)
+    op.verify()
+
+    assert interpreter.run_op(op, (FloatAttr(value, input_type),)) == (
+        FloatAttr(result, result_type),
+    )
+
+
+@pytest.mark.parametrize(
+    "value,input_type,result_type,result",
+    [
+        (1.5, f64, f32, 1.5),
+        (1.1, f64, f32, 1.100000023841858),
+        (1.1, f64, f16, 1.099609375),
+        (1e300, f64, f32, inf),
+        (-1e300, f64, f32, -inf),
+        (70000.0, f32, f16, inf),
+    ],
+)
+def test_truncf(
+    value: float, input_type: AnyFloat, result_type: AnyFloat, result: float
+):
+    op = arith.TruncFOp(test.TestOp(result_types=[input_type]).res[0], result_type)
+    op.verify()
+
+    assert interpreter.run_op(op, (FloatAttr(value, input_type),)) == (
+        FloatAttr(result, result_type),
+    )
+
+
+def test_truncf_nan():
+    op = arith.TruncFOp(test.TestOp(result_types=[f64]).res[0], f32)
+    op.verify()
+
+    (ret,) = interpreter.run_op(op, (FloatAttr(nan, f64),))
+    assert isa(ret, FloatAttr[Float32Type])
+    assert isnan(ret.value.data)
