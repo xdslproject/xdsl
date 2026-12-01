@@ -801,6 +801,15 @@ def lazy_traits_def(future_traits: Callable[[], tuple[OpTrait, ...]]):
 
 # Exclude `object`
 _OPERATION_DICT_KEYS = {key for cls in ir.Operation.mro()[:-1] for key in cls.__dict__}
+_IRDL_FIELD_DEFS = (
+    OperandDef,
+    ResultDef,
+    AttributeDef,
+    PropertyDef,
+    RegionDef,
+    SuccessorDef,
+)
+"""The definitions that `OpDef.from_pyrdl` turns into operation fields."""
 
 
 @dataclass(kw_only=True)
@@ -897,22 +906,14 @@ class OpDef:
 
             for field_name in clsdict:
                 value = clsdict[field_name]
-                # `Final` on the Operation fields would reject these overrides
-                # at type-check time, but `attributes` alone is reassigned at
-                # 13 sites outside Operation (dialects and transforms), and
-                # `results`, `properties` and `regions` at three more in the
-                # constant-folding test. `Final` would spread pyright ignores
-                # across the codebase, so the runtime check stays.
+                # pyright rejects a class body that redefines the `Final` Operation
+                # containers, but not a class built with `type(...)` or code that
+                # is not type checked. An IRDL field definition under the name of
+                # an Operation member would be skipped below without an error, so
+                # reject it here. Other values (methods, `traits`, ABC internals)
+                # may still override Operation members.
                 if field_name in _OPERATION_DICT_KEYS and isinstance(
-                    value,
-                    (
-                        OperandDef,
-                        ResultDef,
-                        AttributeDef,
-                        PropertyDef,
-                        RegionDef,
-                        SuccessorDef,
-                    ),
+                    value, _IRDL_FIELD_DEFS
                 ):
                     raise PyRDLOpDefinitionError(
                         f"{pyrdl_def.__name__}.{field_name} overrides a reserved"
