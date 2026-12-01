@@ -439,10 +439,11 @@ class LowerMpiAllreduce(_MPIToLLVMRewriteBase):
             assert op.send_buffer is not None
             send_buffer_op = op.send_buffer
         else:
-            send_buffer_op = arith.ConstantOp.from_int_and_width(
-                self.info.MPI_IN_PLACE, i64
-            )
-            operations.append(send_buffer_op)
+            # MPI_IN_PLACE is a pointer, so pass it as !llvm.ptr. This keeps the
+            # argument types the same as in calls that have a send buffer.
+            in_place = arith.ConstantOp.from_int_and_width(self.info.MPI_IN_PLACE, i64)
+            send_buffer_op = llvm.IntToPtrOp(in_place)
+            operations.extend([in_place, send_buffer_op])
 
         return [
             *operations,
