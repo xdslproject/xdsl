@@ -47,6 +47,21 @@ from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
 
+def _verify_successor_operands(
+    operands: Sequence[SSAValue], successor: Block, index: int
+) -> None:
+    if len(operands) != len(successor.args):
+        raise VerifyException(
+            f"branch has {len(operands)} operands for successor #{index}, but "
+            f"target block has {len(successor.args)}"
+        )
+    for i, (operand, arg) in enumerate(zip(operands, successor.args, strict=True)):
+        if operand.type != arg.type:
+            raise VerifyException(
+                f"type mismatch for bb argument #{i} of successor #{index}"
+            )
+
+
 class AssertHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
     @classmethod
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
@@ -104,6 +119,9 @@ class BranchOp(IRDLOperation):
 
     assembly_format = "$successor (`(` $arguments^ `:` type($arguments) `)`)? attr-dict"
 
+    def verify_(self) -> None:
+        _verify_successor_operands(self.arguments, self.successor, 0)
+
 
 class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
     @classmethod
@@ -160,6 +178,10 @@ class ConditionalBranchOp(IRDLOperation):
     $else_block (`(` $else_arguments^ `:` type($else_arguments) `)`)?
     attr-dict
     """
+
+    def verify_(self) -> None:
+        _verify_successor_operands(self.then_arguments, self.then_block, 0)
+        _verify_successor_operands(self.else_arguments, self.else_block, 1)
 
 
 class SwitchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
