@@ -203,7 +203,12 @@ class StencilReroutingPattern(RewritePattern):
                     continue
                 use.operation.operands[use.index] = rres
 
-        rewriter.replace(consumer, new_consumer, new_consumer.res[: len(consumer.res)])
+        # Insert the new apply right after the producer, so that it comes before
+        # every other use of the producer's results. This is valid because
+        # `is_rerouting_possible` checks that the consumer's other operands are
+        # defined before the producer.
+        rewriter.insert(new_consumer, InsertPoint.after(producer))
+        rewriter.replace(consumer, [], new_consumer.res[: len(consumer.res)])
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ApplyOp, rewriter: PatternRewriter):
