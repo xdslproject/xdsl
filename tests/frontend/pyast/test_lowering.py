@@ -19,6 +19,8 @@ from xdsl.parser import Parser
 def effect(value: int) -> int: ...
 def consume(value: int) -> None: ...
 def pair(lhs: int, rhs: int) -> tuple[int, int]: ...
+def total(values: tuple[int, int]) -> int: ...
+def spread(values: tuple[int, int]) -> tuple[int, int]: ...
 
 
 class Counter:
@@ -46,6 +48,14 @@ def build_start() -> test.TestOp:
     return test.TestOp(result_types=[i32])
 
 
+def build_total(values: tuple[SSAValue, ...]) -> test.TestOp:
+    return test.TestOp(values, [i32])
+
+
+def build_spread(values: tuple[SSAValue, ...]) -> test.TestOp:
+    return test.TestOp(values, [i32, i32])
+
+
 def lower(program: str) -> str:
     ctx = Context()
     for dialect in (Arith, Builtin, Cf, Func, Py, Symref, Test):
@@ -60,6 +70,8 @@ def lower(program: str) -> str:
     type_converter.function_registry.insert(consume, build_consume)
     type_converter.function_registry.insert(pair, build_pair)
     type_converter.function_registry.insert(Counter.start, build_start)
+    type_converter.function_registry.insert(total, build_total)
+    type_converter.function_registry.insert(spread, build_spread)
 
     PyLowering(type_converter, "test.py").lower(module)
     return str(module)
@@ -133,6 +145,33 @@ builtin.module {
     %1, %2 = "test.op"(%0, %0) : (i32, i32) -> (i32, i32)
     %3 = "test.op"() : () -> i32
     func.return
+  }
+}"""
+    )
+
+
+def test_lower_tuple_arguments():
+    program = """
+    py.func @f(%x : !py.object<"int">) -> !py.object<"int"> {
+      %0 = py.cast %x : !py.object<"int"> to !py.object
+      %1 = py.build_tuple(%0, %0)
+      %2 = py.call "total"(%1)
+      %3 = py.build_tuple(%2, %0)
+      %4 = py.call "spread"(%3)
+      %5, %6 = py.unpack %4 : !py.object, !py.object
+      %7 = py.cast %5 : !py.object to !py.object<"int">
+      py.return %7 : !py.object<"int">
+    }
+    """
+    # The constructors receive the elements of the tuples.
+    assert (
+        lower(program)
+        == """\
+builtin.module {
+  func.func @f(%x: i32) -> i32 {
+    %0 = "test.op"(%x, %x) : (i32, i32) -> i32
+    %1, %2 = "test.op"(%0, %x) : (i32, i32) -> (i32, i32)
+    func.return %1 : i32
   }
 }"""
     )
