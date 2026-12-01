@@ -86,10 +86,12 @@ class ApplyUnusedResults(RewritePattern):
 
         results = list(op.res)
         return_args = list(old_return.arg)
+        # The return has unroll_factor operands per result, stored contiguously.
+        factor = old_return.unroll_factor
 
         for i in reversed(unused):
             results.pop(i)
-            return_args.pop(i)
+            del return_args[factor * i : factor * (i + 1)]
 
         new = stencil.ApplyOp.build(
             operands=[op.args, op.dest],
@@ -103,7 +105,12 @@ class ApplyUnusedResults(RewritePattern):
         for i in unused:
             replace_results.insert(i, None)
 
-        rewriter.replace(old_return, stencil.ReturnOp(return_args))
+        new_return = stencil.ReturnOp.build(
+            operands=[return_args],
+            properties=old_return.properties.copy(),
+            attributes=old_return.attributes.copy(),
+        )
+        rewriter.replace(old_return, new_return)
         rewriter.replace(op, new, replace_results)
 
 
