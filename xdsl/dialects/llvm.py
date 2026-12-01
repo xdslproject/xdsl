@@ -2582,7 +2582,7 @@ class ConstantOp(IRDLOperation):
         parser.parse_characters(":")
         value_type = parser.parse_type()
         op = cls(value, value_type)
-        op.attributes |= attrs
+        op.attributes.update(attrs)
         return op
 
     def print(self, printer: Printer) -> None:
