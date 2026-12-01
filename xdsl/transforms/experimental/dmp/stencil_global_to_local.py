@@ -19,6 +19,7 @@ from xdsl.pattern_rewriter import (
 )
 from xdsl.rewriter import InsertPoint, Rewriter
 from xdsl.transforms.experimental.convert_stencil_to_ll_mlir import StencilToMemRefType
+from xdsl.utils.exceptions import PassFailedException
 
 _rank_dtype = builtin.i32
 
@@ -584,6 +585,71 @@ def collect_args_recursive(op: Operation) -> Iterable[Operation]:
     yield op
 
 
+_Offset = tuple[int, ...]
+
+
+def _add_offsets(a: _Offset, b: _Offset) -> _Offset:
+    n = max(len(a), len(b))
+    a = a + (0,) * (n - len(a))
+    b = b + (0,) * (n - len(b))
+    return tuple(x + y for x, y in zip(a, b, strict=True))
+
+
+def _read_offsets(value: SSAValue, cache: dict[SSAValue, set[_Offset]]) -> set[_Offset]:
+    """
+    The offsets, relative to the points the program computes, at which `value` is
+    read, following chains of `stencil.apply` operations.
+    """
+    if value in cache:
+        return cache[value]
+    offsets = set[_Offset]()
+    for use in value.uses:
+        op = use.operation
+        if isinstance(op, stencil.ApplyOp) and use.index < len(op.args):
+            reach = set[_Offset]().union(*(_read_offsets(r, cache) for r in op.res))
+            offsets.update(
+                _add_offsets(a, r)
+                for a in op.get_access_offsets(use.index)
+                for r in reach or {()}
+            )
+        elif op.results:
+            # e.g. stencil.buffer or stencil.combine: read where their results are read
+            offsets.update(*(_read_offsets(r, cache) for r in op.results))
+        else:
+            offsets.add(())
+    cache[value] = offsets
+    return offsets
+
+
+def _check_no_diagonal_reads(
+    module: builtin.ModuleOp,
+    strategy: dmp.GridSlice2dAttr | dmp.GridSlice3dAttr,
+    strategy_name: str,
+):
+    """
+    The strategies only exchange the faces of the halo, so a cell next to the core in
+    two split dimensions (a corner or an edge) is never received. Refuse programs that
+    read one, instead of reading uninitialised halo cells.
+    """
+    exchanged_dims = 2 if isinstance(strategy, dmp.GridSlice2dAttr) else 3
+    split_dims = tuple(
+        d for d, n in enumerate(strategy.topology.as_tuple()[:exchanged_dims]) if n > 1
+    )
+    if len(split_dims) < 2:
+        return
+    cache: dict[SSAValue, set[_Offset]] = {}
+    for load in module.walk():
+        if not isinstance(load, stencil.LoadOp):
+            continue
+        for offset in sorted(_read_offsets(load.res, cache)):
+            if sum(d < len(offset) and offset[d] != 0 for d in split_dims) >= 2:
+                raise PassFailedException(
+                    "Cannot distribute a stencil that reads the diagonal neighbour "
+                    f"{list(offset)} of a loaded field: the {strategy_name} strategy "
+                    "only exchanges the faces of the halo."
+                )
+
+
 @dataclass(frozen=True)
 class DmpDecompositionPass(ModulePass, ABC):
     """
@@ -626,6 +692,7 @@ class DistributeStencilPass(DmpDecompositionPass):
         if self.strategy not in self.STRATEGIES:
             raise ValueError(f"Unknown strategy: {self.strategy}")
         strategy = self.STRATEGIES[self.strategy](self.slices)
+        _check_no_diagonal_reads(op, strategy, self.strategy)
 
         rewrites: list[RewritePattern] = [
             AddHaloExchangeOps(strategy),
