@@ -423,8 +423,9 @@ class SwitchOp(IRDLOperation):
 
         return tuple(cases)
 
-    # Copying the verification in mlir, does not check that arguments have correct type
     def verify_(self) -> None:
+        _verify_successor_operands(self.default_operands, self.default_block, 0)
+
         if not self.case_values:
             if not self.case_blocks:
                 return
@@ -448,6 +449,16 @@ class SwitchOp(IRDLOperation):
             raise VerifyException(
                 "Lengths of case operand segment sizes do not sum to the number of case operands"
             )
+
+        if len(self.case_operand_segments) != len(self.case_blocks):
+            raise VerifyException(
+                f"number of case operand segments should match number of case blocks ({len(self.case_blocks)})"
+            )
+
+        for i, (operands, block) in enumerate(
+            zip(self.case_operand, self.case_blocks, strict=True), start=1
+        ):
+            _verify_successor_operands(operands, block, i)
 
 
 Cf = Dialect(
