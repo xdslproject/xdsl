@@ -81,7 +81,6 @@ class ApplyUnusedResults(RewritePattern):
             return
 
         block = op.region.block
-        op.region.detach_block(block)
         old_return = cast(stencil.ReturnOp, block.last_op)
 
         results = list(op.res)
@@ -93,6 +92,10 @@ class ApplyUnusedResults(RewritePattern):
             results.pop(i)
             del return_args[factor * i : factor * (i + 1)]
 
+        old_return.set_operands(return_args)
+        rewriter.notify_op_modified(old_return)
+
+        op.region.detach_block(block)
         new = stencil.ApplyOp.build(
             operands=[op.args, op.dest],
             regions=[Region(block)],
@@ -105,12 +108,6 @@ class ApplyUnusedResults(RewritePattern):
         for i in unused:
             replace_results.insert(i, None)
 
-        new_return = stencil.ReturnOp.build(
-            operands=[return_args],
-            properties=old_return.properties.copy(),
-            attributes=old_return.attributes.copy(),
-        )
-        rewriter.replace(old_return, new_return)
         rewriter.replace(op, new, replace_results)
 
 
