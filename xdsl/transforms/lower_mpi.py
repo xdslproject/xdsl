@@ -375,10 +375,22 @@ class LowerMpiWaitall(_MPIToLLVMRewriteBase):
 
     def lower(self, op: mpi.WaitallOp) -> tuple[list[Operation], list[SSAValue | None]]:
         """
-        Relatively straight forward lowering of mpi.waitall operation.
+        Lowers mpi.waitall to a call to MPI_Waitall.
+
+        MPI_Waitall writes one MPI_Status per request, so if the statuses are
+        requested, we allocate `count` of them. Otherwise we pass
+        MPI_STATUSES_IGNORE.
         """
 
-        ops, new_results, res = self._emit_mpi_status_objs(len(op.results))
+        ops: list[Operation]
+        new_results: list[SSAValue | None]
+        if op.statuses is None:
+            ops, new_results, res = self._emit_mpi_status_objs(0)
+        else:
+            res = llvm.AllocaOp(
+                op.count, builtin.IntegerType(8 * self.info.MPI_Status_size)
+            )
+            ops, new_results = [res], [res.res]
         return [
             *ops,
             func.CallOp(self._mpi_name(op), [op.count, op.requests, res], [i32]),

@@ -33,4 +33,25 @@ func.func @allreduce(%a: memref<4xf64>, %b: memref<4xf64>) {
 // CHECK-NEXT:   func.call @MPI_Allreduce(%9, %pb, %nb, %tb, %7, %6) : (!llvm.ptr, !llvm.ptr, i32, i32, i32, i32) -> ()
 // CHECK-NEXT:   func.return
 // CHECK-NEXT: }
+
+// MPI_Waitall writes one MPI_Status per request, so the statuses buffer must
+// hold `count` of them. Without a statuses result, MPI_STATUSES_IGNORE is passed.
+
+func.func @waitall(%count : i32) {
+  %reqs = "mpi.allocate"(%count) {dtype = !mpi.request} : (i32) -> !mpi.vector<!mpi.request>
+  %statuses = "mpi.waitall"(%reqs, %count) : (!mpi.vector<!mpi.request>, i32) -> !mpi.vector<!mpi.status>
+  "mpi.waitall"(%reqs, %count) : (!mpi.vector<!mpi.request>, i32) -> ()
+  func.return
+}
+
+// CHECK-NEXT: func.func @waitall(%count: i32) {
+// CHECK-NEXT:   %reqs = llvm.alloca %count x i32 {alignment = 32 : i64} : (i32) -> !llvm.ptr
+// CHECK-NEXT:   %statuses = llvm.alloca %count x i160 {alignment = 32 : i64} : (i32) -> !llvm.ptr
+// CHECK-NEXT:   %{{.*}} = func.call @MPI_Waitall(%count, %reqs, %statuses) : (i32, !llvm.ptr, !llvm.ptr) -> i32
+// CHECK-NEXT:   %[[#one:]] = arith.constant 1 : i64
+// CHECK-NEXT:   %[[#ignore:]] = llvm.inttoptr %[[#one]] : i64 to !llvm.ptr
+// CHECK-NEXT:   %{{.*}} = func.call @MPI_Waitall(%count, %reqs, %[[#ignore]]) : (i32, !llvm.ptr, !llvm.ptr) -> i32
+// CHECK-NEXT:   func.return
+// CHECK-NEXT: }
 // CHECK-NEXT: func.func private @MPI_Allreduce(!llvm.ptr, !llvm.ptr, i32, i32, i32, i32) -> ()
+// CHECK-NEXT: func.func private @MPI_Waitall(i32, !llvm.ptr, !llvm.ptr) -> i32
