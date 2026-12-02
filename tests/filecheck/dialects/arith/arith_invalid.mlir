@@ -18,6 +18,18 @@
 
 // -----
 
+%lhs, %rhs = "test.op"() : () -> (vector<4xi32>, vector<4xi32>)
+%res = "arith.cmpi"(%lhs, %rhs) {"predicate" = 0 : i64} : (vector<4xi32>, vector<4xi32>) -> i1
+// CHECK: result type i1 does not match operand type vector<4xi32>. Expected vector<4xi1>
+
+// -----
+
+%lhs, %rhs = "test.op"() : () -> (tensor<2x3xf32>, tensor<2x3xf32>)
+%res = "arith.cmpf"(%lhs, %rhs) {"predicate" = 1 : i64} : (tensor<2x3xf32>, tensor<2x3xf32>) -> tensor<3x2xi1>
+// CHECK: result type tensor<3x2xi1> does not match operand type tensor<2x3xf32>. Expected tensor<2x3xi1>
+
+// -----
+
 %c = arith.constant 1 : si32
 // CHECK: Expected attribute #builtin.signedness<signless> but got #builtin.signedness<signed>
 
