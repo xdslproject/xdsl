@@ -10,6 +10,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerType,
     MemRefType,
+    NoneAttr,
     Signedness,
     i32,
     i64,
@@ -302,8 +303,7 @@ class _MPIToLLVMRewriteBase(RewritePattern, ABC):
 
     def _memref_get_llvm_ptr(self, ref: SSAValue) -> tuple[list[Operation], Operation]:
         """
-        Converts an SSA Value holding a reference to a memref to an llvm.ptr to the
-        first element of the memref.
+        Converts an SSA Value holding a reference to a memref to llvm.ptr
 
         The official way as per the documentations pecifies the following
         sequence of operations:
@@ -313,54 +313,12 @@ class _MPIToLLVMRewriteBase(RewritePattern, ABC):
           %2 = llvm.inttoptr %1 : i64 to !llvm.ptr<f32>
 
         https://mlir.llvm.org/docs/Dialects/MemRef/#memrefextract_aligned_pointer_as_index-mlirmemrefextractalignedpointerasindexop
-
-        The aligned pointer does not include the offset of the memref layout, so the
-        offset is added to it in bytes. MPI receives a pointer and an element count,
-        so only memrefs whose elements are contiguous in memory are supported, and
-        their strides and offset must be static.
         """
-        ref_type = cast(MemRefType[mpi.AnyNumericType], ref.type)
-        strides = ref_type.get_strides()
-        offset = ref_type.get_offset()
-        if strides is None or None in strides or offset is None:
-            raise PassFailedException(
-                f"Cannot lower mpi.unwrap_memref of {ref_type}: the memref layout "
-                "must have static strides and a static offset"
-            )
-        # The elements are contiguous if every dimension, ignoring dimensions of
-        # size 1, has the stride of a row-major layout.
-        expected_stride = 1
-        for dim, stride in zip(
-            reversed(ref_type.get_shape()), reversed(strides), strict=True
-        ):
-            if dim != 1 and stride != expected_stride:
-                raise PassFailedException(
-                    f"Cannot lower mpi.unwrap_memref of {ref_type}: the elements "
-                    "of the memref must be contiguous in memory"
-                )
-            expected_stride *= dim
-
-        ops: list[Operation] = [
-            aligned := memref.ExtractAlignedPointerAsIndexOp.get(ref),
-        ]
-        address = aligned.aligned_pointer
-        if offset != 0:
-            ops.extend(
-                [
-                    offset_bytes := arith.ConstantOp.from_int_and_width(
-                        offset * ref_type.element_type.size, IndexType()
-                    ),
-                    add := arith.AddiOp(address, offset_bytes),
-                ]
-            )
-            address = add.result
-        ops.extend(
-            [
-                i64 := arith.IndexCastOp(address, builtin.i64),
-                ptr := llvm.IntToPtrOp(i64),
-            ]
-        )
-        return ops, ptr
+        return [
+            index := memref.ExtractAlignedPointerAsIndexOp.get(ref),
+            i64 := arith.IndexCastOp(index, builtin.i64),
+            ptr := llvm.IntToPtrOp(i64),
+        ], ptr
 
 
 class LowerMpiInit(_MPIToLLVMRewriteBase):
@@ -668,10 +626,20 @@ class LowerMpiUnwrapMemRefOp(_MPIToLLVMRewriteBase):
     def lower(
         self, op: mpi.UnwrapMemRefOp
     ) -> tuple[list[Operation], list[SSAValue | None]]:
+        ref_type = cast(MemRefType[mpi.AnyNumericType], op.ref.type)
+        # The aligned pointer and the number of elements only describe the memref
+        # if it has no layout. Other layouts can have an offset or strides that
+        # this lowering does not handle yet.
+        if not isinstance(ref_type.layout, NoneAttr):
+            raise PassFailedException(
+                f"Cannot lower mpi.unwrap_memref of {ref_type}: memrefs with a "
+                "layout are not supported yet"
+            )
+
         count_ops, count_ssa_val = self._emit_memref_counts(op.ref)
         extract_ptr_ops, ptr = self._memref_get_llvm_ptr(op.ref)
 
-        elem_type = cast(MemRefType[mpi.AnyNumericType], op.ref.type).element_type
+        elem_type = ref_type.element_type
 
         return [
             *extract_ptr_ops,
