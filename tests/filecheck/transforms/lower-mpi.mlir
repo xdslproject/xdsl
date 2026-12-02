@@ -47,10 +47,10 @@ func.func @waitall(%count : i32) {
 // CHECK-NEXT: func.func @waitall(%count: i32) {
 // CHECK-NEXT:   %reqs = llvm.alloca %count x i32 {alignment = 32 : i64} : (i32) -> !llvm.ptr
 // CHECK-NEXT:   %statuses = llvm.alloca %count x i160 {alignment = 32 : i64} : (i32) -> !llvm.ptr
-// CHECK-NEXT:   %{{.*}} = func.call @MPI_Waitall(%count, %reqs, %statuses) : (i32, !llvm.ptr, !llvm.ptr) -> i32
-// CHECK-NEXT:   %[[#one:]] = arith.constant 1 : i64
-// CHECK-NEXT:   %[[#ignore:]] = llvm.inttoptr %[[#one]] : i64 to !llvm.ptr
-// CHECK-NEXT:   %{{.*}} = func.call @MPI_Waitall(%count, %reqs, %[[#ignore]]) : (i32, !llvm.ptr, !llvm.ptr) -> i32
+// CHECK-NEXT:   %statuses_1 = func.call @MPI_Waitall(%count, %reqs, %statuses) : (i32, !llvm.ptr, !llvm.ptr) -> i32
+// CHECK-NEXT:   %0 = arith.constant 1 : i64
+// CHECK-NEXT:   %1 = llvm.inttoptr %0 : i64 to !llvm.ptr
+// CHECK-NEXT:   %2 = func.call @MPI_Waitall(%count, %reqs, %1) : (i32, !llvm.ptr, !llvm.ptr) -> i32
 // CHECK-NEXT:   func.return
 // CHECK-NEXT: }
 // CHECK-NEXT: func.func private @MPI_Allreduce(!llvm.ptr, !llvm.ptr, i32, i32, i32, i32) -> ()
