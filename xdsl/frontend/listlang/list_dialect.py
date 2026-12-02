@@ -98,7 +98,7 @@ class MapOp(IRDLOperation):
         li = parser.resolve_operand(unresolved_li, ListType(map_argument.type))
 
         op = cls(li, body, result_type)
-        op.set_attributes(attr_dict)
+        op.attributes.update(attr_dict)
 
         return op
 

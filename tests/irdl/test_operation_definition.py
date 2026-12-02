@@ -18,7 +18,15 @@ from xdsl.dialects.builtin import (
     i64,
 )
 from xdsl.dialects.test import TestTermOp, TestType
-from xdsl.ir import Attribute, Block, OpResult, Region, SSAValue, SSAValues
+from xdsl.ir import (
+    Attribute,
+    Block,
+    Operation,
+    OpResult,
+    Region,
+    SSAValue,
+    SSAValues,
+)
 from xdsl.irdl import (
     AnyAttr,
     AnyInt,
@@ -1342,11 +1350,45 @@ def test_generic_accessors():
 
 
 def test_reserved_region_field():
-    """Any Operation field, not only the ones spelled out, must not be overridden."""
+    """A field named regions must not silently override Operation.regions."""
     op = type(
         "ReservedRegionFieldTestOp",
         (IRDLOperation,),
         {"name": "test.reserved_region_field", "regions": region_def()},
+    )
+    with pytest.raises(
+        PyRDLOpDefinitionError, match="overrides a reserved field of Operation"
+    ):
+        irdl_op_definition(op)
+
+
+def test_reserved_field_with_any_value():
+    """The check is on the name: a plain value cannot override Operation.attributes."""
+    op = type(
+        "ReservedAttributesFieldTestOp",
+        (IRDLOperation,),
+        {"name": "test.reserved_attributes_field", "attributes": {}},
+    )
+    with pytest.raises(
+        PyRDLOpDefinitionError, match="overrides a reserved field of Operation"
+    ):
+        irdl_op_definition(op)
+
+
+@pytest.mark.parametrize(
+    "field_name",
+    sorted(
+        name
+        for name, annotation in Operation.__annotations__.items()
+        if str(annotation).startswith("Final[")
+    ),
+)
+def test_every_final_operation_field_is_reserved(field_name: str):
+    """The runtime check covers every field pyright protects with `Final`."""
+    op = type(
+        "ReservedFinalFieldTestOp",
+        (IRDLOperation,),
+        {"name": "test.reserved_final_field", field_name: None},
     )
     with pytest.raises(
         PyRDLOpDefinitionError, match="overrides a reserved field of Operation"

@@ -454,7 +454,7 @@ class ConditionOp(IRDLOperation):
             arguments: Sequence[SSAValue] = ()
 
         op = cls(cond, *arguments)
-        op.set_attributes(attrs)
+        op.attributes.update(attrs)
         return op
 
 
