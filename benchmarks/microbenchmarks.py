@@ -308,11 +308,11 @@ class OpCreation(BenchmarkClass):
         """Time creating an empty operation directly."""
         empty_op = EmptyOp.__new__(EmptyOp)
         empty_op._operands = SSAValues()  # pyright: ignore[reportPrivateUsage]
-        empty_op.set_results(SSAValues())
-        empty_op.set_properties({})
-        empty_op.set_attributes({})
+        empty_op.results = SSAValues()  # pyright: ignore[reportAttributeAccessIssue]
+        empty_op.properties = {}  # pyright: ignore[reportAttributeAccessIssue]
+        empty_op.attributes = {}  # pyright: ignore[reportAttributeAccessIssue]
         empty_op._successors = ()  # pyright: ignore[reportPrivateUsage]
-        empty_op.set_regions(())
+        empty_op.regions = ()  # pyright: ignore[reportAttributeAccessIssue]
 
     @safe_to_repeat
     def time_operation_constant_init(self) -> None:
@@ -329,11 +329,11 @@ class OpCreation(BenchmarkClass):
         object.__setattr__(integer_attr, "type", i32)
         constant_op = ConstantOp.__new__(ConstantOp)
         constant_op._operands = SSAValues()  # pyright: ignore[reportPrivateUsage]
-        constant_op.set_results(SSAValues((OpResult(i32, constant_op, 0),)))
-        constant_op.set_properties({"value": integer_attr})
-        constant_op.set_attributes({})
+        constant_op.results = SSAValues((OpResult(i32, constant_op, 0),))  # pyright: ignore[reportAttributeAccessIssue]
+        constant_op.properties = {"value": integer_attr}  # pyright: ignore[reportAttributeAccessIssue]
+        constant_op.attributes = {}  # pyright: ignore[reportAttributeAccessIssue]
         constant_op._successors = ()  # pyright: ignore[reportPrivateUsage]
-        constant_op.set_regions(())
+        constant_op.regions = ()  # pyright: ignore[reportAttributeAccessIssue]
 
     @safe_to_repeat
     def time_operation_clone(self) -> None:
