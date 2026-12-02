@@ -230,7 +230,7 @@ class SelectFoldCmpfPattern(RewritePattern):
 class ApplyCmpiPredicateToEqualOperands(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: arith.CmpiOp, rewriter: PatternRewriter):
-        if op.lhs != op.rhs:
+        if op.lhs != op.rhs or op.result.type != IntegerType(1):
             return
         val = op.predicate.value.data in (0, 3, 5, 7, 9)
         rewriter.replace(op, arith.ConstantOp(BoolAttr.from_bool(val)))
