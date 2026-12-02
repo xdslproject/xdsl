@@ -55,8 +55,8 @@ _FastMathOp: TypeAlias = (
 )
 """`arith` operations that have fast-math flags."""
 
-_OverflowOp: TypeAlias = arith.SignlessIntegerBinaryOperationWithOverflow
-"""`arith` operations that have integer overflow flags."""
+_BinaryOverflowOp: TypeAlias = arith.SignlessIntegerBinaryOperationWithOverflow
+"""`arith` binary operations that have integer overflow flags."""
 
 _ComparisonOp: TypeAlias = arith.CmpiOp | arith.CmpfOp
 """`arith` operations that have a comparison predicate."""
@@ -109,13 +109,9 @@ _ARITH_TO_LLVM: dict[type[Operation], type[IRDLOperation]] = {
 """Maps `arith` operations to the LLVM operations with the same semantics."""
 
 
-def _convert_overflow_flags(flags: arith.IntegerOverflowAttr) -> IntegerAttr:
-    """
-    Converts `arith` integer overflow flags to the integer encoding of the `llvm`
-    overflow flags.
-    """
-    overflow = llvm.OverflowAttr(llvm.OverflowFlag(flag) for flag in flags.data)
-    return IntegerAttr(overflow.to_int(), 32)
+def _convert_overflow_flags(flags: arith.IntegerOverflowAttr) -> llvm.OverflowAttr:
+    """Converts `arith` integer overflow flags to `llvm` overflow flags."""
+    return llvm.OverflowAttr(llvm.OverflowFlag(flag) for flag in flags.data)
 
 
 class ConvertArithOp(RewritePattern):
@@ -133,7 +129,11 @@ class ConvertArithOp(RewritePattern):
             return
 
         properties: dict[str, Attribute] = {}
-        if isinstance(op, _OverflowOp):
+        if isinstance(op, _BinaryOverflowOp):
+            # The `llvm` binary operations store their overflow flags as an integer.
+            overflow = _convert_overflow_flags(op.overflow_flags)
+            properties["overflowFlags"] = IntegerAttr(overflow.to_int(), 32)
+        if isinstance(op, arith.TruncIOp):
             properties["overflowFlags"] = _convert_overflow_flags(op.overflow_flags)
         if isinstance(op, _FastMathOp):
             properties["fastmathFlags"] = llvm.FastMathAttr(op.fastmath.data)

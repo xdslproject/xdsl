@@ -52,8 +52,10 @@ func.func @integer_overflow(%a : i64, %b : i64) {
   %muli = arith.muli %a, %b overflow<nsw, nuw> : i64
   // CHECK-NEXT: %shli = llvm.shl %a, %b overflow<nsw> : i64
   %shli = arith.shli %a, %b overflow<nsw> : i64
-  // CHECK-NEXT: "test.op"(%addi, %subi, %muli, %shli) : (i64, i64, i64, i64) -> ()
-  "test.op"(%addi, %subi, %muli, %shli) : (i64, i64, i64, i64) -> ()
+  // CHECK-NEXT: %trunci = llvm.trunc %a overflow<nsw> : i64 to i8
+  %trunci = arith.trunci %a overflow<nsw> : i64 to i8
+  // CHECK-NEXT: "test.op"(%addi, %subi, %muli, %shli, %trunci) : (i64, i64, i64, i64, i8) -> ()
+  "test.op"(%addi, %subi, %muli, %shli, %trunci) : (i64, i64, i64, i64, i8) -> ()
   func.return
 }
 
