@@ -240,6 +240,40 @@ func.func @reroute(%arg0: !stencil.field<[-3,67]x[-3,67]x[-3,67]xf64>, %arg1: !s
 
 // -----
 
+// The producer's result is also stored before the consumer, so the rerouted apply
+// has to come before that store.
+func.func @reroute_use_before_consumer(%a: !stencil.field<[-2,10]xf64>, %b: !stencil.field<[-2,10]xf64>, %o: !stencil.field<[-2,10]xf64>) {
+  %t = stencil.load %a : !stencil.field<[-2,10]xf64> -> !stencil.temp<[-1,9]xf64>
+  %p = stencil.apply(%x = %t : !stencil.temp<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+    %v = stencil.access %x[-1] : !stencil.temp<[-1,9]xf64>
+    stencil.return %v : f64
+  }
+  stencil.store %p to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+  %c = stencil.apply(%y = %t : !stencil.temp<[-1,9]xf64>, %z = %p : !stencil.temp<[0,8]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+    %u = stencil.access %y[1] : !stencil.temp<[-1,9]xf64>
+    %w = stencil.access %z[0] : !stencil.temp<[0,8]xf64>
+    %s = arith.addf %u, %w : f64
+    stencil.return %s : f64
+  }
+  stencil.store %c to %o(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+  func.return
+}
+
+// CHECK:         func.func @reroute_use_before_consumer(%a: !stencil.field<[-2,10]xf64>, %b: !stencil.field<[-2,10]xf64>, %o: !stencil.field<[-2,10]xf64>) {
+// CHECK-NEXT:      %t = stencil.load %a : !stencil.field<[-2,10]xf64> -> !stencil.temp<[-1,9]xf64>
+// CHECK-NEXT:      %c, %0 = stencil.apply(%y = %t : !stencil.temp<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>, !stencil.temp<[0,8]xf64>) {
+// CHECK-NEXT:        %u = stencil.access %y[1] : !stencil.temp<[-1,9]xf64>
+// CHECK-NEXT:        %v = stencil.access %y[-1] : !stencil.temp<[-1,9]xf64>
+// CHECK-NEXT:        %s = arith.addf %u, %v : f64
+// CHECK-NEXT:        stencil.return %s, %v : f64, f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      stencil.store %0 to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+// CHECK-NEXT:      stencil.store %c to %o(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
+
+// -----
+
 func.func @root(%arg0: !stencil.field<[-3,67]x[-3,67]x[-3,67]xf64>, %arg1: !stencil.field<[-3,67]x[-3,67]x[-3,67]xf64>, %arg2: !stencil.field<[-3,67]x[-3,67]x[-3,67]xf64>) attributes {stencil.program} {
   %3 = stencil.load %arg0 : !stencil.field<[-3,67]x[-3,67]x[-3,67]xf64> -> !stencil.temp<[0,65]x[0,66]x[0,63]xf64>
   %4 = stencil.apply (%arg3 = %3 : !stencil.temp<[0,65]x[0,66]x[0,63]xf64>) -> (!stencil.temp<[0,64]x[0,64]x[0,60]xf64>) {
