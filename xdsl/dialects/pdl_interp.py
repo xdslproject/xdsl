@@ -1454,7 +1454,7 @@ class ForEachOp(IRDLOperation):
 
         op = ForEachOp(values, successor, region)
         if attrs:
-            op.set_attributes(attrs)
+            op.attributes.update(attrs)
         return op
 
     def print(self, printer: Printer):
