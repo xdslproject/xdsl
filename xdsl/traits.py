@@ -13,7 +13,7 @@ from xdsl.utils.exceptions import VerifyException
 
 if TYPE_CHECKING:
     from xdsl.dialects.builtin import StringAttr, SymbolRefAttr
-    from xdsl.ir import Attribute, Operation, Region, SSAValue
+    from xdsl.ir import Attribute, Block, Operation, Region, SSAValue
     from xdsl.pattern_rewriter import RewritePattern
 
 
@@ -1276,4 +1276,43 @@ class RegionBranchTerminatorOpTrait(OpTrait):
         if op.successors:
             raise VerifyException(
                 f"Expected operation '{op.name}' to have zero successors."
+            )
+
+
+class BranchOpTrait(OpTrait, abc.ABC):
+    """
+    This interface provides information for branching terminator operations, specifying
+    which operands are forwarded to the block arguments of each successor.
+
+    See external [documentation](https://mlir.llvm.org/doxygen/classmlir_1_1BranchOpInterface.html).
+    """
+
+    @classmethod
+    @abc.abstractmethod
+    def get_successor_operands(cls, op: Operation, index: int) -> Sequence[SSAValue]:
+        """
+        Returns the operands forwarded to the block arguments of the successor at
+        `index`.
+        """
+        raise NotImplementedError()
+
+    @staticmethod
+    def verify_successor_operands(
+        operands: Sequence[SSAValue], successor: Block, index: int
+    ) -> None:
+        if len(operands) != len(successor.args):
+            raise VerifyException(
+                f"branch has {len(operands)} operands for successor #{index}, but "
+                f"target block has {len(successor.args)}"
+            )
+        for i, (operand, arg) in enumerate(zip(operands, successor.args, strict=True)):
+            if operand.type != arg.type:
+                raise VerifyException(
+                    f"type mismatch for bb argument #{i} of successor #{index}"
+                )
+
+    def verify(self, op: Operation) -> None:
+        for index, successor in enumerate(op.successors):
+            self.verify_successor_operands(
+                self.get_successor_operands(op, index), successor, index
             )
