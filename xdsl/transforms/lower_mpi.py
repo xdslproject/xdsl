@@ -10,6 +10,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerType,
     MemRefType,
+    NoneAttr,
     Signedness,
     i32,
     i64,
@@ -24,6 +25,7 @@ from xdsl.pattern_rewriter import (
     op_type_rewrite_pattern,
 )
 from xdsl.traits import SymbolTable
+from xdsl.utils.exceptions import PassFailedException
 from xdsl.utils.hints import isa
 
 
@@ -624,10 +626,20 @@ class LowerMpiUnwrapMemRefOp(_MPIToLLVMRewriteBase):
     def lower(
         self, op: mpi.UnwrapMemRefOp
     ) -> tuple[list[Operation], list[SSAValue | None]]:
+        ref_type = cast(MemRefType[mpi.AnyNumericType], op.ref.type)
+        # The aligned pointer and the number of elements only describe the memref
+        # if it has no layout. Other layouts can have an offset or strides that
+        # this lowering does not handle yet.
+        if not isinstance(ref_type.layout, NoneAttr):
+            raise PassFailedException(
+                f"Cannot lower mpi.unwrap_memref of {ref_type}: memrefs with a "
+                "layout are not supported yet"
+            )
+
         count_ops, count_ssa_val = self._emit_memref_counts(op.ref)
         extract_ptr_ops, ptr = self._memref_get_llvm_ptr(op.ref)
 
-        elem_type = cast(MemRefType[mpi.AnyNumericType], op.ref.type).element_type
+        elem_type = ref_type.element_type
 
         return [
             *extract_ptr_ops,
