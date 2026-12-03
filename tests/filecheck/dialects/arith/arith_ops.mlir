@@ -4,6 +4,7 @@
 %lhsi32, %rhsi32 = "test.op"() : () -> (i32, i32)
 %lhsi64, %rhsi64 = "test.op"() : () -> (i64, i64)
 %lhsindex, %rhsindex = "test.op"() : () -> (index, index)
+%lhsi32vec, %rhsi32vec = "test.op"() : () -> (vector<4xi32>, vector<4xi32>)
 %lhsf32, %rhsf32 = "test.op"() : () -> (f32, f32)
 %lhsf64, %rhsf64 = "test.op"() : () -> (f64, f64)
 %lhsvec, %rhsvec = "test.op"() : () -> (vector<4xf32>, vector<4xf32>)
@@ -100,6 +101,10 @@
 
 // CHECK-NEXT: %cmpi = arith.cmpi slt, %lhsi32, %rhsi32 : i32
 // CHECK-NEXT: %cmpi_index = arith.cmpi slt, %lhsindex, %rhsindex : index
+
+%cmpi_vector = "arith.cmpi"(%lhsi32vec, %rhsi32vec) {"predicate" = 2 : i64} : (vector<4xi32>, vector<4xi32>) -> vector<4xi1>
+
+// CHECK-NEXT: %cmpi_vector = arith.cmpi slt, %lhsi32vec, %rhsi32vec : vector<4xi32>
 
 %maxif = arith.maximumf %lhsf32, %rhsf32 : f32
 %maxif_vector = arith.maximumf %lhsvec, %rhsvec : vector<4xf32>
@@ -244,6 +249,10 @@
 %cmpf_fm = "arith.cmpf"(%lhsf32, %rhsf32) {"predicate" = 2 : i64, "fastmath" = #arith.fastmath<fast>} : (f32, f32) -> i1
 
 // CHECK-NEXT: %cmpf_fm = arith.cmpf ogt, %lhsf32, %rhsf32 fastmath<fast> : f32
+
+%cmpf_vector = "arith.cmpf"(%lhsvec, %rhsvec) {"predicate" = 2 : i64} : (vector<4xf32>, vector<4xf32>) -> vector<4xi1>
+
+// CHECK-NEXT: %cmpf_vector = arith.cmpf ogt, %lhsvec, %rhsvec : vector<4xf32>
 
 %selecti = "arith.select"(%lhsi1, %lhsi32, %rhsi32) : (i1, i32, i32) -> i32
 %selectf = "arith.select"(%lhsi1, %lhsf32, %rhsf32) : (i1, f32, f32) -> f32
