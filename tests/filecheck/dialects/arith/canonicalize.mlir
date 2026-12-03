@@ -136,6 +136,14 @@ func.func @test_const_var_const() {
 %plus_const = arith.addi %c2, %a : i32
 "test.op"(%plus_const) : (i32) -> ()
 
+// CHECK: %plus_const_nsw = arith.addi %a, %c2 overflow<nsw> : i32
+%plus_const_nsw = arith.addi %c2, %a overflow<nsw> : i32
+"test.op"(%plus_const_nsw) : (i32) -> ()
+
+// CHECK: %times_const_nuw = arith.muli %a, %c2 overflow<nuw> : i32
+%times_const_nuw = arith.muli %c2, %a overflow<nuw> : i32
+"test.op"(%times_const_nuw) : (i32) -> ()
+
 // CHECK: %foldable_plus = arith.constant 4 : i32
 %foldable_plus = arith.addi %c2, %c2 : i32
 "test.op"(%foldable_plus) : (i32) -> ()

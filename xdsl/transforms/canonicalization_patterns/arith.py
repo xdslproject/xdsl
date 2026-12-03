@@ -45,7 +45,8 @@ class SignlessIntegerBinaryOperationConstantProp(RewritePattern):
         if (rhs := const_evaluate_operand(op.rhs)) is None:
             # Swap inputs if lhs is constant and rhs is not
             if op.has_trait(Commutative):
-                rewriter.replace(op, op.__class__(op.rhs, op.lhs))
+                op.set_operands((op.rhs, op.lhs))
+                rewriter.notify_op_modified(op)
             return
 
         if (res := op.py_operation(lhs, rhs)) is None:
