@@ -4218,6 +4218,50 @@ class KS_KMovQOp(KS_Operation):
 
 
 @irdl_op_definition
+class DSI_VrndscalepsOp(DSI8_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Round packed FP32 elements to a number of fractional bits given by imm8[7:4].
+    Bits 1:0 select rounding, bit 2 selects MXCSR rounding instead, and bit 3
+    suppresses precision exceptions. The optional SAE modifier suppresses all
+    floating-point exceptions and is only available with ZMM registers.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vrndscaleps).
+    """
+
+    name = "x86.dsi.vrndscaleps"
+
+    sae = opt_attr_def(UnitAttr)
+
+    def __init__(
+        self,
+        source: OperandArg,
+        immediate: int | IntegerAttr[UI8],
+        *,
+        sae: bool = False,
+        comment: str | StringAttr | None = None,
+        destination: X86VectorRegisterType,
+    ):
+        super().__init__(source, immediate, comment=comment, destination=destination)
+        if sae:
+            self.sae = UnitAttr()
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+        if self.sae is not None and not isinstance(
+            self.source.type, AVX512RegisterType
+        ):
+            raise VerifyException("SAE requires ZMM registers")
+
+    def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
+        return (
+            reg(self.destination),
+            reg(self.source),
+            "{sae}" if self.sae is not None else None,
+            self.immediate,
+        )
+
+
+@irdl_op_definition
 class DSI_VpslldOp(DSI8_Operation[X86VectorRegisterType, X86VectorRegisterType]):
     """
     Shift each packed 32-bit integer left by imm8, filling with zeros.

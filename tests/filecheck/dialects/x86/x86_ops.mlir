@@ -731,3 +731,15 @@ x86.ms.vmovntps [%1 + 8], %zmm1 : (!x86.reg64, !x86.avx512reg) -> ()
 // An explicitly empty symbol uses the base-register address and prints no symbol.
 %empty_symbol = "x86.dm.vmovups"(%0) <{memory_symbol = ""}> : (!x86.reg64) -> !x86.avx512reg
 // CHECK: %empty_symbol = x86.dm.vmovups [%0] : (!x86.reg64) -> !x86.avx512reg
+
+%vrndscaleps_xmm = x86.dsi.vrndscaleps %xmm1, 0 : (!x86.ssereg) -> !x86.ssereg
+// CHECK: %vrndscaleps_xmm = x86.dsi.vrndscaleps %xmm1, 0 : (!x86.ssereg) -> !x86.ssereg
+
+%vrndscaleps_ymm = x86.dsi.vrndscaleps %ymm1, 4 : (!x86.avx2reg) -> !x86.avx2reg
+// CHECK: %vrndscaleps_ymm = x86.dsi.vrndscaleps %ymm1, 4 : (!x86.avx2reg) -> !x86.avx2reg
+
+%vrndscaleps_zmm = x86.dsi.vrndscaleps %zmm1, 255 : (!x86.avx512reg) -> !x86.avx512reg
+// CHECK: %vrndscaleps_zmm = x86.dsi.vrndscaleps %zmm1, 255 : (!x86.avx512reg) -> !x86.avx512reg
+
+%vrndscaleps_zmm_sae = x86.dsi.vrndscaleps %zmm1, 19 {sae} : (!x86.avx512reg) -> !x86.avx512reg
+// CHECK: %vrndscaleps_zmm_sae = x86.dsi.vrndscaleps %zmm1, 19 {sae} : (!x86.avx512reg) -> !x86.avx512reg

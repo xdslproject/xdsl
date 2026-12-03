@@ -757,3 +757,15 @@ x86.ms.vmovntps [%1 + 8], %zmm1 : (!x86.reg64<rdx>, !x86.avx512reg<zmm1>) -> ()
 
 %rip_scalar32 = x86.dm.vmovss [rip + "constants" + 4] : () -> !x86.ssereg<xmm0>
 // CHECK: vmovss xmm0, [rip+constants+4]
+
+%vrndscaleps_xmm = x86.dsi.vrndscaleps %xmm1, 0 : (!x86.ssereg<xmm1>) -> !x86.ssereg<xmm0>
+// CHECK: vrndscaleps xmm0, xmm1, 0
+
+%vrndscaleps_ymm = x86.dsi.vrndscaleps %ymm1, 4 : (!x86.avx2reg<ymm1>) -> !x86.avx2reg<ymm0>
+// CHECK: vrndscaleps ymm0, ymm1, 4
+
+%vrndscaleps_zmm = x86.dsi.vrndscaleps %zmm1, 255 : (!x86.avx512reg<zmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vrndscaleps zmm0, zmm1, 255
+
+%vrndscaleps_zmm_sae = x86.dsi.vrndscaleps %zmm1, 19 {sae} : (!x86.avx512reg<zmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vrndscaleps zmm0, zmm1, {sae}, 19

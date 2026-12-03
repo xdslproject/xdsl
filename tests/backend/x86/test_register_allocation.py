@@ -9,6 +9,7 @@ from xdsl.dialects.x86.ops import (
     DMI_Operation,
     DS_Operation,
     DSI_Operation,
+    DSI_VrndscalepsOp,
     DSM_VmulpdOp,
     DSSI_Operation,
     M_Operation,
@@ -220,6 +221,20 @@ def test_dsi_operation_register_constraints():
     assert tuple(dsi_c.ins) == (dsi_op.source,)
     assert dsi_c.outs == (dsi_op.destination,)
     assert dsi_c.inouts == ()
+
+
+@pytest.mark.parametrize("sae", [False, True])
+def test_vrndscaleps_register_constraints(sae: bool):
+    op = DSI_VrndscalepsOp(
+        test_value.create_ssa_value(ZMM1), 19, destination=ZMM0, sae=sae
+    )
+    op.verify()
+    assert (op.sae is not None) == sae
+
+    constraints = op.get_register_constraints()
+    assert tuple(constraints.ins) == (op.source,)
+    assert constraints.outs == (op.destination,)
+    assert constraints.inouts == ()
 
 
 @irdl_op_definition
