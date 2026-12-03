@@ -12,6 +12,7 @@ from xdsl.dialects.builtin import (
     VectorType,
     i32,
 )
+from xdsl.interfaces import BranchOpInterface
 from xdsl.ir import Attribute, Block, Dialect, OperandArg, SSAValue
 from xdsl.irdl import (
     AttrSizedOperandSegments,
@@ -42,24 +43,14 @@ from xdsl.irdl.declarative_assembly_format import (
 from xdsl.parser import Parser, UnresolvedOperand
 from xdsl.pattern_rewriter import RewritePattern
 from xdsl.printer import Printer
-from xdsl.traits import HasCanonicalizationPatternsTrait, IsTerminator, Pure
+from xdsl.traits import (
+    BranchOpTrait,
+    HasCanonicalizationPatternsTrait,
+    IsTerminator,
+    Pure,
+)
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
-
-
-def verify_successor_args(
-    operands: Sequence[SSAValue], successor: Block, index: int
-) -> None:
-    if len(operands) != len(successor.args):
-        raise VerifyException(
-            f"branch has {len(operands)} operands for successor #{index}, but "
-            f"target block has {len(successor.args)}"
-        )
-    for i, (operand, arg) in enumerate(zip(operands, successor.args, strict=True)):
-        if operand.type != arg.type:
-            raise VerifyException(
-                f"type mismatch for bb argument #{i} of successor #{index}"
-            )
 
 
 class AssertHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -104,7 +95,7 @@ class BranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class BranchOp(IRDLOperation):
+class BranchOp(IRDLOperation, BranchOpInterface):
     """Branch operation"""
 
     name = "cf.br"
@@ -119,8 +110,8 @@ class BranchOp(IRDLOperation):
 
     assembly_format = "$successor (`(` $arguments^ `:` type($arguments) `)`)? attr-dict"
 
-    def verify_(self) -> None:
-        verify_successor_args(self.arguments, self.successor, 0)
+    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
+        return self.arguments
 
 
 class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -142,7 +133,7 @@ class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatterns
 
 
 @irdl_op_definition
-class ConditionalBranchOp(IRDLOperation):
+class ConditionalBranchOp(IRDLOperation, BranchOpInterface):
     """Conditional branch operation"""
 
     name = "cf.cond_br"
@@ -179,9 +170,8 @@ class ConditionalBranchOp(IRDLOperation):
     attr-dict
     """
 
-    def verify_(self) -> None:
-        verify_successor_args(self.then_arguments, self.then_block, 0)
-        verify_successor_args(self.else_arguments, self.else_block, 1)
+    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
+        return (self.then_arguments, self.else_arguments)[index]
 
 
 class SwitchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -424,7 +414,9 @@ class SwitchOp(IRDLOperation):
         return tuple(cases)
 
     def verify_(self) -> None:
-        verify_successor_args(self.default_operands, self.default_block, 0)
+        BranchOpTrait.verify_successor_operands(
+            self.default_operands, self.default_block, 0
+        )
 
         if not self.case_values:
             if not self.case_blocks:
@@ -458,7 +450,7 @@ class SwitchOp(IRDLOperation):
         for i, (operands, block) in enumerate(
             zip(self.case_operand, self.case_blocks, strict=True), start=1
         ):
-            verify_successor_args(operands, block, i)
+            BranchOpTrait.verify_successor_operands(operands, block, i)
 
 
 Cf = Dialect(
