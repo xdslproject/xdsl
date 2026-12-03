@@ -3413,6 +3413,40 @@ class RSM_Vfmadd231pdOp(
 
 
 @irdl_op_definition
+class RSS_Vfmadd213psOp(
+    RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compute r * s1 + s2 for each FP32 element with a single rounding.
+    The destination is also an input and is tied to the result register.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vfmadd132ps:vfmadd213ps:vfmadd231ps).
+    """
+
+    name = "x86.rss.vfmadd213ps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.register_in, self.source1, self.source2)
+
+
+@irdl_op_definition
+class RSS_Vfnmadd231psOp(
+    RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compute -(s1 * s2) + r for each FP32 element with a single rounding.
+    The destination is also an input and is tied to the result register.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vfnmadd132ps:vfnmadd213ps:vfnmadd231ps).
+    """
+
+    name = "x86.rss.vfnmadd231ps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.register_in, self.source1, self.source2)
+
+
+@irdl_op_definition
 class RSS_Vfmadd231psOp(
     RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
 ):
@@ -3518,6 +3552,102 @@ class DSM_VaddsdOp(
 
 
 @irdl_op_definition
+class DSS_VsubpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Subtract packed FP32 elements in s2 from s1.
+
+    See external [documentation](https://www.felixcloutier.com/x86/subps).
+    """
+
+    name = "x86.dss.vsubps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VmulpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Multiply packed FP32 elements in s1 and s2.
+
+    See external [documentation](https://www.felixcloutier.com/x86/mulps).
+    """
+
+    name = "x86.dss.vmulps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VscalefpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Scale each FP32 element of s1 by 2 raised to floor(s2).
+
+    See external [documentation](https://www.felixcloutier.com/x86/vscalefps).
+    """
+
+    name = "x86.dss.vscalefps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VminpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Select the smaller FP32 element; select s2 for unordered or equal-zero inputs.
+
+    See external [documentation](https://www.felixcloutier.com/x86/minps).
+    """
+
+    name = "x86.dss.vminps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VmaxpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Select the larger FP32 element; select s2 for unordered or equal-zero inputs.
+
+    See external [documentation](https://www.felixcloutier.com/x86/maxps).
+    """
+
+    name = "x86.dss.vmaxps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VpadddOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Add packed 32-bit integers, retaining the low 32 bits of each sum.
+
+    See external [documentation](https://www.felixcloutier.com/x86/paddb:paddw:paddd:paddq).
+    """
+
+    name = "x86.dss.vpaddd"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
 class DSS_VaddpsOp(
     DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
 ):
@@ -3583,6 +3713,34 @@ class DSS_VxorpsOp(
     """
 
     name = "x86.dss.vxorps"
+
+
+@irdl_op_definition
+class DS_Vmovdqu64Op(DS_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Copy packed 64-bit integers from s to d.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movdqu:vmovdqu8:vmovdqu16:vmovdqu32:vmovdqu64).
+    """
+
+    name = "x86.ds.vmovdqu64"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+
+
+@irdl_op_definition
+class DS_Vcvtps2dqOp(DS_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Convert packed FP32 values to signed 32-bit integers using MXCSR rounding.
+
+    See external [documentation](https://www.felixcloutier.com/x86/cvtps2dq).
+    """
+
+    name = "x86.ds.vcvtps2dq"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
 
 
 @irdl_op_definition
@@ -3708,6 +3866,30 @@ class DM_VmovupdOp(DM_Operation[X86VectorRegisterType, GeneralRegisterType]):
     """
 
     name = "x86.dm.vmovupd"
+
+
+@irdl_op_definition
+class DM_VmovsdOp(DM_Operation[SSERegisterType, GeneralRegisterType]):
+    """
+    Load a scalar FP64 value into the low 64 bits of an XMM register and clear
+    the remaining bits of the vector destination.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movsd).
+    """
+
+    name = "x86.dm.vmovsd"
+
+
+@irdl_op_definition
+class DM_VmovssOp(DM_Operation[SSERegisterType, GeneralRegisterType]):
+    """
+    Load a scalar FP32 value into the low 32 bits of an XMM register and clear
+    the remaining bits of the vector destination.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movss).
+    """
+
+    name = "x86.dm.vmovss"
 
 
 @irdl_op_definition
@@ -4012,6 +4194,21 @@ class KS_KMovQOp(KS_Operation):
 
 
 @irdl_op_definition
+class DSI_VpslldOp(DSI8_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Shift each packed 32-bit integer left by imm8, filling with zeros.
+    Counts greater than 31 produce zero.
+
+    See external [documentation](https://www.felixcloutier.com/x86/psllw:pslld:psllq).
+    """
+
+    name = "x86.dsi.vpslld"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+
+
+@irdl_op_definition
 class DSI_Vextractf64x4Op(DSI8_Operation[AVX2RegisterType, AVX512RegisterType]):
     """
     Extract 256 bits of packed double-precision floating-point elements from a ZMM
@@ -4033,6 +4230,27 @@ class DSI_Vextractf128Op(DSI8_Operation[SSERegisterType, AVX2RegisterType]):
     """
 
     name = "x86.dsi.vextractf128"
+
+
+@irdl_op_definition
+class DSSI_Vinsertf32x4Op(
+    DSSI_Operation[
+        AVX2RegisterType | AVX512RegisterType,
+        AVX2RegisterType | AVX512RegisterType,
+        SSERegisterType,
+    ]
+):
+    """
+    Copy s0, replacing a 128-bit lane with the FP32 elements from the XMM source s1.
+    The lane is imm8[0] for YMM and imm8[1:0] for ZMM; other bits are ignored.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vinsertf128:vinsertf32x4:vinsertf64x2:vinsertf32x8:vinsertf64x4).
+    """
+
+    name = "x86.dssi.vinsertf32x4"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source0)
 
 
 @irdl_op_definition

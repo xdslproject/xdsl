@@ -1,4 +1,4 @@
-// RUN: xdsl-opt --verify-diagnostics --split-input-file %s | filecheck %s
+// RUN: xdsl-opt --verify-diagnostics --parsing-diagnostics --split-input-file %s | filecheck %s
 
 x86_func.func @funcyasm() {
     %3 = x86.get_register : !x86.reg64<rax>
@@ -168,3 +168,164 @@ x86.parallel_mov %0, %1 : (!x86.reg64<r10>, !x86.reg64<r11>) -> (!x86.reg64<r12>
 }) : () -> ()
 
 // CHECK: Operation does not verify: Expected 1 successor operands to match the block arguments, got 0
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx2reg
+%result = x86.ds.vmovdqu64 %src : (!x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx2reg
+%result = x86.ds.vcvtps2dq %src : (!x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dss.vsubps %a, %b : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dss.vmulps %a, %b : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dss.vscalefps %a, %b : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dss.vminps %a, %b : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dss.vmaxps %a, %b : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dss.vpaddd %a, %b : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%acc, %a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg, !x86.avx2reg)
+%result = x86.rss.vfmadd213ps %acc, %a, %b : (!x86.avx512reg, !x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%acc, %a, %b = "test.op"() : () -> (!x86.avx512reg<zmm0>, !x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>)
+%result = x86.rss.vfmadd213ps %acc, %a, %b : (!x86.avx512reg<zmm0>, !x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm1>
+
+// CHECK: attribute !x86.avx512reg<zmm0> expected from variable 'T', but got !x86.avx512reg<zmm1>
+
+// -----
+
+%acc, %a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg, !x86.avx2reg)
+%result = x86.rss.vfnmadd231ps %acc, %a, %b : (!x86.avx512reg, !x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%acc, %a, %b = "test.op"() : () -> (!x86.avx512reg<zmm0>, !x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>)
+%result = x86.rss.vfnmadd231ps %acc, %a, %b : (!x86.avx512reg<zmm0>, !x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm1>
+
+// CHECK: attribute !x86.avx512reg<zmm0> expected from variable 'T', but got !x86.avx512reg<zmm1>
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx2reg
+%result = x86.dsi.vpslld %src, 1 : (!x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%base = "test.op"() : () -> !x86.reg64
+%result = x86.dm.vmovsd [%base] : (!x86.reg64) -> !x86.avx512reg
+
+// CHECK: !x86.avx512reg should be of base attribute x86.ssereg
+
+// -----
+
+%base = "test.op"() : () -> !x86.reg64
+%result = x86.dm.vmovss [%base] : (!x86.reg64) -> !x86.avx512reg
+
+// CHECK: !x86.avx512reg should be of base attribute x86.ssereg
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.ssereg)
+%result = x86.dssi.vinsertf32x4 %a, %b, 1 : (!x86.avx512reg, !x86.ssereg) -> !x86.avx2reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dssi.vinsertf32x4 %a, %b, 1 : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: !x86.avx2reg should be of base attribute x86.ssereg
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx512reg
+%result = "x86.dsi.vpslld"(%src) {immediate = 1 : i32} : (!x86.avx512reg) -> !x86.avx512reg
+
+// CHECK: Expected attribute ui8 but got i32
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.ssereg)
+%result = "x86.dssi.vinsertf32x4"(%a, %b) {immediate = 1 : i32} : (!x86.avx512reg, !x86.ssereg) -> !x86.avx512reg
+
+// CHECK: Expected attribute ui8 but got i32
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx512reg
+%result = x86.dsi.vpslld %src, -1 : (!x86.avx512reg) -> !x86.avx512reg
+
+// CHECK: Integer value -1 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.ssereg)
+%result = x86.dssi.vinsertf32x4 %a, %b, -1 : (!x86.avx512reg, !x86.ssereg) -> !x86.avx512reg
+
+// CHECK: Integer value -1 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx512reg
+%result = x86.dsi.vpslld %src, 256 : (!x86.avx512reg) -> !x86.avx512reg
+
+// CHECK: Integer value 256 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.ssereg)
+%result = x86.dssi.vinsertf32x4 %a, %b, 256 : (!x86.avx512reg, !x86.ssereg) -> !x86.avx512reg
+
+// CHECK: Integer value 256 is out of range for type ui8 which supports values in the range [0, 256)
