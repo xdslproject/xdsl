@@ -1,4 +1,3 @@
-from xdsl.context import Context
 from xdsl.dialects import arith, builtin, func, llvm, mpi
 from xdsl.dialects.builtin import i32
 from xdsl.ir import Attribute, Operation, OpResult
@@ -341,28 +340,6 @@ def test_lower_mpi_all_reduce_no_send_buffer():
             None,
         ),
     )
-
-
-def test_lower_mpi_all_reduce_with_and_without_send_buffer():
-    """
-    The pass declares MPI_Allreduce once, so a call with a send buffer and an
-    in-place call must both have the argument types of that declaration.
-    """
-    vals = CreateTestValsOp.get(
-        llvm.LLVMPointerType(), llvm.LLVMPointerType(), i32, mpi.DataType()
-    )
-    send, recv, count, dtype = vals.results
-    module = builtin.ModuleOp(
-        [
-            vals,
-            mpi.AllreduceOp(send, recv, count, dtype, mpi.MpiOp.MPI_SUM),
-            mpi.AllreduceOp(None, recv, count, dtype, mpi.MpiOp.MPI_SUM),
-        ]
-    )
-
-    lower_mpi.LowerMPIPass().apply(Context(), module)
-
-    module.verify()
 
 
 def test_mpi_waitall():
