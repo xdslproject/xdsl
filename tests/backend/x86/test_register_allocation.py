@@ -2,6 +2,7 @@ import pytest
 
 from xdsl.backend.x86.register_allocation import X86RegisterAllocator
 from xdsl.backend.x86.register_stack import X86RegisterStack
+from xdsl.dialects.builtin import StringAttr
 from xdsl.dialects.x86.ops import (
     DI_Operation,
     DM_Operation,
@@ -108,17 +109,24 @@ class TestDMOperation(DM_Operation[Reg64Type, Reg64Type]):
     name = "test.dm_operation"
 
 
-def test_dm_operation_register_constraints():
+@pytest.mark.parametrize(
+    "symbol", ["", StringAttr(""), "constants", StringAttr("constants")]
+)
+def test_dm_operation_register_constraints(symbol: str | StringAttr):
     # Create an instance of our test DM_Operation
+    symbol_data = symbol if isinstance(symbol, str) else symbol.data
     dm_op = TestDMOperation(
-        test_value.create_ssa_value(reg_type(0)),
+        None if symbol_data else test_value.create_ssa_value(reg_type(0)),
         memory_offset=42,
+        memory_symbol=symbol,
         destination=reg_type(1),
     )
 
+    dm_op.verify()
+    assert dm_op.memory_symbol == StringAttr(symbol_data)
     dm_c = dm_op.get_register_constraints()
 
-    assert tuple(dm_c.ins) == (dm_op.memory,)
+    assert tuple(dm_c.ins) == (() if symbol_data else (dm_op.memory,))
     assert dm_c.outs == (dm_op.destination,)
     assert dm_c.inouts == ()
 

@@ -739,3 +739,21 @@ x86.ms.vmovntps [%1 + 8], %zmm1 : (!x86.reg64<rdx>, !x86.avx512reg<zmm1>) -> ()
 
 %insert_y = x86.dssi.vinsertf32x4 %ymm1, %xmm1, 1 : (!x86.avx2reg<ymm1>, !x86.ssereg<xmm1>) -> !x86.avx2reg<ymm0>
 // CHECK: vinsertf32x4 ymm0, ymm1, xmm1, 1
+
+%rip_xmm = x86.dm.vmovups [rip + "constants"] : () -> !x86.ssereg<xmm0>
+// CHECK: vmovups xmm0, [rip+constants]
+
+%rip_ymm = x86.dm.vmovups [rip + "constants" + 16] : () -> !x86.avx2reg<ymm0>
+// CHECK: vmovups ymm0, [rip+constants+16]
+
+%rip_zmm = x86.dm.vmovups [rip + "constants" + 64] : () -> !x86.avx512reg<zmm0>
+// CHECK: vmovups zmm0, [rip+constants+64]
+
+%rip_negative = x86.dm.vmovups [rip + "constants" + -64] : () -> !x86.avx512reg<zmm0>
+// CHECK: vmovups zmm0, [rip+constants-64]
+
+%rip_scalar64 = x86.dm.vmovsd [rip + "constants" + 8] : () -> !x86.ssereg<xmm0>
+// CHECK: vmovsd xmm0, [rip+constants+8]
+
+%rip_scalar32 = x86.dm.vmovss [rip + "constants" + 4] : () -> !x86.ssereg<xmm0>
+// CHECK: vmovss xmm0, [rip+constants+4]

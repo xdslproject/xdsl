@@ -54,6 +54,7 @@ class DM_Operation_ConstantOffset(RewritePattern):
     def match_and_rewrite(self, op: Operation, rewriter: PatternRewriter) -> None:
         if (
             isinstance(op, x86.ops.DM_Operation)
+            and op.memory is not None
             and isinstance(add_op := op.memory.owner, x86.ops.RS_AddOp)
             and ((value := get_constant_value(add_op.source)) is not None)
             # The addition is in-place, so we have to get the original value

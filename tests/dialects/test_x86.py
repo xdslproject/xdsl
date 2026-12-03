@@ -297,6 +297,7 @@ def test_rm_vops(
 ):
     input = x86.ops.GetRegisterOp(src)
     op = OpClass(memory=input, destination=dest, memory_offset=IntegerAttr(0, 64))
+    assert op.memory is not None
     assert op.memory.type == src
     op.verify()
     assert op.destination.type == dest
