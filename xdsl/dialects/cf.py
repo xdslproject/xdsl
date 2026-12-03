@@ -44,7 +44,6 @@ from xdsl.parser import Parser, UnresolvedOperand
 from xdsl.pattern_rewriter import RewritePattern
 from xdsl.printer import Printer
 from xdsl.traits import (
-    BranchOpTrait,
     HasCanonicalizationPatternsTrait,
     IsTerminator,
     Pure,
@@ -331,7 +330,7 @@ class SwitchOpCases(CustomDirective):
 
 
 @irdl_op_definition
-class SwitchOp(IRDLOperation):
+class SwitchOp(IRDLOperation, BranchOpInterface):
     """Switch operation"""
 
     name = "cf.switch"
@@ -413,11 +412,24 @@ class SwitchOp(IRDLOperation):
 
         return tuple(cases)
 
-    def verify_(self) -> None:
-        BranchOpTrait.verify_successor_operands(
-            self.default_operands, self.default_block, 0
-        )
+    def _verify_case_operand_segments(self) -> None:
+        if sum(self.case_operand_segments.get_values()) != len(self.case_operands):
+            raise VerifyException(
+                "Lengths of case operand segment sizes do not sum to the number of case operands"
+            )
 
+        if len(self.case_operand_segments) != len(self.case_blocks):
+            raise VerifyException(
+                f"number of case operand segments should match number of case blocks ({len(self.case_blocks)})"
+            )
+
+    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
+        if index == 0:
+            return self.default_operands
+        self._verify_case_operand_segments()
+        return self.case_operand[index - 1]
+
+    def verify_(self) -> None:
         if not self.case_values:
             if not self.case_blocks:
                 return
@@ -437,20 +449,7 @@ class SwitchOp(IRDLOperation):
                 f"number of case values should match number of case blocks ({len(self.case_blocks)})"
             )
 
-        if sum(self.case_operand_segments.get_values()) != len(self.case_operands):
-            raise VerifyException(
-                "Lengths of case operand segment sizes do not sum to the number of case operands"
-            )
-
-        if len(self.case_operand_segments) != len(self.case_blocks):
-            raise VerifyException(
-                f"number of case operand segments should match number of case blocks ({len(self.case_blocks)})"
-            )
-
-        for i, (operands, block) in enumerate(
-            zip(self.case_operand, self.case_blocks, strict=True), start=1
-        ):
-            BranchOpTrait.verify_successor_operands(operands, block, i)
+        self._verify_case_operand_segments()
 
 
 Cf = Dialect(
