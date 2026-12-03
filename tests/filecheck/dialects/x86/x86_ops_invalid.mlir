@@ -383,3 +383,73 @@ x86.parallel_mov %0, %1 : (!x86.reg64<r10>, !x86.reg64<r11>) -> (!x86.reg64<r12>
 %result = x86.dsi.vrndscaleps %src, 256 : (!x86.avx512reg) -> !x86.avx512reg
 
 // CHECK: Integer value 256 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg)
+%result = x86.dssi.vcmpps %a, %b, 32 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg
+
+// CHECK: Expected a comparison predicate in the range [0, 31]
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg)
+%result = x86.dssi.vcmpps %a, %b, 255 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg
+
+// CHECK: Expected a comparison predicate in the range [0, 31]
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg)
+%result = x86.dssi.vcmpps %a, %b, -1 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg
+
+// CHECK: Integer value -1 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg)
+%result = x86.dssi.vcmpps %a, %b, 256 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg
+
+// CHECK: Integer value 256 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg)
+%result = x86.dssi.vcmpps %a, %b, 0 : (!x86.avx512reg, !x86.avx2reg) -> !x86.avx512maskreg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg)
+%result = x86.dssi.vcmpps %a, %b, 0 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512reg
+
+// CHECK: !x86.avx512reg should be of base attribute x86.avx512maskreg
+
+// -----
+
+%a, %b, %mask = "test.op"() : () -> (!x86.avx512reg, !x86.avx2reg, !x86.avx512maskreg)
+%result = x86.dssk.vblendmps %a, %b, %mask : (!x86.avx512reg, !x86.avx2reg, !x86.avx512maskreg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b, %mask = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg, !x86.avx512maskreg)
+%result = x86.dssk.vblendmps %a, %b, %mask : (!x86.avx512reg, !x86.avx512reg, !x86.avx512maskreg) -> !x86.avx2reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%a, %b, %mask = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg, !x86.reg64)
+%result = x86.dssk.vblendmps %a, %b, %mask : (!x86.avx512reg, !x86.avx512reg, !x86.reg64) -> !x86.avx512reg
+
+// CHECK: !x86.reg64 should be of base attribute x86.avx512maskreg
+
+// -----
+
+%a, %b, %mask = "test.op"() : () -> (!x86.avx512reg, !x86.avx512reg, !x86.avx512maskreg<k0>)
+%result = x86.dssk.vblendmps %a, %b, %mask : (!x86.avx512reg, !x86.avx512reg, !x86.avx512maskreg<k0>) -> !x86.avx512reg
+
+// CHECK: k0 cannot be used as a blend mask
