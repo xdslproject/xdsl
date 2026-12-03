@@ -102,10 +102,26 @@ class Printer(BasePrinter[str]):
     printing_location: bool
 
     # Maps SSA values and blocks to their allocated names.
-    _ssa_values: dict[SSAValue, str]
-    _blocks: dict[Block, str]
-    _ssa_names: list[_NameAllocator]
-    _block_names: dict[Region | None, _NameAllocator]
+    _ssa_printed_names: dict[SSAValue, str]
+    """
+    Printed names of values, including an optional disambiguating index for values with
+    the same name hint.
+    """
+    _block_printed_names: dict[Block, str]
+    """
+    Printed names of blocks, including an optional disambiguating index for blocks with
+    the same name hint.
+    """
+    _ssa_name_allocators: list[_NameAllocator]
+    """
+    Allocator per `IsolatedFromAbove` scope.
+    Inner allocators contain the contents of outer allocators to prevent shadowing of
+    SSA value names.
+    """
+    _block_name_allocators: dict[Region | None, _NameAllocator]
+    """
+    Allocator per region, and a separate allocator for blocks without a parent region.
+    """
 
     _dialect_resources: dict[str, set[str]]
     """Resources that were referenced in the IR."""
@@ -129,10 +145,10 @@ class Printer(BasePrinter[str]):
         self.diagnostic = Diagnostic() if diagnostic is None else diagnostic
         self.printing_location = printing_location
 
-        self._ssa_values = {}
-        self._blocks = {}
-        self._ssa_names = [_NameAllocator("")]
-        self._block_names = defaultdict(lambda: _NameAllocator("bb"))
+        self._ssa_printed_names = {}
+        self._block_printed_names = {}
+        self._ssa_name_allocators = [_NameAllocator("")]
+        self._block_name_allocators = defaultdict(lambda: _NameAllocator("bb"))
 
         self._dialect_resources = (
             {} if _dialect_resources is None else _dialect_resources
@@ -175,10 +191,10 @@ class Printer(BasePrinter[str]):
         Returns the name used for printing the value.
         """
         try:
-            name = self._ssa_values[value]
+            name = self._ssa_printed_names[value]
         except KeyError:
-            name = self._ssa_names[-1].allocate(value.name_hint)
-            self._ssa_values[value] = name
+            name = self._ssa_name_allocators[-1].allocate(value.name_hint)
+            self._ssa_printed_names[value] = name
 
         self.print_string(f"%{name}")
         return name
@@ -188,9 +204,9 @@ class Printer(BasePrinter[str]):
 
     def _populate_region_block_names(self, region: Region) -> None:
         """Assign names in region order, even when a successor is printed first."""
-        allocator = self._block_names[region]
+        allocator = self._block_name_allocators[region]
         for block in region.blocks:
-            if block in self._blocks:
+            if block in self._block_printed_names:
                 # Already populated region, nothing to do
                 break
             name_hint = block.name_hint
@@ -198,21 +214,21 @@ class Printer(BasePrinter[str]):
             if name_hint:
                 # To skip over hint positions, reserve the default name
                 allocator.allocate("")
-            self._blocks[block] = name
+            self._block_printed_names[block] = name
 
     def _get_block_name(self, block: Block) -> str:
         """Fetch a block name, assigning one on a cache miss."""
         try:
-            return self._blocks[block]
+            return self._block_printed_names[block]
         except KeyError:
             if block.parent is None:
-                allocator = self._block_names[block.parent]
+                allocator = self._block_name_allocators[block.parent]
                 name = allocator.allocate(block.name_hint)
-                self._blocks[block] = name
+                self._block_printed_names[block] = name
                 return name
             else:
                 self._populate_region_block_names(block.parent)
-                return self._blocks[block]
+                return self._block_printed_names[block]
 
     def print_block_name(self, block: Block) -> str:
         """
@@ -610,10 +626,10 @@ class Printer(BasePrinter[str]):
             self.print_attribute(op.location)
 
     def enter_scope(self) -> None:
-        self._ssa_names.append(self._ssa_names[-1].copy())
+        self._ssa_name_allocators.append(self._ssa_name_allocators[-1].copy())
 
     def exit_scope(self) -> None:
-        self._ssa_names.pop()
+        self._ssa_name_allocators.pop()
 
     def print_op(self, op: Operation) -> None:
         scope = bool(op.get_traits_of_type(IsolatedFromAbove))
