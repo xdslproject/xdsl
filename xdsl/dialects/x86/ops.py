@@ -74,6 +74,7 @@ from xdsl.irdl import (
     irdl_to_attr_constraint,
     operand_def,
     opt_attr_def,
+    opt_operand_def,
     opt_prop_def,
     prop_def,
     result_def,
@@ -532,10 +533,14 @@ class DM_OperationHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
 class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     """
     A base class for x86 operations that load from memory into a destination register.
+    The address is either a base register plus an offset, or a RIP-relative symbol
+    plus an offset. RIP is implicit and does not participate in register allocation.
     """
 
     destination: OpResult[R1InvT] = result_def(R1InvT)
-    memory = operand_def(R2InvT)
+    memory = opt_operand_def(R2InvT)
+    memory_symbol = prop_def(StringAttr, default_value=StringAttr(""))
+    """An assembly symbol, or the empty string when using a base register."""
     memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
 
     traits = traits_def(
@@ -543,13 +548,17 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
         MemoryReadEffect(),
     )
 
-    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
+    assembly_format = (
+        "` ` `[` ($memory^)? (`rip` `+` $memory_symbol^)? "
+        "(`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
+    )
 
     def __init__(
         self,
-        memory: OperandArg,
-        memory_offset: int | IntegerAttr,
+        memory: OperandArg | None = None,
+        memory_offset: int | IntegerAttr = 0,
         *,
+        memory_symbol: str | StringAttr = "",
         comment: str | StringAttr | None = None,
         destination: R1InvT,
     ):
@@ -557,10 +566,13 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
             memory_offset = IntegerAttr(memory_offset, i64)
         if isinstance(comment, str):
             comment = StringAttr(comment)
+        if isinstance(memory_symbol, str):
+            memory_symbol = StringAttr(memory_symbol)
         super().__init__(
             operands=[memory],
             properties={
                 "memory_offset": memory_offset,
+                "memory_symbol": memory_symbol,
             },
             attributes={
                 "comment": comment,
@@ -568,8 +580,20 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
             result_types=[destination],
         )
 
+    def verify_(self) -> None:
+        if (self.memory is None) == (not self.memory_symbol.data):
+            raise VerifyException(
+                "Expected either a base register or a RIP-relative symbol"
+            )
+
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
-        memory_access = memory_access_str(self.memory, self.memory_offset)
+        if self.memory_symbol.data:
+            offset = self.memory_offset.value.data
+            suffix = f"{offset:+d}" if offset else ""
+            memory_access = f"[rip+{self.memory_symbol.data}{suffix}]"
+        else:
+            assert self.memory is not None
+            memory_access = memory_access_str(self.memory, self.memory_offset)
         destination = assembly_arg_str(reg(self.destination))
         return (destination, memory_access)
 

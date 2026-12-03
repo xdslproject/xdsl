@@ -329,3 +329,22 @@ x86.parallel_mov %0, %1 : (!x86.reg64<r10>, !x86.reg64<r11>) -> (!x86.reg64<r12>
 %result = x86.dssi.vinsertf32x4 %a, %b, 256 : (!x86.avx512reg, !x86.ssereg) -> !x86.avx512reg
 
 // CHECK: Integer value 256 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%result = x86.dm.vmovups [] : () -> !x86.avx512reg
+
+// CHECK: Expected either a base register or a RIP-relative symbol
+
+// -----
+
+%base = "test.op"() : () -> !x86.reg64
+%result = "x86.dm.vmovups"(%base) <{memory_symbol = "constants"}> : (!x86.reg64) -> !x86.avx512reg
+
+// CHECK: Expected either a base register or a RIP-relative symbol
+
+// -----
+
+%result = x86.dm.vmovups [rip + ""] : () -> !x86.avx512reg
+
+// CHECK: Expected either a base register or a RIP-relative symbol

@@ -21,7 +21,10 @@ class DS_VpbroadcastqOpScalarLoad(RewritePattern):
             rewriter.replace(
                 op,
                 x86.ops.DM_VbroadcastsdOp(
-                    mov_op.memory, mov_op.memory_offset, destination=op.destination.type
+                    mov_op.memory,
+                    mov_op.memory_offset,
+                    memory_symbol=mov_op.memory_symbol,
+                    destination=op.destination.type,
                 ),
             )
 
