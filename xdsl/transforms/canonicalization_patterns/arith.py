@@ -1,7 +1,12 @@
 import math
 
 from xdsl.dialects import arith, builtin
-from xdsl.dialects.builtin import BoolAttr, IndexType, IntegerType
+from xdsl.dialects.builtin import (
+    BoolAttr,
+    DenseIntOrFPElementsAttr,
+    IndexType,
+    IntegerType,
+)
 from xdsl.dialects.utils import FastMathFlag
 from xdsl.ir import OpResult
 from xdsl.pattern_rewriter import (
@@ -233,4 +238,8 @@ class ApplyCmpiPredicateToEqualOperands(RewritePattern):
         if op.lhs != op.rhs:
             return
         val = op.predicate.value.data in (0, 3, 5, 7, 9)
-        rewriter.replace(op, arith.ConstantOp(BoolAttr.from_bool(val)))
+        if isinstance(result_type := op.result.type, IntegerType):
+            value = BoolAttr.from_bool(val)
+        else:
+            value = DenseIntOrFPElementsAttr.from_list(result_type, (int(val),))
+        rewriter.replace(op, arith.ConstantOp(value))
