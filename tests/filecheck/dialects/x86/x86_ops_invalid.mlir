@@ -348,3 +348,38 @@ x86.parallel_mov %0, %1 : (!x86.reg64<r10>, !x86.reg64<r11>) -> (!x86.reg64<r12>
 %result = x86.dm.vmovups [rip + ""] : () -> !x86.avx512reg
 
 // CHECK: Expected either a base register or a RIP-relative symbol
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx2reg
+%result = x86.dsi.vrndscaleps %src, 0 : (!x86.avx2reg) -> !x86.avx512reg
+
+// CHECK: Expected all vector registers to have the same width
+
+// -----
+
+%src = "test.op"() : () -> !x86.ssereg
+%result = x86.dsi.vrndscaleps %src, 0 {sae} : (!x86.ssereg) -> !x86.ssereg
+
+// CHECK: SAE requires ZMM registers
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx2reg
+%result = x86.dsi.vrndscaleps %src, 0 {sae} : (!x86.avx2reg) -> !x86.avx2reg
+
+// CHECK: SAE requires ZMM registers
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx512reg
+%result = x86.dsi.vrndscaleps %src, -1 : (!x86.avx512reg) -> !x86.avx512reg
+
+// CHECK: Integer value -1 is out of range for type ui8 which supports values in the range [0, 256)
+
+// -----
+
+%src = "test.op"() : () -> !x86.avx512reg
+%result = x86.dsi.vrndscaleps %src, 256 : (!x86.avx512reg) -> !x86.avx512reg
+
+// CHECK: Integer value 256 is out of range for type ui8 which supports values in the range [0, 256)
