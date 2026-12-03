@@ -18,7 +18,9 @@ from xdsl.dialects.x86.ops import (
     RM_Operation,
     RS_Operation,
     RSS_Operation,
+    RSS_Vfmadd213psOp,
     RSS_Vfmadd231pdOp,
+    RSS_Vfnmadd231psOp,
 )
 from xdsl.dialects.x86.registers import (
     RDI,
@@ -27,6 +29,7 @@ from xdsl.dialects.x86.registers import (
     AVX2RegisterType,
     AVX512RegisterType,
     Reg64Type,
+    SSERegisterType,
     X86VectorRegisterType,
 )
 from xdsl.ir import Block
@@ -356,28 +359,55 @@ def test_vmulpd_register_constraints():
     assert memory_constraints.inouts == ()
 
 
-@pytest.mark.parametrize("register_type", [AVX2RegisterType, AVX512RegisterType])
-def test_allocate_tied_registers(register_type: type[X86VectorRegisterType]):
-    op = RSS_Vfmadd231pdOp(
+@pytest.mark.parametrize(
+    "OpClass", [RSS_Vfmadd231pdOp, RSS_Vfmadd213psOp, RSS_Vfnmadd231psOp]
+)
+@pytest.mark.parametrize(
+    "register_type", [SSERegisterType, AVX2RegisterType, AVX512RegisterType]
+)
+def test_allocate_tied_registers(
+    OpClass: type[
+        RSS_Operation[
+            X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType
+        ]
+    ],
+    register_type: type[X86VectorRegisterType],
+):
+    op = OpClass(
         test_value.create_ssa_value(register_type.from_index(0)),
         test_value.create_ssa_value(register_type.from_index(1)),
         test_value.create_ssa_value(register_type.from_index(2)),
         register_out=register_type.unallocated(),
     )
 
+    constraints = op.get_register_constraints()
+    assert constraints.ins == (op.source1, op.source2)
+    assert constraints.outs == ()
+    assert constraints.inouts == ((op.register_in, op.register_out),)
+
     op.allocate_registers(X86RegisterAllocator(X86RegisterStack.get()))
+    op.verify()
 
     assert op.register_in.type == op.register_out.type == register_type.from_index(0)
     assert op.source1.type == register_type.from_index(1)
     assert op.source2.type == register_type.from_index(2)
 
 
-def test_allocate_tied_register_chain():
+@pytest.mark.parametrize(
+    "OpClass", [RSS_Vfmadd231pdOp, RSS_Vfmadd213psOp, RSS_Vfnmadd231psOp]
+)
+def test_allocate_tied_register_chain(
+    OpClass: type[
+        RSS_Operation[
+            X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType
+        ]
+    ],
+):
     acc, lhs, rhs = (
         test_value.create_ssa_value(AVX512RegisterType.unallocated()) for _ in range(3)
     )
-    first = RSS_Vfmadd231pdOp(acc, lhs, rhs)
-    second = RSS_Vfmadd231pdOp(first.register_out, lhs, rhs)
+    first = OpClass(acc, lhs, rhs)
+    second = OpClass(first.register_out, lhs, rhs)
     block = Block([acc.owner, lhs.owner, rhs.owner, first, second])
 
     # Allocating the second FMA temporarily changes the first result's type before
