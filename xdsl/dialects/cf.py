@@ -47,7 +47,7 @@ from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
 
-def _verify_successor_args(
+def verify_successor_args(
     operands: Sequence[SSAValue], successor: Block, index: int
 ) -> None:
     if len(operands) != len(successor.args):
@@ -120,7 +120,7 @@ class BranchOp(IRDLOperation):
     assembly_format = "$successor (`(` $arguments^ `:` type($arguments) `)`)? attr-dict"
 
     def verify_(self) -> None:
-        _verify_successor_args(self.arguments, self.successor, 0)
+        verify_successor_args(self.arguments, self.successor, 0)
 
 
 class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -180,8 +180,8 @@ class ConditionalBranchOp(IRDLOperation):
     """
 
     def verify_(self) -> None:
-        _verify_successor_args(self.then_arguments, self.then_block, 0)
-        _verify_successor_args(self.else_arguments, self.else_block, 1)
+        verify_successor_args(self.then_arguments, self.then_block, 0)
+        verify_successor_args(self.else_arguments, self.else_block, 1)
 
 
 class SwitchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -424,7 +424,7 @@ class SwitchOp(IRDLOperation):
         return tuple(cases)
 
     def verify_(self) -> None:
-        _verify_successor_args(self.default_operands, self.default_block, 0)
+        verify_successor_args(self.default_operands, self.default_block, 0)
 
         if not self.case_values:
             if not self.case_blocks:
@@ -458,7 +458,7 @@ class SwitchOp(IRDLOperation):
         for i, (operands, block) in enumerate(
             zip(self.case_operand, self.case_blocks, strict=True), start=1
         ):
-            _verify_successor_args(operands, block, i)
+            verify_successor_args(operands, block, i)
 
 
 Cf = Dialect(
