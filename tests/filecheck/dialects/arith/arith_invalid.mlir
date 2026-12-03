@@ -67,3 +67,9 @@
 %vec = "test.op"() : () -> vector<4xf32>
 %res = arith.truncf %vec : vector<4xf32> to vector<4xf64>
 // CHECK: Destination bit-width must be smaller than the input bit-width
+
+// -----
+
+%f32 = "test.op"() : () -> f32
+%res = arith.truncf %f32 : f32 to f32
+// CHECK: Destination bit-width must be smaller than the input bit-width
