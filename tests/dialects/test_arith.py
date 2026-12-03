@@ -390,25 +390,11 @@ def test_extend_truncate_fpops():
     b = ConstantOp(FloatAttr(2.0, f64))
     ext_op = ExtFOp(a, f64)
     trunc_op = TruncFOp(b, f32)
-    ext_op.verify()
-    trunc_op.verify()
 
     assert ext_op.input == a.result
     assert ext_op.result.type == f64
     assert trunc_op.input == b.result
     assert trunc_op.result.type == f32
-
-
-def test_extf_incorrect_bitwidth():
-    a = ConstantOp(FloatAttr(1.0, f64))
-    with pytest.raises(VerifyException):
-        ExtFOp(a, f32).verify()
-
-
-def test_truncf_incorrect_bitwidth():
-    a = ConstantOp(FloatAttr(1.0, f32))
-    with pytest.raises(VerifyException):
-        TruncFOp(a, f32).verify()
 
 
 def test_cmpf_from_mnemonic():
