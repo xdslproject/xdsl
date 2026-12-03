@@ -1119,7 +1119,12 @@ class IntegerAttr(
         type: Attribute,
     ) -> TypedAttribute:
         assert isa(type, IntegerType | IndexType)
-        return IntegerAttr(parser.parse_integer(allow_boolean=(type == i1)), type)
+        start = parser.pos
+        value = parser.parse_integer(allow_boolean=(type == i1))
+        try:
+            return IntegerAttr(value, type)
+        except ValueError as error:
+            parser.raise_error(str(error), start, parser.pos)
 
     def print_without_type(self, printer: Printer):
         printer.print_int(self.value.data, self.type)

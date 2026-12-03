@@ -7,6 +7,7 @@ from io import StringIO
 import pytest
 from typing_extensions import TypeVar
 
+from xdsl.context import Context
 from xdsl.dialects.arith import ConstantOp
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
@@ -68,6 +69,7 @@ from xdsl.dialects.builtin import (
     i64,
     tf32,
 )
+from xdsl.dialects.x86.ops import ui8
 from xdsl.ir import Attribute, Data
 from xdsl.irdl import (
     AnyAttr,
@@ -82,8 +84,9 @@ from xdsl.irdl import (
     VerificationContext,
     irdl_attr_definition,
 )
+from xdsl.parser import Parser
 from xdsl.printer import Printer
-from xdsl.utils.exceptions import VerifyException
+from xdsl.utils.exceptions import ParseError, VerifyException
 
 
 @pytest.mark.parametrize(
@@ -676,6 +679,26 @@ def test_IntegerAttr_normalize():
         ),
     ):
         IntegerAttr(256, 8)
+
+
+@pytest.mark.parametrize("value", [-1, 256])
+def test_IntegerAttr_parse_with_type_out_of_range(value: int):
+    """
+    IntegerAttr parse method should raise a parse error at correct location.
+    """
+    text = f"  {value}"
+    parser = Parser(Context(), text)
+
+    with pytest.raises(ParseError) as exc:
+        IntegerAttr.parse_with_type(parser, ui8)
+
+    assert exc.value.msg == (
+        f"Integer value {value} is out of range for type ui8 which supports "
+        "values in the range [0, 256)"
+    )
+    assert exc.value.span.start == 2
+    assert exc.value.span.end == len(text)
+    assert exc.value.span.text == str(value)
 
 
 def test_IntAttr___bool__():
