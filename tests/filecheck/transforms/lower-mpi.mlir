@@ -1,0 +1,36 @@
+// RUN: xdsl-opt %s -p lower-mpi | filecheck %s
+
+// MPI_Allreduce is called once with a send buffer and once in place. Both calls
+// must have the argument types of the single MPI_Allreduce declaration, so
+// MPI_IN_PLACE is passed as a pointer.
+
+func.func @allreduce(%a: memref<4xf64>, %b: memref<4xf64>) {
+  %pa, %na, %ta = "mpi.unwrap_memref"(%a) : (memref<4xf64>) -> (!llvm.ptr, i32, !mpi.datatype)
+  %pb, %nb, %tb = "mpi.unwrap_memref"(%b) : (memref<4xf64>) -> (!llvm.ptr, i32, !mpi.datatype)
+  "mpi.allreduce"(%pa, %pb, %na, %ta) <{operationtype = !mpi.operation<"MPI_SUM">}> : (!llvm.ptr, !llvm.ptr, i32, !mpi.datatype) -> ()
+  "mpi.allreduce"(%pb, %nb, %tb) <{operationtype = !mpi.operation<"MPI_SUM">}> : (!llvm.ptr, i32, !mpi.datatype) -> ()
+  func.return
+}
+
+// CHECK:      func.func @allreduce(%a: memref<4xf64>, %b: memref<4xf64>) {
+// CHECK-NEXT:   %0 = "memref.extract_aligned_pointer_as_index"(%a) : (memref<4xf64>) -> index
+// CHECK-NEXT:   %1 = arith.index_cast %0 : index to i64
+// CHECK-NEXT:   %pa = llvm.inttoptr %1 : i64 to !llvm.ptr
+// CHECK-NEXT:   %na = arith.constant 4 : i32
+// CHECK-NEXT:   %ta = arith.constant 1275070475 : i32
+// CHECK-NEXT:   %2 = "memref.extract_aligned_pointer_as_index"(%b) : (memref<4xf64>) -> index
+// CHECK-NEXT:   %3 = arith.index_cast %2 : index to i64
+// CHECK-NEXT:   %pb = llvm.inttoptr %3 : i64 to !llvm.ptr
+// CHECK-NEXT:   %nb = arith.constant 4 : i32
+// CHECK-NEXT:   %tb = arith.constant 1275070475 : i32
+// CHECK-NEXT:   %4 = arith.constant 1140850688 : i32
+// CHECK-NEXT:   %5 = arith.constant 1476395011 : i32
+// CHECK-NEXT:   func.call @MPI_Allreduce(%pa, %pb, %na, %ta, %5, %4) : (!llvm.ptr, !llvm.ptr, i32, i32, i32, i32) -> ()
+// CHECK-NEXT:   %6 = arith.constant 1140850688 : i32
+// CHECK-NEXT:   %7 = arith.constant 1476395011 : i32
+// CHECK-NEXT:   %8 = arith.constant -1 : i64
+// CHECK-NEXT:   %9 = llvm.inttoptr %8 : i64 to !llvm.ptr
+// CHECK-NEXT:   func.call @MPI_Allreduce(%9, %pb, %nb, %tb, %7, %6) : (!llvm.ptr, !llvm.ptr, i32, i32, i32, i32) -> ()
+// CHECK-NEXT:   func.return
+// CHECK-NEXT: }
+// CHECK-NEXT: func.func private @MPI_Allreduce(!llvm.ptr, !llvm.ptr, i32, i32, i32, i32) -> ()
