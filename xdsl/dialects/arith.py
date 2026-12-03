@@ -867,9 +867,11 @@ class CmpiOp(ComparisonOperation):
     """
 
     name = "arith.cmpi"
+    T: ClassVar = VarConstraint("T", signlessIntegerLike)
+
     predicate = prop_def(IntegerAttr)
-    lhs = operand_def(signlessIntegerLike)
-    rhs = operand_def(signlessIntegerLike)
+    lhs = operand_def(T)
+    rhs = operand_def(T)
     result = result_def(boolLike)
 
     traits = traits_def(CmpiHasCanonicalizationPatterns(), Pure())
@@ -959,9 +961,11 @@ class CmpfOp(ComparisonOperation):
     """
 
     name = "arith.cmpf"
+    T: ClassVar = VarConstraint("T", floatingPointLike)
+
     predicate = prop_def(IntegerAttr)
-    lhs = operand_def(floatingPointLike)
-    rhs = operand_def(floatingPointLike)
+    lhs = operand_def(T)
+    rhs = operand_def(T)
     fastmath = prop_def(FastMathFlagsAttr, default_value=FastMathFlagsAttr("none"))
     result = result_def(boolLike)
 
