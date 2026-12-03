@@ -53,5 +53,35 @@ func.func @waitall(%count : i32) {
 // CHECK-NEXT:   %2 = func.call @MPI_Waitall(%count, %reqs, %1) : (i32, !llvm.ptr, !llvm.ptr) -> i32
 // CHECK-NEXT:   func.return
 // CHECK-NEXT: }
+
+// MPI_Wait takes no count: it gets a single MPI_Status, or MPI_STATUS_IGNORE
+// without a status result.
+
+func.func @wait(%count : i32, %i : i32) {
+  %reqs = "mpi.allocate"(%count) {dtype = !mpi.request} : (i32) -> !mpi.vector<!mpi.request>
+  %req = "mpi.vector_get"(%reqs, %i) : (!mpi.vector<!mpi.request>, i32) -> !mpi.request
+  %status = "mpi.wait"(%req) : (!mpi.request) -> !mpi.status
+  "mpi.wait"(%req) : (!mpi.request) -> ()
+  func.return
+}
+
+// CHECK-NEXT: func.func @wait(%count: i32, %i: i32) {
+// CHECK-NEXT:   %reqs = llvm.alloca %count x i32 {alignment = 32 : i64} : (i32) -> !llvm.ptr
+// CHECK-NEXT:   %req = llvm.ptrtoint %reqs : !llvm.ptr to i64
+// CHECK-NEXT:   %req_1 = arith.constant 4 : i64
+// CHECK-NEXT:   %req_2 = arith.index_cast %i : i32 to index
+// CHECK-NEXT:   %req_3 = arith.index_cast %req_2 : index to i64
+// CHECK-NEXT:   %req_4 = arith.muli %req_1, %req_3 : i64
+// CHECK-NEXT:   %req_5 = arith.addi %req_4, %req : i64
+// CHECK-NEXT:   %req_6 = llvm.inttoptr %req_5 : i64 to !llvm.ptr
+// CHECK-NEXT:   %status = arith.constant 1 : i64
+// CHECK-NEXT:   %status_1 = llvm.alloca %status x i160 {alignment = 32 : i64} : (i64) -> !llvm.ptr
+// CHECK-NEXT:   %status_2 = func.call @MPI_Wait(%req_6, %status_1) : (!llvm.ptr, !llvm.ptr) -> i32
+// CHECK-NEXT:   %0 = arith.constant 1 : i64
+// CHECK-NEXT:   %1 = llvm.inttoptr %0 : i64 to !llvm.ptr
+// CHECK-NEXT:   %2 = func.call @MPI_Wait(%req_6, %1) : (!llvm.ptr, !llvm.ptr) -> i32
+// CHECK-NEXT:   func.return
+// CHECK-NEXT: }
 // CHECK-NEXT: func.func private @MPI_Allreduce(!llvm.ptr, !llvm.ptr, i32, i32, i32, i32) -> ()
 // CHECK-NEXT: func.func private @MPI_Waitall(i32, !llvm.ptr, !llvm.ptr) -> i32
+// CHECK-NEXT: func.func private @MPI_Wait(!llvm.ptr, !llvm.ptr) -> i32
