@@ -2,7 +2,7 @@ from typing import cast
 
 from xdsl.dialects import stencil
 from xdsl.dialects.builtin import DenseArrayBase, i32
-from xdsl.ir import Region, SSAValue
+from xdsl.ir import SSAValue, SSAValues
 from xdsl.pattern_rewriter import (
     PatternRewriter,
     RewritePattern,
@@ -80,31 +80,24 @@ class ApplyUnusedResults(RewritePattern):
         if not unused:
             return
 
-        block = op.region.block
-        op.region.detach_block(block)
-        old_return = cast(stencil.ReturnOp, block.last_op)
+        old_return = cast(stencil.ReturnOp, op.region.block.last_op)
 
-        results = list(op.res)
         return_args = list(old_return.arg)
+        # The return has unroll_factor operands per result, stored contiguously.
+        factor = old_return.unroll_factor
 
         for i in reversed(unused):
-            results.pop(i)
-            return_args.pop(i)
+            del return_args[factor * i : factor * (i + 1)]
 
-        new = stencil.ApplyOp.build(
-            operands=[op.args, op.dest],
-            regions=[Region(block)],
-            result_types=[[r.type for r in results]],
-            properties=op.properties.copy(),
-            attributes=op.attributes.copy(),
-        )
+        old_return.set_operands(return_args)
+        rewriter.notify_op_modified(old_return)
 
-        replace_results: list[SSAValue | None] = list(new.res)
-        for i in unused:
-            replace_results.insert(i, None)
-
-        rewriter.replace(old_return, stencil.ReturnOp(return_args))
-        rewriter.replace(op, new, replace_results)
+        # The unused results have no uses, so the apply can drop them in place. The
+        # remaining results keep their uses and are renumbered.
+        op.results = SSAValues(r for r in op.results if r.uses)
+        for index, result in enumerate(op.results):
+            result.index = index
+        rewriter.notify_op_modified(op)
 
 
 class RemoveCastWithNoEffect(RewritePattern):
