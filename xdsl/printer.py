@@ -626,9 +626,20 @@ class Printer(BasePrinter[str]):
             self.print_attribute(op.location)
 
     def enter_scope(self) -> None:
+        """
+        Creates a new naming context for printed SSA value names, used for printing
+        regions that are `IsolatedFromAbove`.
+        Names of values printed within this scope are discarded when `exit_scope` is
+        called.
+        This allows e.g. `func.func` bodies to have overlapping value names, as one
+        function body cannot reference a value defined in another function.
+        """
         self._ssa_name_allocators.append(self._ssa_name_allocators[-1].copy())
 
     def exit_scope(self) -> None:
+        """
+        Restore the previous naming context for SSA values.
+        """
         self._ssa_name_allocators.pop()
 
     def print_op(self, op: Operation) -> None:
