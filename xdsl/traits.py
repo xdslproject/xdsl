@@ -1302,6 +1302,9 @@ class BranchOpTrait(OpTrait, abc.ABC):
     See external [documentation](https://github.com/llvm/llvm-project/blob/8c28b1a63e5c8e63a18457b5c112d72b96162011/mlir/include/mlir/Interfaces/ControlFlowInterfaces.td#L23).
     """
 
+    # TODO: port the remaining methods of MLIR's BranchOpInterface:
+    # `getSuccessorBlockArgument`, `getSuccessorForOperands` and `areTypesCompatible`.
+
     @classmethod
     @abc.abstractmethod
     def get_successor_operands(cls, op: Operation, index: int) -> SuccessorOperands:
