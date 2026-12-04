@@ -19,7 +19,7 @@ from xdsl.irdl import (
 from xdsl.parser import Parser
 from xdsl.pattern_rewriter import RewritePattern
 from xdsl.printer import Printer
-from xdsl.traits import IsTerminator
+from xdsl.traits import IsTerminator, SuccessorOperands
 from xdsl.utils.comparisons import to_signed, to_unsigned
 from xdsl.utils.exceptions import VerifyException
 
@@ -82,8 +82,8 @@ class ConditionalBranchOperation(
             successors=(then_block, else_block),
         )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return (self.then_arguments, self.else_arguments)[index]
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands((self.then_arguments, self.else_arguments)[index])
 
     def verify_(self) -> None:
         # The then block must start with a label op
@@ -320,8 +320,8 @@ class BranchOp(riscv.abstract_ops.RISCVAsmOperation, BranchOpInterface):
             successors=(successor,),
         )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return self.block_arguments
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_arguments)
 
     def verify_(self) -> None:
         # The successor must immediately follow the parent block.
@@ -403,8 +403,8 @@ class JOp(riscv.abstract_ops.RISCVInstruction, BranchOpInterface):
             successors=(successor,),
         )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return self.block_arguments
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_arguments)
 
     def verify_(self) -> None:
         if not isinstance(self.successor.first_op, riscv.ops.LabelOp):
@@ -488,8 +488,8 @@ class BnezOp(riscv.abstract_ops.RISCVInstruction, BranchOpInterface):
             successors=(then_block, else_block),
         )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return (self.then_arguments, self.else_arguments)[index]
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands((self.then_arguments, self.else_arguments)[index])
 
     def verify_(self) -> None:
         if not isinstance(self.then_block.first_op, riscv.ops.LabelOp):

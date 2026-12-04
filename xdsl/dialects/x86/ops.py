@@ -92,6 +92,7 @@ from xdsl.traits import (
     MemoryReadEffect,
     MemoryWriteEffect,
     NoMemoryEffect,
+    SuccessorOperands,
 )
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.target import Target
@@ -1078,8 +1079,8 @@ class ConditionalJumpOperation(X86Instruction, BranchOpInterface, ABC):
             successors=(then_block, else_block),
         )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return (self.then_values, self.else_values)[index]
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands((self.then_values, self.else_values)[index])
 
     def verify_(self) -> None:
         # The then block must start with a label op
@@ -2659,8 +2660,8 @@ class C_JmpOp(X86Instruction, BranchOpInterface):
             successors=(successor,),
         )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return self.block_values
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_values)
 
     def verify_(self) -> None:
         if not isinstance(self.successor.first_op, LabelOp):
@@ -2738,8 +2739,8 @@ class FallthroughOp(X86AsmOperation, X86HasRegisterConstraints, BranchOpInterfac
             successors=(successor,),
         )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return self.block_values
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_values)
 
     def verify_(self) -> None:
         if (parent := self.parent) is not None:

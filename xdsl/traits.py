@@ -1279,6 +1279,21 @@ class RegionBranchTerminatorOpTrait(OpTrait):
             )
 
 
+@dataclass(frozen=True)
+class SuccessorOperands:
+    """
+    The operands of a branch that correspond to the block arguments of one of its
+    successors: a number of operands produced internally by the operation, followed by
+    the operands forwarded from the operation's operands.
+    """
+
+    forwarded_operands: Sequence[SSAValue]
+    produced_operand_count: int = 0
+
+    def __len__(self) -> int:
+        return self.produced_operand_count + len(self.forwarded_operands)
+
+
 class BranchOpTrait(OpTrait, abc.ABC):
     """
     This interface provides information for branching terminator operations, specifying
@@ -1289,23 +1304,28 @@ class BranchOpTrait(OpTrait, abc.ABC):
 
     @classmethod
     @abc.abstractmethod
-    def get_successor_operands(cls, op: Operation, index: int) -> Sequence[SSAValue]:
+    def get_successor_operands(cls, op: Operation, index: int) -> SuccessorOperands:
         """
-        Returns the operands forwarded to the block arguments of the successor at
-        `index`.
+        Returns the operands that correspond to the block arguments of the successor at
+        `index`. Produced operands map to the first block arguments, followed by the
+        forwarded operands.
         """
         raise NotImplementedError()
 
     @staticmethod
     def verify_successor_operands(
-        operands: Sequence[SSAValue], successor: Block, index: int
+        operands: SuccessorOperands, successor: Block, index: int
     ) -> None:
         if len(operands) != len(successor.args):
             raise VerifyException(
                 f"branch has {len(operands)} operands for successor #{index}, but "
                 f"target block has {len(successor.args)}"
             )
-        for i, (operand, arg) in enumerate(zip(operands, successor.args, strict=True)):
+        produced = operands.produced_operand_count
+        forwarded = zip(
+            operands.forwarded_operands, successor.args[produced:], strict=True
+        )
+        for i, (operand, arg) in enumerate(forwarded, produced):
             if operand.type != arg.type:
                 raise VerifyException(
                     f"type mismatch for bb argument #{i} of successor #{index}"

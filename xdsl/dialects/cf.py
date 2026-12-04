@@ -47,6 +47,7 @@ from xdsl.traits import (
     HasCanonicalizationPatternsTrait,
     IsTerminator,
     Pure,
+    SuccessorOperands,
 )
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
@@ -109,8 +110,8 @@ class BranchOp(IRDLOperation, BranchOpInterface):
 
     assembly_format = "$successor (`(` $arguments^ `:` type($arguments) `)`)? attr-dict"
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return self.arguments
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.arguments)
 
 
 class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -169,8 +170,8 @@ class ConditionalBranchOp(IRDLOperation, BranchOpInterface):
     attr-dict
     """
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
-        return (self.then_arguments, self.else_arguments)[index]
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands((self.then_arguments, self.else_arguments)[index])
 
 
 class SwitchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -423,11 +424,11 @@ class SwitchOp(IRDLOperation, BranchOpInterface):
                 f"number of case operand segments should match number of case blocks ({len(self.case_blocks)})"
             )
 
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
         if index == 0:
-            return self.default_operands
+            return SuccessorOperands(self.default_operands)
         self._verify_case_operand_segments()
-        return self.case_operand[index - 1]
+        return SuccessorOperands(self.case_operand[index - 1])
 
     def verify_(self) -> None:
         if not self.case_values:

@@ -25,6 +25,7 @@ from xdsl.traits import (
     RegionBranchPoint,
     RegionBranchTerminatorOpTrait,
     RegionSuccessor,
+    SuccessorOperands,
 )
 
 
@@ -258,7 +259,7 @@ class _BranchOpInterfaceTrait(BranchOpTrait):
     """
 
     @classmethod
-    def get_successor_operands(cls, op: Operation, index: int) -> Sequence[SSAValue]:
+    def get_successor_operands(cls, op: Operation, index: int) -> SuccessorOperands:
         return cast(BranchOpInterface, op).get_successor_operands(index)
 
 
@@ -272,6 +273,6 @@ class BranchOpInterface(Operation, abc.ABC):
     traits = traits_def(_BranchOpInterfaceTrait())
 
     @abc.abstractmethod
-    def get_successor_operands(self, index: int) -> Sequence[SSAValue]:
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
         """See `BranchOpTrait.get_successor_operands`."""
         raise NotImplementedError()
