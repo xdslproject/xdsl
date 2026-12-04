@@ -1284,7 +1284,7 @@ class BranchOpTrait(OpTrait, abc.ABC):
     This interface provides information for branching terminator operations, specifying
     which operands are forwarded to the block arguments of each successor.
 
-    See external [documentation](https://mlir.llvm.org/doxygen/classmlir_1_1BranchOpInterface.html).
+    See external [documentation](https://github.com/llvm/llvm-project/blob/8c28b1a63e5c8e63a18457b5c112d72b96162011/mlir/include/mlir/Interfaces/ControlFlowInterfaces.td#L23).
     """
 
     @classmethod
