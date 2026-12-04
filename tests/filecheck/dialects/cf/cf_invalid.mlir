@@ -72,3 +72,27 @@ func.func @switch_case_mismatch(%flag: i32, %a: i32) {
 }
 
 // CHECK: Operation does not verify: type mismatch for bb argument #0 of successor #2
+
+// -----
+
+func.func @switch_missing_case_segment(%flag: i32) {
+  "cf.switch"(%flag) [^bb1, ^bb2] <{case_operand_segments = array<i32>, case_values = dense<[42]> : vector<1xi32>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i32) -> ()
+^bb1:
+  func.return
+^bb2:
+  func.return
+}
+
+// CHECK: Operation does not verify: number of case operand segments should match number of case blocks (1)
+
+// -----
+
+func.func @switch_case_segment_sum_mismatch(%flag: i32) {
+  "cf.switch"(%flag) [^bb1, ^bb2] <{case_operand_segments = array<i32: 1>, case_values = dense<[42]> : vector<1xi32>, operandSegmentSizes = array<i32: 1, 0, 0>}> : (i32) -> ()
+^bb1:
+  func.return
+^bb2(%a: i32):
+  func.return
+}
+
+// CHECK: Operation does not verify: Lengths of case operand segment sizes do not sum to the number of case operands
