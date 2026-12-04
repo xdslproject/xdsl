@@ -56,8 +56,8 @@ builtin.module {
     %18 = memref.alloca(%12, %13, %14) {alignment = 8} : memref<?x?x?xindex>
     %19 = memref.collapse_shape %5 [[0, 1]] : memref<10x2xindex> into memref<20xindex>
     %20 = arith.constant 2 : index
-    %19_dyn = "memref.cast"(%19) : (memref<20xindex>) -> memref<?xindex>
-    %21 = memref.expand_shape %19_dyn [[0, 1]] output_shape [%20, 10] : memref<?xindex> into memref<?x10xindex>
+    %dyn19 = "memref.cast"(%19) : (memref<20xindex>) -> memref<?xindex>
+    %21 = memref.expand_shape %dyn19 [[0, 1]] output_shape [%20, 10] : memref<?xindex> into memref<?x10xindex>
     %22 = memref.reinterpret_cast %5 to offset: [0], sizes: [5, 4], strides: [1, 1] : memref<10x2xindex> to memref<5x4xindex>
     %23 = memref.assume_alignment %5, 16 : memref<10x2xindex>
     memref.dealloc %2 : memref<1xindex>
