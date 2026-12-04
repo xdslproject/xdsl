@@ -120,5 +120,29 @@ builtin.module {
     // CHECK-NEXT:      func.return %3 : i64
     // CHECK-NEXT:    }
 
+    // -----
+
+    func.func @many_to_one_to_many(%arg0: i64, %arg1: i64) -> (i64, i64) {
+        %0 = "builtin.unrealized_conversion_cast"(%arg0, %arg1) : (i64, i64) -> i32
+        %1, %2 = "builtin.unrealized_conversion_cast"(%0) : (i32) -> (i64, i64)
+        func.return %1, %2 : i64, i64
+    }
+
+    // CHECK-NEXT:    func.func @many_to_one_to_many(%{{.*}}: i64, %{{.*}}: i64) -> (i64, i64) {
+    // CHECK-NEXT:      func.return %{{.*}}, %{{.*}} : i64, i64
+    // CHECK-NEXT:    }
+
+    // -----
+
+    func.func @one_to_many_to_one(%arg0: i64) -> i64 {
+        %0, %1 = "builtin.unrealized_conversion_cast"(%arg0) : (i64) -> (i32, i16)
+        %2 = "builtin.unrealized_conversion_cast"(%0, %1) : (i32, i16) -> i64
+        func.return %2 : i64
+    }
+
+    // CHECK-NEXT:    func.func @one_to_many_to_one(%{{.*}}: i64) -> i64 {
+    // CHECK-NEXT:      func.return %{{.*}} : i64
+    // CHECK-NEXT:    }
+
 }
 // CHECK-NEXT:  }
