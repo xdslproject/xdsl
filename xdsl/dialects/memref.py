@@ -23,6 +23,7 @@ from xdsl.dialects.builtin import (
     MemRefLayoutAttr,
     MemRefType,
     NoneAttr,
+    ShapedType,
     StridedLayoutAttr,
     StringAttr,
     SymbolNameConstraint,
@@ -619,6 +620,8 @@ class CollapseShapeOp(AlterShapeOperation):
     )
 
     def verify_(self) -> None:
+        assert isinstance(self.src.type, ShapedType)
+        assert isinstance(self.result.type, ShapedType)
         verify_reshape_like_types(
             collapsed_type=self.result.type,
             expanded_type=self.src.type,
@@ -648,6 +651,8 @@ class ExpandShapeOp(AlterShapeOperation):
     custom_directives = (DynamicIndexList,)
 
     def verify_(self) -> None:
+        assert isinstance(self.src.type, ShapedType)
+        assert isinstance(self.result.type, ShapedType)
         verify_reshape_like_types(
             collapsed_type=self.src.type,
             expanded_type=self.result.type,
