@@ -54,22 +54,22 @@
 
 %f64 = "test.op"() : () -> f64
 %res = arith.extf %f64 : f64 to f32
-// CHECK: Destination bit-width must be larger than the input bit-width
+// CHECK: Destination bit width must be larger than the input bit width
 
 // -----
 
 %f16 = "test.op"() : () -> f16
 %res = arith.extf %f16 : f16 to bf16
-// CHECK: Destination bit-width must be larger than the input bit-width
+// CHECK: Destination bit width must be larger than the input bit width
 
 // -----
 
 %vec = "test.op"() : () -> vector<4xf32>
 %res = arith.truncf %vec : vector<4xf32> to vector<4xf64>
-// CHECK: Destination bit-width must be smaller than the input bit-width
+// CHECK: Destination bit width must be smaller than the input bit width
 
 // -----
 
 %f32 = "test.op"() : () -> f32
 %res = arith.truncf %f32 : f32 to f32
-// CHECK: Destination bit-width must be smaller than the input bit-width
+// CHECK: Destination bit width must be smaller than the input bit width
