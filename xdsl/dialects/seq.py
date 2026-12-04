@@ -126,7 +126,7 @@ class CompRegOp(IRDLOperation):
             ],
             result_types=[input.type],
             properties={
-                "name": StringAttr(name) if isinstance(name, str) else name,
+                "name": None if name is None else StringAttr.get(name),
             },
         )
 
