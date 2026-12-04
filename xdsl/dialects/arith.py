@@ -1340,7 +1340,7 @@ class ExtFOp(IRDLOperation):
         assert isinstance(result_type, AnyFloat)
         if not result_type.bitwidth > input_type.bitwidth:
             raise VerifyException(
-                "Destination bit-width must be larger than the input bit-width"
+                "Destination bit width must be larger than the input bit width"
             )
 
     assembly_format = "$input attr-dict `:` type($input) `to` type($result)"
