@@ -13,7 +13,7 @@ from xdsl.utils.exceptions import VerifyException
 
 if TYPE_CHECKING:
     from xdsl.dialects.builtin import StringAttr, SymbolRefAttr
-    from xdsl.ir import Attribute, Block, Operation, Region, SSAValue
+    from xdsl.ir import Attribute, Operation, Region, SSAValue
     from xdsl.pattern_rewriter import RewritePattern
 
 
@@ -1313,9 +1313,10 @@ class BranchOpTrait(OpTrait, abc.ABC):
         raise NotImplementedError()
 
     @staticmethod
-    def verify_successor_operands(
-        operands: SuccessorOperands, successor: Block, index: int
+    def verify_branch_successor_operands(
+        op: Operation, index: int, operands: SuccessorOperands
     ) -> None:
+        successor = op.successors[index]
         if len(operands) != len(successor.args):
             raise VerifyException(
                 f"branch has {len(operands)} operands for successor #{index}, but "
@@ -1332,7 +1333,7 @@ class BranchOpTrait(OpTrait, abc.ABC):
                 )
 
     def verify(self, op: Operation) -> None:
-        for index, successor in enumerate(op.successors):
-            self.verify_successor_operands(
-                self.get_successor_operands(op, index), successor, index
+        for index in range(len(op.successors)):
+            self.verify_branch_successor_operands(
+                op, index, self.get_successor_operands(op, index)
             )
