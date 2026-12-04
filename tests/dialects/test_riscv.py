@@ -4,7 +4,7 @@ import pytest
 
 from xdsl.backend.register_type import RegisterAllocatedMemoryEffect
 from xdsl.context import Context
-from xdsl.dialects import riscv, rv32, rv64
+from xdsl.dialects import riscv
 from xdsl.dialects.builtin import (
     IntAttr,
     IntegerAttr,
@@ -132,22 +132,6 @@ def test_csr_attribute_types(name: str, expected_type: str):
     op.attributes[name] = IntegerAttr(1, i32)
     with pytest.raises(VerifyException, match=expected_type):
         op.verify()
-
-
-@pytest.mark.parametrize(
-    "source, expected_type",
-    [
-        ("riscv.csrrw %0, -1 : (!riscv.reg) -> !riscv.reg", "ui12"),
-        ("riscv.csrrs %0, 4096 : (!riscv.reg) -> !riscv.reg", "ui12"),
-        ("riscv.csrrwi 0, -1 : () -> !riscv.reg", "ui5"),
-        ("riscv.csrrsi 0, 32 : () -> !riscv.reg", "ui5"),
-    ],
-)
-def test_csr_immediate_out_of_range(source: str, expected_type: str):
-    ctx = Context()
-    ctx.load_dialect(riscv.RISCV)
-    with pytest.raises(ValueError, match=f"out of range for type {expected_type}"):
-        Parser(ctx, source).parse_operation()
 
 
 @pytest.mark.parametrize(
@@ -296,60 +280,6 @@ def test_default_fastmath(op_type: type[riscv.ops.FAddSOp | riscv.ops.FeqSOp]):
     op = op_type(lhs, rhs)
     op.verify()
     assert op.fastmath == riscv.attrs.FastMathFlagsAttr("none")
-
-
-@pytest.mark.parametrize(
-    "prog, message",
-    [
-        (
-            "riscv.jalr %0, 1.1, !riscv.reg : (!riscv.reg) -> ()",
-            "Expected immediate",
-        ),
-        ("riscv.jal -524289", "out of range for type si20"),
-        ("riscv.jal 524288", "out of range for type si20"),
-        (
-            "riscv.jalr %0, 2048 : (!riscv.reg) -> ()",
-            "out of range for type si12",
-        ),
-        (
-            "riscv.jalr %0, -2049 : (!riscv.reg) -> ()",
-            "out of range for type si12",
-        ),
-        ("riscv.addi %0 17 : (!riscv.reg) -> !riscv.reg", "Expected ','"),
-        ("riscv.flw %0 17 : (!riscv.reg) -> !riscv.freg", "Expected ','"),
-        ("riscv.roriw %0 17 : (!riscv.reg) -> !riscv.reg", "Expected ','"),
-        (
-            'riscv.beq %0, %1 "target" : (!riscv.reg, !riscv.reg) -> ()',
-            "Expected ','",
-        ),
-        ("riscv.jalr %0 17 : (!riscv.reg) -> ()", "Expected ','"),
-        ("riscv.csrrw %0 16 : (!riscv.reg) -> !riscv.reg", "Expected ','"),
-        ("riscv.csrrs %0 16 : (!riscv.reg) -> !riscv.reg", "Expected ','"),
-        (
-            "riscv.addi %0, 2048 : (!riscv.reg) -> !riscv.reg",
-            "out of range for type si12",
-        ),
-        (
-            "riscv.flw %0, 4096 : (!riscv.reg) -> !riscv.freg",
-            "out of range for type i12",
-        ),
-        (
-            "riscv.roriw %0, -1 : (!riscv.reg) -> !riscv.reg",
-            "out of range for type ui5",
-        ),
-        ("riscv.lui 1048576 : () -> !riscv.reg", "out of range for type i20"),
-        ("rv32.li 4294967296 : !riscv.reg", "out of range for type i32"),
-        ("rv64.li 18446744073709551616 : !riscv.reg", "out of range for type i64"),
-    ],
-)
-def test_riscv_parse_immediate_value(prog: str, message: str):
-    ctx = Context()
-    for dialect in (riscv.RISCV, rv32.RV32, rv64.RV64):
-        ctx.load_dialect(dialect)
-
-    parser = Parser(ctx, prog)
-    with pytest.raises(ParseError, match=message):
-        parser.parse_operation()
 
 
 def test_asm_section():

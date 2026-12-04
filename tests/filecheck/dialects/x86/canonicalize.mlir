@@ -41,4 +41,10 @@ x86.ms.vmovapd [%offset_ptr + 32], %avx : (!x86.reg64, !x86.avx2reg<ymm1>) -> ()
 // Unused memory reads get eliminated
 %unused_read = x86.dm.mov [%i0 + 8] : (!x86.reg64<rdi>) -> !x86.reg64
 
+// RIP-relative loads have no SSA base register for constant-offset folding.
+// CHECK-NEXT:    %symbol_load = x86.dm.vmovups [rip + "constants" + 64] : () -> !x86.avx512reg
+// CHECK-NEXT:    "test.op"(%symbol_load) : (!x86.avx512reg) -> ()
+%symbol_load = x86.dm.vmovups [rip + "constants" + 64] : () -> !x86.avx512reg
+"test.op"(%symbol_load) : (!x86.avx512reg) -> ()
+
 // CHECK-NEXT:  }

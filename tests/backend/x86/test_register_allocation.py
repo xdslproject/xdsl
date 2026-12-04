@@ -2,12 +2,14 @@ import pytest
 
 from xdsl.backend.x86.register_allocation import X86RegisterAllocator
 from xdsl.backend.x86.register_stack import X86RegisterStack
+from xdsl.dialects.builtin import StringAttr
 from xdsl.dialects.x86.ops import (
     DI_Operation,
     DM_Operation,
     DMI_Operation,
     DS_Operation,
     DSI_Operation,
+    DSI_VrndscalepsOp,
     DSM_VmulpdOp,
     DSSI_Operation,
     M_Operation,
@@ -18,7 +20,9 @@ from xdsl.dialects.x86.ops import (
     RM_Operation,
     RS_Operation,
     RSS_Operation,
+    RSS_Vfmadd213psOp,
     RSS_Vfmadd231pdOp,
+    RSS_Vfnmadd231psOp,
 )
 from xdsl.dialects.x86.registers import (
     RDI,
@@ -27,6 +31,7 @@ from xdsl.dialects.x86.registers import (
     AVX2RegisterType,
     AVX512RegisterType,
     Reg64Type,
+    SSERegisterType,
     X86VectorRegisterType,
 )
 from xdsl.ir import Block
@@ -105,17 +110,24 @@ class TestDMOperation(DM_Operation[Reg64Type, Reg64Type]):
     name = "test.dm_operation"
 
 
-def test_dm_operation_register_constraints():
+@pytest.mark.parametrize(
+    "symbol", ["", StringAttr(""), "constants", StringAttr("constants")]
+)
+def test_dm_operation_register_constraints(symbol: str | StringAttr):
     # Create an instance of our test DM_Operation
+    symbol_data = symbol if isinstance(symbol, str) else symbol.data
     dm_op = TestDMOperation(
-        test_value.create_ssa_value(reg_type(0)),
+        None if symbol_data else test_value.create_ssa_value(reg_type(0)),
         memory_offset=42,
+        memory_symbol=symbol,
         destination=reg_type(1),
     )
 
+    dm_op.verify()
+    assert dm_op.memory_symbol == StringAttr(symbol_data)
     dm_c = dm_op.get_register_constraints()
 
-    assert tuple(dm_c.ins) == (dm_op.memory,)
+    assert tuple(dm_c.ins) == (() if symbol_data else (dm_op.memory,))
     assert dm_c.outs == (dm_op.destination,)
     assert dm_c.inouts == ()
 
@@ -209,6 +221,20 @@ def test_dsi_operation_register_constraints():
     assert tuple(dsi_c.ins) == (dsi_op.source,)
     assert dsi_c.outs == (dsi_op.destination,)
     assert dsi_c.inouts == ()
+
+
+@pytest.mark.parametrize("sae", [False, True])
+def test_vrndscaleps_register_constraints(sae: bool):
+    op = DSI_VrndscalepsOp(
+        test_value.create_ssa_value(ZMM1), 19, destination=ZMM0, sae=sae
+    )
+    op.verify()
+    assert (op.sae is not None) == sae
+
+    constraints = op.get_register_constraints()
+    assert tuple(constraints.ins) == (op.source,)
+    assert constraints.outs == (op.destination,)
+    assert constraints.inouts == ()
 
 
 @irdl_op_definition
@@ -356,28 +382,55 @@ def test_vmulpd_register_constraints():
     assert memory_constraints.inouts == ()
 
 
-@pytest.mark.parametrize("register_type", [AVX2RegisterType, AVX512RegisterType])
-def test_allocate_tied_registers(register_type: type[X86VectorRegisterType]):
-    op = RSS_Vfmadd231pdOp(
+@pytest.mark.parametrize(
+    "OpClass", [RSS_Vfmadd231pdOp, RSS_Vfmadd213psOp, RSS_Vfnmadd231psOp]
+)
+@pytest.mark.parametrize(
+    "register_type", [SSERegisterType, AVX2RegisterType, AVX512RegisterType]
+)
+def test_allocate_tied_registers(
+    OpClass: type[
+        RSS_Operation[
+            X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType
+        ]
+    ],
+    register_type: type[X86VectorRegisterType],
+):
+    op = OpClass(
         test_value.create_ssa_value(register_type.from_index(0)),
         test_value.create_ssa_value(register_type.from_index(1)),
         test_value.create_ssa_value(register_type.from_index(2)),
         register_out=register_type.unallocated(),
     )
 
+    constraints = op.get_register_constraints()
+    assert constraints.ins == (op.source1, op.source2)
+    assert constraints.outs == ()
+    assert constraints.inouts == ((op.register_in, op.register_out),)
+
     op.allocate_registers(X86RegisterAllocator(X86RegisterStack.get()))
+    op.verify()
 
     assert op.register_in.type == op.register_out.type == register_type.from_index(0)
     assert op.source1.type == register_type.from_index(1)
     assert op.source2.type == register_type.from_index(2)
 
 
-def test_allocate_tied_register_chain():
+@pytest.mark.parametrize(
+    "OpClass", [RSS_Vfmadd231pdOp, RSS_Vfmadd213psOp, RSS_Vfnmadd231psOp]
+)
+def test_allocate_tied_register_chain(
+    OpClass: type[
+        RSS_Operation[
+            X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType
+        ]
+    ],
+):
     acc, lhs, rhs = (
         test_value.create_ssa_value(AVX512RegisterType.unallocated()) for _ in range(3)
     )
-    first = RSS_Vfmadd231pdOp(acc, lhs, rhs)
-    second = RSS_Vfmadd231pdOp(first.register_out, lhs, rhs)
+    first = OpClass(acc, lhs, rhs)
+    second = OpClass(first.register_out, lhs, rhs)
     block = Block([acc.owner, lhs.owner, rhs.owner, first, second])
 
     # Allocating the second FMA temporarily changes the first result's type before
