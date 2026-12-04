@@ -1,3 +1,5 @@
+// RUN: xdsl-opt %s --parsing-diagnostics --verify-diagnostics --split-input-file > %t.raw 2>&1 || true
+// RUN: cat %t.raw
 // RUN: xdsl-opt %s --parsing-diagnostics --verify-diagnostics --split-input-file | filecheck %s
 
 builtin.module {
