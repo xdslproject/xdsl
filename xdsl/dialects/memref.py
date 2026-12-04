@@ -598,7 +598,7 @@ class RankOp(IRDLOperation):
 
 
 class AlterShapeOperation(IRDLOperation, abc.ABC):
-    result = result_def(MemRefType)
+    result = result_def(MemRefType[Attribute])
     reassociation = prop_def(ContiguousArrayOfIntArray())
 
     traits = traits_def(NoMemoryEffect())
@@ -612,15 +612,13 @@ class CollapseShapeOp(AlterShapeOperation):
 
     name = "memref.collapse_shape"
 
-    src = operand_def(MemRefType)
+    src = operand_def(MemRefType[Attribute])
 
     assembly_format = (
         "$src $reassociation attr-dict `:` type($src) `into` type($result)"
     )
 
     def verify_(self) -> None:
-        assert isinstance(self.src.type, MemRefType)
-        assert isinstance(self.result.type, MemRefType)
         verify_reshape_like_types(
             collapsed_type=self.result.type,
             expanded_type=self.src.type,
@@ -636,7 +634,7 @@ class ExpandShapeOp(AlterShapeOperation):
 
     name = "memref.expand_shape"
 
-    src = operand_def(MemRefType)
+    src = operand_def(MemRefType[Attribute])
     output_shape = var_operand_def(IndexType)
 
     static_output_shape = prop_def(DenseArrayBase.constr(i64))
@@ -650,8 +648,6 @@ class ExpandShapeOp(AlterShapeOperation):
     custom_directives = (DynamicIndexList,)
 
     def verify_(self) -> None:
-        assert isinstance(self.src.type, MemRefType)
-        assert isinstance(self.result.type, MemRefType)
         verify_reshape_like_types(
             collapsed_type=self.src.type,
             expanded_type=self.result.type,
