@@ -238,3 +238,39 @@ builtin.module {
 %v = memref.view %src[%off][%d0] : memref<2048xi8> to memref<64x4xf32>
 
 // CHECK: number of size operands must match number of dynamic dims
+
+// -----
+
+// memref.collapse_shape must have one reassociation group per result dimension
+
+func.func @collapse_shape_invalid_group_count() {
+  %0 = memref.alloc() : memref<10x2xindex>
+  %1 = memref.collapse_shape %0 [[0, 1], [2]] : memref<10x2xindex> into memref<20xindex>
+  func.return
+}
+
+// CHECK: expected collapsed rank (1) to equal the number of reassociation maps (2).
+
+// -----
+
+// memref.collapse_shape reassociation must cover the source rank
+
+func.func @collapse_shape_invalid_source_rank() {
+  %0 = memref.alloc() : memref<10x2x3xindex>
+  %1 = memref.collapse_shape %0 [[0, 1]] : memref<10x2x3xindex> into memref<20xindex>
+  func.return
+}
+
+// CHECK: expected the total number of reassociation dimensions (2) to equal the expanded type's rank (3).
+
+// -----
+
+// memref.expand_shape must preserve the number of elements
+
+func.func @expand_shape_invalid_size() {
+  %0 = memref.alloc() : memref<20xindex>
+  %1 = memref.expand_shape %0 [[0, 1]] output_shape [2, 11] : memref<20xindex> into memref<2x11xindex>
+  func.return
+}
+
+// CHECK: expected dimension 0 of collapsed type to be static value of 20
