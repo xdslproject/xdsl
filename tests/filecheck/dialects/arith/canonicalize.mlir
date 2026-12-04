@@ -136,6 +136,14 @@ func.func @test_const_var_const() {
 %plus_const = arith.addi %c2, %a : i32
 "test.op"(%plus_const) : (i32) -> ()
 
+// CHECK: %plus_const_nsw = arith.addi %a, %c2 overflow<nsw> : i32
+%plus_const_nsw = arith.addi %c2, %a overflow<nsw> : i32
+"test.op"(%plus_const_nsw) : (i32) -> ()
+
+// CHECK: %times_const_nuw = arith.muli %a, %c2 overflow<nuw> : i32
+%times_const_nuw = arith.muli %c2, %a overflow<nuw> : i32
+"test.op"(%times_const_nuw) : (i32) -> ()
+
 // CHECK: %foldable_plus = arith.constant 4 : i32
 %foldable_plus = arith.addi %c2, %c2 : i32
 "test.op"(%foldable_plus) : (i32) -> ()
@@ -164,6 +172,18 @@ func.func @test_const_var_const() {
 %9 = arith.cmpi uge, %int, %int : i32
 
 "test.op"(%0, %1, %2, %3, %4, %5, %6, %7, %8, %9, %int) : (i1, i1, i1, i1, i1, i1, i1, i1, i1, i1, i32) -> ()
+
+// CHECK:      %intvec = "test.op"() : () -> vector<4xi32>
+// CHECK-NEXT: %{{.*}} = arith.constant dense<true> : vector<4xi1>
+%intvec = "test.op"() : () -> vector<4xi32>
+%eqvec = arith.cmpi eq, %intvec, %intvec : vector<4xi32>
+"test.op"(%eqvec) : (vector<4xi1>) -> ()
+
+// CHECK:      %inttensor = "test.op"() : () -> tensor<2x3xi32>
+// CHECK-NEXT: %{{.*}} = arith.constant dense<false> : tensor<2x3xi1>
+%inttensor = "test.op"() : () -> tensor<2x3xi32>
+%netensor = arith.cmpi ne, %inttensor, %inttensor : tensor<2x3xi32>
+"test.op"(%netensor) : (tensor<2x3xi1>) -> ()
 
 // Subtraction is not commutative so should not have the constant swapped to the right
 // CHECK: arith.subi %c2, %a : i32

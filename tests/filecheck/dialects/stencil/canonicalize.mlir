@@ -64,3 +64,33 @@ func.func @unused_operand_buffer(%a: !stencil.field<[-2,10]x[-2,10]xf64>, %b: !s
 // CHECK-NEXT:      } to <[0, 0], [8, 8]>
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
+
+// -----
+
+func.func @unused_res_unrolled(%a: !stencil.field<[-2,10]x[-2,10]xf64>, %o1: !stencil.field<[-2,10]x[-2,10]xf64>) {
+    %t = stencil.load %a : !stencil.field<[-2,10]x[-2,10]xf64> -> !stencil.temp<?x?xf64>
+    %r1, %r2, %r3 = stencil.apply(%x = %t : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>, !stencil.temp<?x?xf64>, !stencil.temp<?x?xf64>) attributes {test.attr} {
+        %v = stencil.access %x[0, 0] : !stencil.temp<?x?xf64>
+        %v_1 = stencil.access %x[0, 1] : !stencil.temp<?x?xf64>
+        %c = arith.constant 2.0 : f64
+        %w = arith.mulf %v, %c : f64
+        %w_1 = arith.mulf %v_1, %c : f64
+        stencil.return %v, %v_1, %w, %w_1, %c, %c unroll <[1, 2]> attributes {test.attr} : f64, f64, f64, f64, f64, f64
+    }
+    stencil.store %r2 to %o1(<[0, 0], [8, 8]>) : !stencil.temp<?x?xf64> to !stencil.field<[-2,10]x[-2,10]xf64>
+    func.return
+}
+
+// CHECK:         func.func @unused_res_unrolled(%a: !stencil.field<[-2,10]x[-2,10]xf64>, %o1: !stencil.field<[-2,10]x[-2,10]xf64>) {
+// CHECK-NEXT:      %t = stencil.load %a : !stencil.field<[-2,10]x[-2,10]xf64> -> !stencil.temp<?x?xf64>
+// CHECK-NEXT:      %r2 = stencil.apply(%x = %t : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>)  attributes {test.attr}{
+// CHECK-NEXT:        %v = stencil.access %x[0, 0] : !stencil.temp<?x?xf64>
+// CHECK-NEXT:        %v_1 = stencil.access %x[0, 1] : !stencil.temp<?x?xf64>
+// CHECK-NEXT:        %c = arith.constant 2.000000e+00 : f64
+// CHECK-NEXT:        %w = arith.mulf %v, %c : f64
+// CHECK-NEXT:        %w_1 = arith.mulf %v_1, %c : f64
+// CHECK-NEXT:        stencil.return %w, %w_1 unroll <[1, 2]> attributes {test.attr} : f64, f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      stencil.store %r2 to %o1(<[0, 0], [8, 8]>) : !stencil.temp<?x?xf64> to !stencil.field<[-2,10]x[-2,10]xf64>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
