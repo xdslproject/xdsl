@@ -11,6 +11,7 @@ from xdsl.dialects.builtin import (
     i64,
 )
 from xdsl.dialects.riscv.abstract_ops import IWidth, LiOperation
+from xdsl.dialects.riscv.attrs import si12
 from xdsl.dialects.utils import FastMathFlag
 from xdsl.ir import Operation, OpResult, SSAValue
 from xdsl.irdl import irdl_to_attr_constraint, isa
@@ -114,6 +115,8 @@ class AddImmediates(RewritePattern):
 
         match (lhs, rhs):
             case int(), None:
+                if not _fits_si12(lhs):
+                    return
                 rewriter.replace(
                     op,
                     riscv.ops.AddiOp(
@@ -124,6 +127,8 @@ class AddImmediates(RewritePattern):
                     ),
                 )
             case None, int():
+                if not _fits_si12(rhs):
+                    return
                 rewriter.replace(
                     op,
                     riscv.ops.AddiOp(
@@ -186,6 +191,8 @@ class SubImmediates(RewritePattern):
                 # TODO: anything to do here?
                 return
             case None, int():
+                if not _fits_si12(-rhs):
+                    return
                 rewriter.replace(
                     op,
                     riscv.ops.AddiOp(
@@ -417,6 +424,7 @@ class LoadWordWithKnownOffset(RewritePattern):
             and isinstance(op.rs1.op, riscv.ops.AddiOp)
             and isinstance(op.rs1.op.immediate, IntegerAttr)
             and isinstance(op.immediate, IntegerAttr)
+            and _fits_si12(op.rs1.op.immediate.value.data + op.immediate.value.data)
         ):
             rd = op.rd.type
             rewriter.replace(
@@ -437,6 +445,7 @@ class StoreWordWithKnownOffset(RewritePattern):
             isinstance(op.rs1, OpResult)
             and isinstance(op.rs1.op, riscv.ops.AddiOp)
             and isinstance(op.rs1.op.immediate, IntegerAttr)
+            and _fits_si12(op.rs1.op.immediate.value.data + op.immediate.value.data)
         ):
             rewriter.replace(
                 op,
@@ -457,6 +466,7 @@ class LoadFloatWordWithKnownOffset(RewritePattern):
             and isinstance(op.rs1.op, riscv.ops.AddiOp)
             and isinstance(op.rs1.op.immediate, IntegerAttr)
             and isinstance(op.immediate, IntegerAttr)
+            and _fits_si12(op.rs1.op.immediate.value.data + op.immediate.value.data)
         ):
             rd = op.rd.type
             rewriter.replace(
@@ -477,6 +487,7 @@ class StoreFloatWordWithKnownOffset(RewritePattern):
             isinstance(op.rs1, OpResult)
             and isinstance(op.rs1.op, riscv.ops.AddiOp)
             and isinstance(op.rs1.op.immediate, IntegerAttr)
+            and _fits_si12(op.rs1.op.immediate.value.data + op.immediate.value.data)
         ):
             rewriter.replace(
                 op,
@@ -497,6 +508,7 @@ class LoadDoubleWithKnownOffset(RewritePattern):
             and isinstance(op.rs1.op, riscv.ops.AddiOp)
             and isinstance(op.rs1.op.immediate, IntegerAttr)
             and isinstance(op.immediate, IntegerAttr)
+            and _fits_si12(op.rs1.op.immediate.value.data + op.immediate.value.data)
         ):
             rd = op.rd.type
             rewriter.replace(
@@ -517,6 +529,7 @@ class StoreDoubleWithKnownOffset(RewritePattern):
             isinstance(op.rs1, OpResult)
             and isinstance(op.rs1.op, riscv.ops.AddiOp)
             and isinstance(op.rs1.op.immediate, IntegerAttr)
+            and _fits_si12(op.rs1.op.immediate.value.data + op.immediate.value.data)
         ):
             rewriter.replace(
                 op,
@@ -769,6 +782,15 @@ class LoadImmediate0(RewritePattern):
                     riscv.ops.MVOp(zero.res, rd=rd, comment=op.comment),
                 ),
             )
+
+
+def _fits_si12(value: int) -> bool:
+    """
+    Whether `value` can be encoded as the signed 12-bit immediate of an I-type or
+    S-type instruction (e.g. `addi`, `lw`, `sw`).
+    """
+    min_value, max_value = si12.value_range()
+    return min_value <= value < max_value
 
 
 _I32_I64_CONSTRAINT = irdl_to_attr_constraint(
