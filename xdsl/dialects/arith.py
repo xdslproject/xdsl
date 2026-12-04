@@ -1333,6 +1333,16 @@ class ExtFOp(IRDLOperation):
     def __init__(self, op: OperandArg, target_type: Attribute):
         super().__init__(operands=[op], result_types=[target_type])
 
+    def verify_(self) -> None:
+        input_type = get_element_type_or_self(self.input.type)
+        result_type = get_element_type_or_self(self.result.type)
+        assert isinstance(input_type, AnyFloat)
+        assert isinstance(result_type, AnyFloat)
+        if not result_type.bitwidth > input_type.bitwidth:
+            raise VerifyException(
+                "Destination bit width must be larger than the input bit width"
+            )
+
     assembly_format = "$input attr-dict `:` type($input) `to` type($result)"
 
     traits = traits_def(Pure())
@@ -1347,6 +1357,16 @@ class TruncFOp(IRDLOperation):
 
     def __init__(self, op: OperandArg, target_type: Attribute):
         super().__init__(operands=[op], result_types=[target_type])
+
+    def verify_(self) -> None:
+        input_type = get_element_type_or_self(self.input.type)
+        result_type = get_element_type_or_self(self.result.type)
+        assert isinstance(input_type, AnyFloat)
+        assert isinstance(result_type, AnyFloat)
+        if not result_type.bitwidth < input_type.bitwidth:
+            raise VerifyException(
+                "Destination bit width must be smaller than the input bit width"
+            )
 
     assembly_format = "$input attr-dict `:` type($input) `to` type($result)"
 
