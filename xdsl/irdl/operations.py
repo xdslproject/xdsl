@@ -801,6 +801,12 @@ def lazy_traits_def(future_traits: Callable[[], tuple[OpTrait, ...]]):
 
 # Exclude `object`
 _OPERATION_DICT_KEYS = {key for cls in ir.Operation.mro()[:-1] for key in cls.__dict__}
+_FINAL_OPERATION_FIELDS = frozenset({"results", "properties", "attributes", "regions"})
+"""
+The fields `Operation` declares `Final`. pyright rejects a class body that redefines
+them; `OpDef.from_pyrdl` rejects the same names for classes pyright does not check,
+such as classes built with `type(...)`.
+"""
 
 
 @dataclass(kw_only=True)
@@ -896,6 +902,11 @@ class OpDef:
                     raise wrong_field_exception(field_name)
 
             for field_name in clsdict:
+                if field_name in _FINAL_OPERATION_FIELDS:
+                    raise PyRDLOpDefinitionError(
+                        f"{pyrdl_def.__name__}.{field_name} overrides a reserved"
+                        " field of Operation"
+                    )
                 if field_name in ("name", "assembly_format", "custom_directives"):
                     continue
                 if field_name in _OPERATION_DICT_KEYS:
