@@ -1277,3 +1277,66 @@ class RegionBranchTerminatorOpTrait(OpTrait):
             raise VerifyException(
                 f"Expected operation '{op.name}' to have zero successors."
             )
+
+
+@dataclass(frozen=True)
+class SuccessorOperands:
+    """
+    The operands of a branch that correspond to the block arguments of one of its
+    successors: a number of operands produced internally by the operation, followed by
+    the operands forwarded from the operation's operands.
+    """
+
+    forwarded_operands: Sequence[SSAValue]
+    produced_operand_count: int = 0
+
+    def __len__(self) -> int:
+        return self.produced_operand_count + len(self.forwarded_operands)
+
+
+class BranchOpTrait(OpTrait, abc.ABC):
+    """
+    This interface provides information for branching terminator operations, specifying
+    which operands are forwarded to the block arguments of each successor.
+
+    See external [documentation](https://github.com/llvm/llvm-project/blob/8c28b1a63e5c8e63a18457b5c112d72b96162011/mlir/include/mlir/Interfaces/ControlFlowInterfaces.td#L23).
+    """
+
+    # TODO: port the remaining methods of MLIR's BranchOpInterface:
+    # `getSuccessorBlockArgument`, `getSuccessorForOperands` and `areTypesCompatible`.
+
+    @classmethod
+    @abc.abstractmethod
+    def get_successor_operands(cls, op: Operation, index: int) -> SuccessorOperands:
+        """
+        Returns the operands that correspond to the block arguments of the successor at
+        `index`. Produced operands map to the first block arguments, followed by the
+        forwarded operands.
+        """
+        raise NotImplementedError()
+
+    @staticmethod
+    def verify_branch_successor_operands(
+        op: Operation, index: int, operands: SuccessorOperands
+    ) -> None:
+        successor = op.successors[index]
+        if len(operands) != len(successor.args):
+            raise VerifyException(
+                f"branch has {len(operands)} operands for successor #{index}, but "
+                f"target block has {len(successor.args)}"
+            )
+        produced = operands.produced_operand_count
+        forwarded = zip(
+            operands.forwarded_operands, successor.args[produced:], strict=True
+        )
+        for i, (operand, arg) in enumerate(forwarded, produced):
+            if operand.type != arg.type:
+                raise VerifyException(
+                    f"type mismatch for bb argument #{i} of successor #{index}"
+                )
+
+    def verify(self, op: Operation) -> None:
+        for index in range(len(op.successors)):
+            self.verify_branch_successor_operands(
+                op, index, self.get_successor_operands(op, index)
+            )

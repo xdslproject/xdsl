@@ -56,8 +56,8 @@ from xdsl.dialects.builtin import (
     UnitAttr,
     i64,
 )
+from xdsl.interfaces import BranchOpInterface
 from xdsl.ir import (
-    Block,
     OperandArg,
     Operation,
     OpResult,
@@ -93,6 +93,7 @@ from xdsl.traits import (
     MemoryReadEffect,
     MemoryWriteEffect,
     NoMemoryEffect,
+    SuccessorOperands,
 )
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.target import Target
@@ -135,23 +136,6 @@ si32: SI32 = IntegerType(32, Signedness.SIGNED)
 
 UI8: TypeAlias = IntegerType[Literal[8], Literal[Signedness.UNSIGNED]]
 ui8: UI8 = IntegerType(8, Signedness.UNSIGNED)
-
-
-def _verify_successor_args(operands: Sequence[SSAValue], successor: Block) -> None:
-    """
-    Check that the operands passed to a successor match its block arguments, in
-    number and in type.
-    """
-    if len(operands) != len(successor.args):
-        raise VerifyException(
-            f"Expected {len(successor.args)} successor operands to match the block "
-            f"arguments, got {len(operands)}"
-        )
-    for op_arg, block_arg in zip(operands, successor.args, strict=True):
-        if op_arg.type != block_arg.type:
-            raise VerifyException(
-                f"Block arg types must match {op_arg.type} {block_arg.type}"
-            )
 
 
 class X86AsmOperation(IRDLOperation, OneLineAssemblyPrintable, ABC):
@@ -1080,7 +1064,7 @@ class M_Operation(X86Instruction, ABC, Generic[R1InvT]):
         return (memory_access,)
 
 
-class ConditionalJumpOperation(X86Instruction, ABC):
+class ConditionalJumpOperation(X86Instruction, BranchOpInterface, ABC):
     """
     A base class for Jcc operations.
 
@@ -1120,6 +1104,9 @@ class ConditionalJumpOperation(X86Instruction, ABC):
             successors=(then_block, else_block),
         )
 
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands((self.then_values, self.else_values)[index])
+
     def verify_(self) -> None:
         # The then block must start with a label op
 
@@ -1127,11 +1114,6 @@ class ConditionalJumpOperation(X86Instruction, ABC):
 
         if not isinstance(then_block_first_op, LabelOp):
             raise VerifyException("then block first op must be a label")
-
-        # Types of arguments must match arg types of blocks
-
-        _verify_successor_args(self.then_values, self.then_block)
-        _verify_successor_args(self.else_values, self.else_block)
 
         # The else block must be the one immediately following this one
 
@@ -2705,7 +2687,7 @@ class DirectiveOp(X86AsmOperation, X86HasRegisterConstraints):
 
 
 @irdl_op_definition
-class C_JmpOp(X86Instruction):
+class C_JmpOp(X86Instruction, BranchOpInterface):
     """
     Unconditional jump to the label specified in destination.
 
@@ -2738,11 +2720,10 @@ class C_JmpOp(X86Instruction):
             successors=(successor,),
         )
 
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_values)
+
     def verify_(self) -> None:
-        # Types of arguments must match arg types of blocks
-
-        _verify_successor_args(self.block_values, self.successor)
-
         if not isinstance(self.successor.first_op, LabelOp):
             raise VerifyException(
                 "jmp operation successor must have a x86.label operation as a "
@@ -2786,7 +2767,7 @@ class C_JmpOp(X86Instruction):
 
 
 @irdl_op_definition
-class FallthroughOp(X86AsmOperation, X86HasRegisterConstraints):
+class FallthroughOp(X86AsmOperation, X86HasRegisterConstraints, BranchOpInterface):
     """
     Continue execution into the next block.
     The successor of this operation must be immediately after this operation's parent.
@@ -2818,11 +2799,10 @@ class FallthroughOp(X86AsmOperation, X86HasRegisterConstraints):
             successors=(successor,),
         )
 
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_values)
+
     def verify_(self) -> None:
-        # Types of arguments must match arg types of blocks
-
-        _verify_successor_args(self.block_values, self.successor)
-
         if (parent := self.parent) is not None:
             if parent.next_block is not self.successor:
                 raise VerifyException(

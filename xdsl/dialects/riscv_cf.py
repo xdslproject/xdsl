@@ -4,8 +4,8 @@ from typing import Self
 
 from xdsl.dialects import riscv
 from xdsl.dialects.builtin import StringAttr
-from xdsl.interfaces import HasCanonicalizationPatternsInterface
-from xdsl.ir import Block, Dialect, OperandArg, SSAValue
+from xdsl.interfaces import BranchOpInterface, HasCanonicalizationPatternsInterface
+from xdsl.ir import Dialect, OperandArg, SSAValue
 from xdsl.irdl import (
     AttrSizedOperandSegments,
     Successor,
@@ -19,7 +19,7 @@ from xdsl.irdl import (
 from xdsl.parser import Parser
 from xdsl.pattern_rewriter import RewritePattern
 from xdsl.printer import Printer
-from xdsl.traits import IsTerminator
+from xdsl.traits import IsTerminator, SuccessorOperands
 from xdsl.utils.comparisons import to_signed, to_unsigned
 from xdsl.utils.exceptions import VerifyException
 
@@ -37,25 +37,11 @@ def _parse_type_pair(parser: Parser) -> SSAValue:
     return parser.resolve_operand(unresolved, type)
 
 
-def _verify_successor_args(operands: Sequence[SSAValue], successor: Block) -> None:
-    """
-    Check that the operands passed to a successor match its block arguments, in
-    number and in type.
-    """
-    if len(operands) != len(successor.args):
-        raise VerifyException(
-            f"Expected {len(successor.args)} successor operands to match the block "
-            f"arguments, got {len(operands)}"
-        )
-    for op_arg, block_arg in zip(operands, successor.args, strict=True):
-        if op_arg.type != block_arg.type:
-            raise VerifyException(
-                f"Block arg types must match {op_arg.type} {block_arg.type}"
-            )
-
-
 class ConditionalBranchOperation(
-    riscv.abstract_ops.RISCVInstruction, HasCanonicalizationPatternsInterface, ABC
+    riscv.abstract_ops.RISCVInstruction,
+    BranchOpInterface,
+    HasCanonicalizationPatternsInterface,
+    ABC,
 ):
     """
     A base class for RISC-V branch operations. Lowers to RsRsOffOperation.
@@ -96,6 +82,9 @@ class ConditionalBranchOperation(
             successors=(then_block, else_block),
         )
 
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands((self.then_arguments, self.else_arguments)[index])
+
     def verify_(self) -> None:
         # The then block must start with a label op
 
@@ -105,10 +94,6 @@ class ConditionalBranchOperation(
             raise VerifyException(
                 "riscv_cf branch op then block first op must be a label"
             )
-
-        # Types of arguments must match arg types of blocks
-        _verify_successor_args(self.then_arguments, self.then_block)
-        _verify_successor_args(self.else_arguments, self.else_block)
 
         # The else block must be the one immediately following this one
 
@@ -300,7 +285,7 @@ class BgeuOp(ConditionalBranchOperation):
 
 
 @irdl_op_definition
-class BranchOp(riscv.abstract_ops.RISCVAsmOperation):
+class BranchOp(riscv.abstract_ops.RISCVAsmOperation, BranchOpInterface):
     """
     Branches to a different block, which must follow this operation's block in the parent
     region. Is not printed in assembly.
@@ -335,10 +320,10 @@ class BranchOp(riscv.abstract_ops.RISCVAsmOperation):
             successors=(successor,),
         )
 
-    def verify_(self) -> None:
-        # Types of arguments must match arg types of blocks
-        _verify_successor_args(self.block_arguments, self.successor)
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_arguments)
 
+    def verify_(self) -> None:
         # The successor must immediately follow the parent block.
         if (parent_block := self.parent) is None or (
             parent_region := parent_block.parent
@@ -385,7 +370,7 @@ class BranchOp(riscv.abstract_ops.RISCVAsmOperation):
 
 
 @irdl_op_definition
-class JOp(riscv.abstract_ops.RISCVInstruction):
+class JOp(riscv.abstract_ops.RISCVInstruction, BranchOpInterface):
     """
     A pseudo-instruction, for unconditional jumps you don't expect to return from.
     Is equivalent to JalOp with `rd` = `x0`.
@@ -418,11 +403,10 @@ class JOp(riscv.abstract_ops.RISCVInstruction):
             successors=(successor,),
         )
 
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands(self.block_arguments)
+
     def verify_(self) -> None:
-        # Types of arguments must match arg types of blocks
-
-        _verify_successor_args(self.block_arguments, self.successor)
-
         if not isinstance(self.successor.first_op, riscv.ops.LabelOp):
             raise VerifyException(
                 "riscv_cf.j operation successor must have a riscv.label operation as a "
@@ -461,7 +445,7 @@ class JOp(riscv.abstract_ops.RISCVInstruction):
 
 
 @irdl_op_definition
-class BnezOp(riscv.abstract_ops.RISCVInstruction):
+class BnezOp(riscv.abstract_ops.RISCVInstruction, BranchOpInterface):
     """
     A pseudo-instruction that branches if register rs is not equal to zero.
     Equivalent to BneOp with rs2 = x0.
@@ -504,15 +488,15 @@ class BnezOp(riscv.abstract_ops.RISCVInstruction):
             successors=(then_block, else_block),
         )
 
+    def get_successor_operands(self, index: int) -> SuccessorOperands:
+        return SuccessorOperands((self.then_arguments, self.else_arguments)[index])
+
     def verify_(self) -> None:
         if not isinstance(self.then_block.first_op, riscv.ops.LabelOp):
             raise VerifyException(
                 "riscv_cf.bnez operation then block must have a riscv.label operation as a "
                 f"first argument, found {self.then_block.first_op}"
             )
-
-        _verify_successor_args(self.then_arguments, self.then_block)
-        _verify_successor_args(self.else_arguments, self.else_block)
 
         parent_block = self.parent
         if parent_block is None:

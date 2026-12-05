@@ -56,6 +56,7 @@ from xdsl.irdl import (
 )
 from xdsl.traits import (
     AlwaysSpeculatable,
+    BranchOpTrait,
     ConditionallySpeculatable,
     HasAncestor,
     HasParent,
@@ -70,6 +71,7 @@ from xdsl.traits import (
     RegionSuccessor,
     ReturnLike,
     SameOperandsAndResultType,
+    SuccessorOperands,
     SymbolOpInterface,
     SymbolTable,
     has_effects,
@@ -1317,3 +1319,46 @@ def test_region_branch_op_predecessors() -> None:
         RegionBranchPoint.PARENT,
         RegionBranchPoint(terminator),
     ]
+
+
+class _ProducesFirstArgTrait(BranchOpTrait):
+    @classmethod
+    def get_successor_operands(cls, op: Operation, index: int) -> SuccessorOperands:
+        return SuccessorOperands(op.operands, produced_operand_count=1)
+
+
+@irdl_op_definition
+class ProducesFirstArgOp(IRDLOperation):
+    name = "test.produces_first_arg"
+
+    args = var_operand_def()
+    targets = var_successor_def()
+
+    traits = traits_def(_ProducesFirstArgTrait())
+
+
+def test_branch_op_trait_produced_operands():
+    value = create_ssa_value(i32)
+
+    op = ProducesFirstArgOp(
+        operands=[[value]], successors=[[Block(arg_types=(i64, i32))]]
+    )
+    _ProducesFirstArgTrait().verify(op)
+
+    op = ProducesFirstArgOp(
+        operands=[[value]], successors=[[Block(arg_types=(i32, i64))]]
+    )
+    with pytest.raises(
+        VerifyException,
+        match=re.escape("type mismatch for bb argument #1 of successor #0"),
+    ):
+        _ProducesFirstArgTrait().verify(op)
+
+    op = ProducesFirstArgOp(operands=[[value]], successors=[[Block(arg_types=(i32,))]])
+    with pytest.raises(
+        VerifyException,
+        match=re.escape(
+            "branch has 2 operands for successor #0, but target block has 1"
+        ),
+    ):
+        _ProducesFirstArgTrait().verify(op)
