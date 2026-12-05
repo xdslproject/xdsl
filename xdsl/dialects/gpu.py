@@ -9,6 +9,7 @@ from xdsl.dialects.builtin import (
     DenseArrayBase,
     FunctionType,
     IndexType,
+    IntegerAttr,
     MemRefType,
     StringAttr,
     SymbolNameConstraint,
@@ -22,6 +23,7 @@ from xdsl.dialects.utils import EnumAttribute
 from xdsl.ir import (
     Attribute,
     Block,
+    BlockArgument,
     Dialect,
     OperandArg,
     ParametrizedAttribute,
@@ -32,6 +34,7 @@ from xdsl.ir import (
 )
 from xdsl.irdl import (
     AnyOf,
+    AtLeast,
     AttrSizedOperandSegments,
     IRDLOperation,
     attr_def,
@@ -483,6 +486,25 @@ class LaneIdOp(IRDLOperation):
 
 @irdl_op_definition
 class LaunchOp(IRDLOperation):
+    """
+    Launch a kernel on the specified grid of thread blocks. The body of the kernel is
+    defined by the region of this operation.
+
+    The body region has at least twelve arguments, or eighteen if the cluster sizes are
+    given, grouped as follows:
+
+    - three arguments that contain block identifiers along x,y,z dimensions;
+    - three arguments that contain thread identifiers along x,y,z dimensions;
+    - the grid and block sizes, as passed in the operands;
+    - if the cluster sizes are given, three arguments that contain cluster identifiers
+      along x,y,z dimensions, followed by the cluster sizes;
+    - a variadic number of workgroup memory attributions, as many as specified by the
+      `workgroup_attributions` attribute;
+    - a variadic number of private memory attributions.
+
+    See external [documentation](https://mlir.llvm.org/docs/Dialects/GPU/#gpulaunch-gpulaunchop).
+    """
+
     name = "gpu.launch"
     asyncDependencies = var_operand_def(AsyncTokenType)
     gridSizeX = operand_def(IndexType)
@@ -495,6 +517,10 @@ class LaunchOp(IRDLOperation):
     clusterSizeY = opt_operand_def(IndexType)
     clusterSizeZ = opt_operand_def(IndexType)
     dynamicSharedMemorySize = opt_operand_def(i32)
+    num_workgroup_attributions = opt_attr_def(
+        IntegerAttr.constr(value=AtLeast(0), type=i64),
+        attr_name="workgroup_attributions",
+    )
     asyncToken = opt_result_def(AsyncTokenType)
     body = region_def()
     irdl_options = (AttrSizedOperandSegments(as_property=True),)
@@ -508,6 +534,8 @@ class LaunchOp(IRDLOperation):
         async_launch: bool = False,
         asyncDependencies: Sequence[OperandArg] | None = None,
         dynamicSharedMemorySize: OperandArg | None = None,
+        *,
+        num_workgroup_attributions: int = 0,
     ):
         if len(gridSize) != 3:
             raise ValueError(f"LaunchOp must have 3 gridSizes, got {len(gridSize)}")
@@ -538,22 +566,92 @@ class LaunchOp(IRDLOperation):
                 else [SSAValue.get(dynamicSharedMemorySize)]
             )
         ]
+        attributes = (
+            {"workgroup_attributions": IntegerAttr(num_workgroup_attributions, i64)}
+            if num_workgroup_attributions
+            else {}
+        )
         super().__init__(
             operands=operands,
             result_types=[[AsyncTokenType()] if async_launch else []],
+            attributes=attributes,
             regions=[body],
         )
 
+    @property
+    def has_cluster_size(self) -> bool:
+        """Whether the cluster sizes are given."""
+        return (
+            self.clusterSizeX is not None
+            and self.clusterSizeY is not None
+            and self.clusterSizeZ is not None
+        )
+
+    @property
+    def num_config_region_args(self) -> int:
+        """
+        The number of leading body arguments holding the launch configuration: the
+        block and thread identifiers, the grid and block sizes and, if the cluster
+        sizes are given, the cluster identifiers and sizes.
+        """
+        return 18 if self.has_cluster_size else 12
+
+    @property
+    def workgroup_attributions(self) -> tuple[BlockArgument, ...]:
+        """The body arguments of the buffers located in workgroup memory."""
+        if self.num_workgroup_attributions is None:
+            return ()
+        start = self.num_config_region_args
+        end = start + self.num_workgroup_attributions.value.data
+        return self.body.blocks[0].args[start:end]
+
+    @property
+    def private_attributions(self) -> tuple[BlockArgument, ...]:
+        """The body arguments of the buffers located in private memory."""
+        start = self.num_config_region_args + len(self.workgroup_attributions)
+        return self.body.blocks[0].args[start:]
+
     def verify_(self) -> None:
+        num_cluster_sizes = sum(
+            size is not None
+            for size in (self.clusterSizeX, self.clusterSizeY, self.clusterSizeZ)
+        )
+        if num_cluster_sizes not in (0, 3):
+            raise VerifyException(
+                f"Expected 0 or 3 cluster sizes, got {num_cluster_sizes}"
+            )
         if not any(b.ops for b in self.body.blocks):
             raise VerifyException("gpu.launch requires a non-empty body.")
+
         args_type = self.body.blocks[0].arg_types
-        if args_type != (IndexType(),) * 12:
+        num_config_args = self.num_config_region_args
+        config_args_type = args_type[:num_config_args]
+        if config_args_type != (IndexType(),) * num_config_args:
             raise VerifyException(
-                f"Expected [12 x {IndexType()!s}], got {[str(t) for t in args_type]}. "
-                "gpu.launch's body arguments are 12 index arguments, with 3 block "
-                "indices, 3 block sizes, 3 thread indices, and 3 thread counts"
+                f"Expected [{num_config_args} x {IndexType()!s}] launch configuration "
+                f"arguments, got {[str(t) for t in config_args_type]}. gpu.launch's "
+                "body arguments start with 3 block identifiers, 3 thread identifiers, "
+                "3 grid sizes and 3 block sizes, followed by 3 cluster identifiers and "
+                "3 cluster sizes if the cluster sizes are given"
             )
+
+        num_workgroup_attributions = (
+            0
+            if self.num_workgroup_attributions is None
+            else self.num_workgroup_attributions.value.data
+        )
+        min_num_args = num_config_args + num_workgroup_attributions
+        if len(args_type) < min_num_args:
+            raise VerifyException(
+                f"Expected at least {min_num_args} body arguments for the launch "
+                f"configuration and the {num_workgroup_attributions} workgroup memory "
+                f"attributions, got {len(args_type)}"
+            )
+        for attribution_type in args_type[num_config_args:]:
+            if not isinstance(attribution_type, MemRefType):
+                raise VerifyException(
+                    f"Expected memref type in attribution, got {attribution_type}"
+                )
 
 
 @irdl_op_definition
