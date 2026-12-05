@@ -1,4 +1,5 @@
 // RUN: XDSL_ROUNDTRIP
+// RUN: XDSL_GENERIC_ROUNDTRIP
 
 %f32 = "test.op"() : () -> f32
 %f64 = "test.op"() : () -> f64
@@ -117,6 +118,11 @@
 
 %fcmp_one = llvm.fcmp "one" %fcmp_lhs, %fcmp_rhs : f32
 // CHECK-NEXT: %fcmp_one = llvm.fcmp "one" %fcmp_lhs, %fcmp_rhs : f32
+
+// Verify fcmp with fastmath flags
+%fcmp_fast = llvm.fcmp "olt" %fcmp_lhs, %fcmp_rhs {fastmathFlags = #llvm.fastmath<fast>} : f32
+// CHECK-NEXT: %fcmp_fast = llvm.fcmp "olt" %fcmp_lhs, %fcmp_rhs {fastmathFlags = #llvm.fastmath<fast>} : f32
+// CHECK-GENERIC: %fcmp_fast = "llvm.fcmp"(%fcmp_lhs, %fcmp_rhs) <{predicate = 4 : i64, fastmathFlags = #llvm.fastmath<fast>}> : (f32, f32) -> i1
 
 %select_cond = "test.op"() : () -> i1
 %select_lhs = "test.op"() : () -> i32
