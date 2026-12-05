@@ -743,3 +743,21 @@ x86.ms.vmovntps [%1 + 8], %zmm1 : (!x86.reg64, !x86.avx512reg) -> ()
 
 %vrndscaleps_zmm_sae = x86.dsi.vrndscaleps %zmm1, 19 {sae} : (!x86.avx512reg) -> !x86.avx512reg
 // CHECK: %vrndscaleps_zmm_sae = x86.dsi.vrndscaleps %zmm1, 19 {sae} : (!x86.avx512reg) -> !x86.avx512reg
+
+%compare_xmm = x86.dssi.vcmpps %xmm1, %xmm2, 0 : (!x86.ssereg, !x86.ssereg) -> !x86.avx512maskreg
+// CHECK: %compare_xmm = x86.dssi.vcmpps %xmm1, %xmm2, 0 : (!x86.ssereg, !x86.ssereg) -> !x86.avx512maskreg
+%blend_xmm = x86.dssk.vblendmps %xmm1, %xmm2, %compare_xmm : (!x86.ssereg, !x86.ssereg, !x86.avx512maskreg) -> !x86.ssereg
+// CHECK-NEXT: %blend_xmm = x86.dssk.vblendmps %xmm1, %xmm2, %compare_xmm : (!x86.ssereg, !x86.ssereg, !x86.avx512maskreg) -> !x86.ssereg
+
+%compare_ymm = x86.dssi.vcmpps %ymm1, %ymm2, 17 : (!x86.avx2reg, !x86.avx2reg) -> !x86.avx512maskreg
+// CHECK: %compare_ymm = x86.dssi.vcmpps %ymm1, %ymm2, 17 : (!x86.avx2reg, !x86.avx2reg) -> !x86.avx512maskreg
+%blend_ymm = x86.dssk.vblendmps %ymm1, %ymm2, %compare_ymm : (!x86.avx2reg, !x86.avx2reg, !x86.avx512maskreg) -> !x86.avx2reg
+// CHECK-NEXT: %blend_ymm = x86.dssk.vblendmps %ymm1, %ymm2, %compare_ymm : (!x86.avx2reg, !x86.avx2reg, !x86.avx512maskreg) -> !x86.avx2reg
+
+%compare_zmm = x86.dssi.vcmpps %zmm1, %zmm2, 31 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg
+// CHECK: %compare_zmm = x86.dssi.vcmpps %zmm1, %zmm2, 31 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg
+%blend_zmm = x86.dssk.vblendmps %zmm1, %zmm2, %compare_zmm : (!x86.avx512reg, !x86.avx512reg, !x86.avx512maskreg) -> !x86.avx512reg
+// CHECK-NEXT: %blend_zmm = x86.dssk.vblendmps %zmm1, %zmm2, %compare_zmm : (!x86.avx512reg, !x86.avx512reg, !x86.avx512maskreg) -> !x86.avx512reg
+
+%compare_k0 = x86.dssi.vcmpps %zmm1, %zmm2, 1 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg<k0>
+// CHECK: %compare_k0 = x86.dssi.vcmpps %zmm1, %zmm2, 1 : (!x86.avx512reg, !x86.avx512reg) -> !x86.avx512maskreg<k0>

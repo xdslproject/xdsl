@@ -12,6 +12,8 @@ from xdsl.dialects.x86.ops import (
     DSI_VrndscalepsOp,
     DSM_VmulpdOp,
     DSSI_Operation,
+    DSSI_VcmppsOp,
+    DSSK_VblendmpsOp,
     M_Operation,
     MI_Operation,
     MS_Operation,
@@ -25,6 +27,7 @@ from xdsl.dialects.x86.ops import (
     RSS_Vfnmadd231psOp,
 )
 from xdsl.dialects.x86.registers import (
+    K1,
     RDI,
     ZMM0,
     ZMM1,
@@ -32,6 +35,7 @@ from xdsl.dialects.x86.registers import (
     AVX512RegisterType,
     Reg64Type,
     SSERegisterType,
+    X86RegisterType,
     X86VectorRegisterType,
 )
 from xdsl.ir import Block
@@ -310,14 +314,27 @@ class TestDSSIOperation(DSSI_Operation[Reg64Type, Reg64Type, Reg64Type]):
     name = "test.dssi_operation"
 
 
-def test_irs_operation_register_constraints():
-    # Create an instance of our test RSS_Operation
-    dssi_op = TestDSSIOperation(
-        test_value.create_ssa_value(reg_type(1)),
-        test_value.create_ssa_value(reg_type(2)),
+@pytest.mark.parametrize(
+    "OpClass, register_type, destination",
+    [
+        (TestDSSIOperation, Reg64Type, reg_type(0)),
+        (DSSI_VcmppsOp, SSERegisterType, K1),
+        (DSSI_VcmppsOp, AVX2RegisterType, K1),
+        (DSSI_VcmppsOp, AVX512RegisterType, K1),
+    ],
+)
+def test_dssi_operation_register_constraints(
+    OpClass: type[DSSI_Operation[X86RegisterType, X86RegisterType, X86RegisterType]],
+    register_type: type[X86RegisterType],
+    destination: X86RegisterType,
+):
+    dssi_op = OpClass(
+        test_value.create_ssa_value(register_type.from_index(1)),
+        test_value.create_ssa_value(register_type.from_index(2)),
         5,
-        destination=reg_type(0),
+        destination=destination,
     )
+    dssi_op.verify()
 
     dssi_c = dssi_op.get_register_constraints()
 
@@ -449,3 +466,20 @@ def test_allocate_tied_register_chain(
         for register in registers
     )
     assert len(set(registers)) == 3
+
+
+@pytest.mark.parametrize(
+    "register_type", [SSERegisterType, AVX2RegisterType, AVX512RegisterType]
+)
+def test_dssk_operation_register_constraints(
+    register_type: type[X86VectorRegisterType],
+):
+    lhs = test_value.create_ssa_value(register_type.from_index(1))
+    rhs = test_value.create_ssa_value(register_type.from_index(2))
+    mask = test_value.create_ssa_value(K1)
+    blend = DSSK_VblendmpsOp(lhs, rhs, mask, destination=register_type.from_index(0))
+    blend.verify()
+    constraints = blend.get_register_constraints()
+    assert tuple(constraints.ins) == (lhs, rhs, mask)
+    assert constraints.outs == (blend.destination,)
+    assert constraints.inouts == ()

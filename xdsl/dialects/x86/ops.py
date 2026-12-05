@@ -109,6 +109,7 @@ from .assembly import (
     print_type_pair,
 )
 from .registers import (
+    K0,
     RAX,
     RDX,
     RFLAGS,
@@ -1329,6 +1330,41 @@ class DSS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
     def get_register_constraints(self) -> RegisterConstraints:
         return RegisterConstraints(
             (self.source1, self.source2), (self.destination,), ()
+        )
+
+
+class DSSK_Operation(X86Instruction, ABC):
+    """A destination, two vector sources, and a mask selection input."""
+
+    destination = result_def(X86VectorRegisterType)
+    source1 = operand_def(X86VectorRegisterType)
+    source2 = operand_def(X86VectorRegisterType)
+    mask_reg = operand_def(AVX512MaskRegisterType)
+
+    assembly_format = "$source1 `,` $source2 `,` $mask_reg attr-dict `:` functional-type(operands, results)"
+
+    def __init__(
+        self,
+        source1: OperandArg,
+        source2: OperandArg,
+        mask_reg: OperandArg,
+        *,
+        comment: str | StringAttr | None = None,
+        destination: X86VectorRegisterType,
+    ):
+        if isinstance(comment, str):
+            comment = StringAttr(comment)
+        super().__init__(
+            operands=[source1, source2, mask_reg],
+            attributes={"comment": comment},
+            result_types=[destination],
+        )
+
+    def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
+        return (
+            masked_source_str(self.destination, self.mask_reg, None),
+            reg(self.source1),
+            reg(self.source2),
         )
 
 
@@ -3652,6 +3688,23 @@ class DSS_VpadddOp(
 
 
 @irdl_op_definition
+class DSSK_VblendmpsOp(DSSK_Operation):
+    """
+    Select packed FP32 elements from source1 for clear mask bits and source2 for set
+    mask bits. The destination is fully overwritten; the mask is a selection input.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vblendmpd:vblendmps).
+    """
+
+    name = "x86.dssk.vblendmps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+        if self.mask_reg.type == K0:
+            raise VerifyException("k0 cannot be used as a blend mask")
+
+
+@irdl_op_definition
 class DSS_VaddpsOp(
     DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
 ):
@@ -4278,6 +4331,28 @@ class DSI_Vextractf128Op(DSI8_Operation[SSERegisterType, AVX2RegisterType]):
     """
 
     name = "x86.dsi.vextractf128"
+
+
+@irdl_op_definition
+class DSSI_VcmppsOp(
+    DSSI_Operation[AVX512MaskRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compare packed FP32 elements using the predicate in imm8[4:0].
+    Write one bit per comparison to the mask destination and clear its upper bits.
+    Bits 7:5 of the immediate are reserved and must be zero.
+
+    See external [documentation](https://www.felixcloutier.com/x86/cmpps).
+    """
+
+    name = "x86.dssi.vcmpps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.source0, self.source1)
+        if self.immediate.value.data > 31:
+            raise VerifyException(
+                "Expected a comparison predicate in the range [0, 31]"
+            )
 
 
 @irdl_op_definition
