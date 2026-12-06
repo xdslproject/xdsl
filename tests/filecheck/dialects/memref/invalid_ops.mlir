@@ -238,3 +238,23 @@ builtin.module {
 %v = memref.view %src[%off][%d0] : memref<2048xi8> to memref<64x4xf32>
 
 // CHECK: number of size operands must match number of dynamic dims
+
+// -----
+
+// memref.atomic_rmw needs an index for each dimension
+
+%v = "test.op"() : () -> f32
+%m = "test.op"() : () -> memref<32x32xf32>
+%i = "test.op"() : () -> index
+%r = "memref.atomic_rmw"(%v, %m, %i) <{kind = 0 : i64}> : (f32, memref<32x32xf32>, index) -> f32
+
+// CHECK: expects the number of subscripts to be equal to memref rank
+
+// -----
+
+%v = "test.op"() : () -> i32
+%m = "test.op"() : () -> memref<4xi32>
+%i = "test.op"() : () -> index
+%r = "memref.atomic_rmw"(%v, %m, %i, %i) <{kind = 1 : i64}> : (i32, memref<4xi32>, index, index) -> i32
+
+// CHECK: expects the number of subscripts to be equal to memref rank
