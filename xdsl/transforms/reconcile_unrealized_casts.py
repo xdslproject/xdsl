@@ -26,7 +26,7 @@ def _try_remove_cast_chain(
     # one user that isn't an unrealized cast.
     finalized_casts = list[builtin.UnrealizedConversionCastOp]()
 
-    # casts with only other unrealized casts as users, or no uses at all.
+    # casts with only other unrealized casts as users.
     pending_casts = deque[builtin.UnrealizedConversionCastOp]()
 
     # casts that neeed to be visited in the DFS traversal of the use-def chain.
@@ -43,6 +43,7 @@ def _try_remove_cast_chain(
         cast = casts_to_visit.pop()
 
         is_live = False
+        has_any_uses = False
 
         for use in gen_all_uses_cast(cast):
             if isinstance(use.operation, builtin.UnrealizedConversionCastOp):
@@ -62,6 +63,7 @@ def _try_remove_cast_chain(
                 casts_to_visit.append(use.operation)
             else:
                 is_live = True
+            has_any_uses = True
 
         # check that either there is a trivial cycle we can remove
         # because types are homogeneous (e.g. {A -> B, B -> A})
@@ -76,7 +78,7 @@ def _try_remove_cast_chain(
                 )
             return
 
-        if is_live:
+        if not has_any_uses or is_live:
             finalized_casts.append(cast)
         else:
             pending_casts.appendleft(cast)
