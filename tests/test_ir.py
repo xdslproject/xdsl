@@ -39,6 +39,118 @@ from xdsl.utils.hints import assert_isa
 from xdsl.utils.test_value import create_ssa_value
 
 
+@pytest.mark.parametrize("ir_type", [SSAValue, Block])
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("", True),
+        ("test", True),
+        ("-2", True),
+        ("test123", True),
+        ("kebab-case-name", True),
+        ("_", True),
+        ("$a._-9", True),
+        ("x_", True),
+        ("x_1a", True),
+        ("x_1", True),
+        ("x_1_2", True),
+        ("_0", True),
+        ("bb1", True),
+        ("&", False),
+        ("#", False),
+        ("%2", False),
+        ('"', False),
+        ("::", False),
+        ("42", False),
+        ("42_1", False),
+        ("1hello", False),
+        ("aé", False),
+        ("a²", False),
+        ("a_\u0661", False),
+    ],
+)
+def test_is_valid_name(
+    ir_type: type[SSAValue] | type[Block], name: str, expected: bool
+):
+    assert ir_type.is_valid_name(name) is expected
+
+
+@pytest.mark.parametrize("ir_type", [SSAValue, Block])
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("", ""),
+        ("hello", "hello"),
+        ("hello_1", "hello"),
+        ("hello_1_2", "hello_1"),
+        ("_0", ""),
+    ],
+)
+def test_extract_valid_name(
+    ir_type: type[SSAValue] | type[Block], name: str, expected: str
+):
+    assert ir_type.extract_valid_name(name) == expected
+
+
+@pytest.mark.parametrize("ir_type", [SSAValue, Block])
+@pytest.mark.parametrize("name", ["1hello", "aé"])
+def test_extract_valid_name_invalid(ir_type: type[SSAValue] | type[Block], name: str):
+    with pytest.raises(
+        ValueError,
+        match=re.escape(f"Invalid {ir_type.__name__} name format `{name}`."),
+    ):
+        ir_type.extract_valid_name(name)
+
+
+def test_none_name_validation_deprecated():
+    with pytest.warns(DeprecationWarning, match="Passing None to is_valid_name"):
+        assert SSAValue.is_valid_name(None)
+    with pytest.warns(DeprecationWarning, match="Passing None to extract_valid_name"):
+        assert SSAValue.extract_valid_name(None) is None  # pyright: ignore[reportDeprecated]
+
+
+@pytest.fixture(params=["result", "argument", "block"])
+def ir_with_name(request: pytest.FixtureRequest) -> SSAValue | Block:
+    if request.param == "result":
+        return create_ssa_value(i32)
+    if request.param == "argument":
+        return Block(arg_types=[i32]).args[0]
+    return Block()
+
+
+def test_name_hint(ir_with_name: SSAValue | Block):
+    assert ir_with_name.name_hint == ""
+    ir_with_name.name_hint = "named"
+    assert ir_with_name.name_hint == "named"
+    ir_with_name.name_hint = "other"
+    assert ir_with_name.name_hint == "other"
+    ir_with_name.name_hint = ""
+    assert ir_with_name.name_hint == ""
+
+
+def test_name_hint_normalization(ir_with_name: SSAValue | Block):
+    ir_with_name.name_hint = "named_1_2"
+    assert ir_with_name.name_hint == "named_1"
+
+
+def test_invalid_name_hint_preserves_previous(ir_with_name: SSAValue | Block):
+    ir_with_name.name_hint = "previous"
+    with pytest.raises(ValueError, match=r"Invalid .* name format"):
+        ir_with_name.name_hint = "%name"
+    assert ir_with_name.name_hint == "previous"
+
+
+def test_none_name_hint_deprecated(ir_with_name: SSAValue | Block):
+    ir_with_name.name_hint = "named"
+    with pytest.warns(
+        DeprecationWarning, match="Setting name_hint to None"
+    ) as warnings:
+        ir_with_name.name_hint = None
+    assert ir_with_name.name_hint == ""
+    assert len(warnings) == 1
+    assert warnings[0].filename == __file__
+
+
 @irdl_op_definition
 class TestWithPropOp(IRDLOperation):
     name = "test.op_with_prop"
