@@ -599,7 +599,7 @@ class RankOp(IRDLOperation):
 
 
 class AlterShapeOperation(IRDLOperation, abc.ABC):
-    result = result_def(MemRefType[Attribute])
+    result = result_def(MemRefType)
     reassociation = prop_def(ContiguousArrayOfIntArray())
 
     traits = traits_def(NoMemoryEffect())
@@ -613,7 +613,7 @@ class CollapseShapeOp(AlterShapeOperation):
 
     name = "memref.collapse_shape"
 
-    src = operand_def(MemRefType[Attribute])
+    src = operand_def(MemRefType)
 
     assembly_format = (
         "$src $reassociation attr-dict `:` type($src) `into` type($result)"
@@ -637,7 +637,7 @@ class ExpandShapeOp(AlterShapeOperation):
 
     name = "memref.expand_shape"
 
-    src = operand_def(MemRefType[Attribute])
+    src = operand_def(MemRefType)
     output_shape = var_operand_def(IndexType)
 
     static_output_shape = prop_def(DenseArrayBase.constr(i64))
