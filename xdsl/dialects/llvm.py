@@ -2012,6 +2012,7 @@ def _parse_llvm_visibility(parser: Parser) -> IntegerAttr[IntegerType]:
 
 def _print_llvm_visibility(printer: Printer, visibility: int):
     """Print the keyword for a non-default visibility; default prints nothing."""
+    assert visibility in (0, 1, 2)
     match visibility:
         case 0:
             pass
@@ -2019,8 +2020,6 @@ def _print_llvm_visibility(printer: Printer, visibility: int):
             printer.print_string(" hidden")
         case 2:
             printer.print_string(" protected")
-        case _:
-            raise AssertionError("Invalid visibility value")
 
 
 @irdl_op_definition
