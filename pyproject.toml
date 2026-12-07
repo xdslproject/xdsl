@@ -42,6 +42,9 @@ optional-dependencies.dev = [
 optional-dependencies.gui = [ "pyclip==0.7", "textual>=8,<9" ]
 optional-dependencies.heir = [ "heir-py==2026.11.1" ]
 optional-dependencies.llvm = [ "cffi>=2", "llvmlite~=0.50.0" ]
+optional-dependencies.py = [
+  "bytecode>=0.19.2",
+]
 urls."Issue Tracker" = "https://github.com/xdslproject/xdsl/issues"
 urls."Source Code" = "https://github.com/xdslproject/xdsl"
 urls.Homepage = "https://xdsl.dev/"
