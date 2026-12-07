@@ -1662,9 +1662,11 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
     """Parent region containing the block."""
 
     @staticmethod
-    def is_default_block_name(name: str) -> bool:
-        """Check if a name matches the default block naming pattern (bb followed by digits)."""
-        return name.startswith("bb") and name[2:].isdigit() and name[2:] != ""
+    def is_default_name(name: str) -> bool:
+        """Numeric block identifiers and bbN names are parsed without hints."""
+        return name.isascii() and (
+            name.isdecimal() or (name.startswith("bb") and name[2:].isdecimal())
+        )
 
     def __init__(
         self,

@@ -39,6 +39,31 @@ from xdsl.utils.hints import assert_isa
 from xdsl.utils.test_value import create_ssa_value
 
 
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("", False),
+        ("0", True),
+        ("42", True),
+        ("01", True),
+        ("42_1", False),
+        ("bb0", True),
+        ("bb1", True),
+        ("bb01", True),
+        ("bb1a", False),
+        ("bb1_1", False),
+        ("bb", False),
+        ("bbb0", False),
+        ("²", False),
+        ("bb²", False),
+        ("\u0661", False),
+        ("bb\u0661", False),
+    ],
+)
+def test_is_default_block_name(name: str, expected: bool):
+    assert Block.is_default_name(name) is expected
+
+
 @pytest.mark.parametrize("ir_type", [SSAValue, Block])
 @pytest.mark.parametrize(
     "name, expected",
