@@ -2,6 +2,8 @@
 // RUN: MLIR_GENERIC_ROUNDTRIP
 
 %i32_lhs, %i32_rhs = "test.op"() : () -> (i32, i32)
+%f32_lhs, %f32_rhs = "test.op"() : () -> (f32, f32)
+%size_lhs, %size_rhs = "test.op"() : () -> (!emitc.size_t, !emitc.size_t)
 %ptr_f32, %i32_offset = "test.op"() : () -> (!emitc.ptr<f32>, i32)
 %opaque_uint = "test.op"() : () -> !emitc.opaque<"unsigned int">
 %tensor_lhs, %tensor_rhs = "test.op"() : () -> (tensor<3x4xi32>, tensor<3x4xi32>)
@@ -88,6 +90,48 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 // CHECK: emitc.assign {{%.*}} : i32 to {{%.*}} : <i32>
 
 //===----------------------------------------------------------------------===//
+// BitwiseAndOp
+//===----------------------------------------------------------------------===//
+
+%bitwise_and = emitc.bitwise_and %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.bitwise_and {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+//===----------------------------------------------------------------------===//
+// BitwiseLeftShiftOp
+//===----------------------------------------------------------------------===//
+
+%bitwise_left_shift = emitc.bitwise_left_shift %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.bitwise_left_shift {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+//===----------------------------------------------------------------------===//
+// BitwiseNotOp
+//===----------------------------------------------------------------------===//
+
+%bitwise_not = emitc.bitwise_not %i32_lhs : (i32) -> i32
+// CHECK: {{%.*}} = emitc.bitwise_not {{%.*}} : (i32) -> i32
+
+//===----------------------------------------------------------------------===//
+// BitwiseOrOp
+//===----------------------------------------------------------------------===//
+
+%bitwise_or = emitc.bitwise_or %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.bitwise_or {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+//===----------------------------------------------------------------------===//
+// BitwiseRightShiftOp
+//===----------------------------------------------------------------------===//
+
+%bitwise_right_shift = emitc.bitwise_right_shift %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.bitwise_right_shift {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+//===----------------------------------------------------------------------===//
+// BitwiseXorOp
+//===----------------------------------------------------------------------===//
+
+%bitwise_xor = emitc.bitwise_xor %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.bitwise_xor {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+//===----------------------------------------------------------------------===//
 // ConstantOp
 //===----------------------------------------------------------------------===//
 
@@ -110,6 +154,19 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 // CHECK: {{%.*}} = "emitc.constant"() <{value = #emitc.opaque<"42">}> : () -> !emitc.opaque<"int">
 
 //===----------------------------------------------------------------------===//
+// DivOp
+//===----------------------------------------------------------------------===//
+
+%div_int = emitc.div %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.div {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+%div_float = emitc.div %f32_lhs, %f32_rhs : (f32, f32) -> f32
+// CHECK: {{%.*}} = emitc.div {{%.*}}, {{%.*}} : (f32, f32) -> f32
+
+%div_size = emitc.div %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+// CHECK: {{%.*}} = emitc.div {{%.*}}, {{%.*}} : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+
+//===----------------------------------------------------------------------===//
 // LiteralOp
 //===----------------------------------------------------------------------===//
 
@@ -122,6 +179,83 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 
 %load = emitc.load %lvalue_i32 : !emitc.lvalue<i32>
 // CHECK: {{%.*}} = emitc.load {{%.*}} : <i32>
+
+//===----------------------------------------------------------------------===//
+// LogicalAndOp
+//===----------------------------------------------------------------------===//
+
+%logical_and = emitc.logical_and %i32_lhs, %i32_rhs : i32, i32
+// CHECK: {{%.*}} = emitc.logical_and {{%.*}}, {{%.*}} : i32, i32
+
+//===----------------------------------------------------------------------===//
+// LogicalNotOp
+//===----------------------------------------------------------------------===//
+
+%logical_not = emitc.logical_not %i32_lhs : i32
+// CHECK: {{%.*}} = emitc.logical_not {{%.*}} : i32
+
+//===----------------------------------------------------------------------===//
+// LogicalOrOp
+//===----------------------------------------------------------------------===//
+
+%logical_or = emitc.logical_or %i32_lhs, %i32_rhs : i32, i32
+// CHECK: {{%.*}} = emitc.logical_or {{%.*}}, {{%.*}} : i32, i32
+
+//===----------------------------------------------------------------------===//
+// MulOp
+//===----------------------------------------------------------------------===//
+
+%mul_int = emitc.mul %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.mul {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+%mul_float = emitc.mul %f32_lhs, %f32_rhs : (f32, f32) -> f32
+// CHECK: {{%.*}} = emitc.mul {{%.*}}, {{%.*}} : (f32, f32) -> f32
+
+%mul_size = emitc.mul %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+// CHECK: {{%.*}} = emitc.mul {{%.*}}, {{%.*}} : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+
+//===----------------------------------------------------------------------===//
+// RemOp
+//===----------------------------------------------------------------------===//
+
+%rem_int = emitc.rem %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.rem {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+%rem_size = emitc.rem %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+// CHECK: {{%.*}} = emitc.rem {{%.*}}, {{%.*}} : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+
+//===----------------------------------------------------------------------===//
+// SubOp
+//===----------------------------------------------------------------------===//
+
+%sub_int = emitc.sub %i32_lhs, %i32_rhs : (i32, i32) -> i32
+// CHECK: {{%.*}} = emitc.sub {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+%sub_ptr_int = emitc.sub %ptr_f32, %i32_offset : (!emitc.ptr<f32>, i32) -> !emitc.ptr<f32>
+// CHECK: {{%.*}} = emitc.sub {{%.*}}, {{%.*}} : (!emitc.ptr<f32>, i32) -> !emitc.ptr<f32>
+
+%sub_ptr_opaque = emitc.sub %ptr_f32, %opaque_uint : (!emitc.ptr<f32>, !emitc.opaque<"unsigned int">) -> !emitc.ptr<f32>
+// CHECK: {{%.*}} = emitc.sub {{%.*}}, {{%.*}} : (!emitc.ptr<f32>, !emitc.opaque<"unsigned int">) -> !emitc.ptr<f32>
+
+%sub_ptr_ptr = emitc.sub %ptr_i32, %ptr_i32 : (!emitc.ptr<i32>, !emitc.ptr<i32>) -> !emitc.ptrdiff_t
+// CHECK: {{%.*}} = emitc.sub {{%.*}}, {{%.*}} : (!emitc.ptr<i32>, !emitc.ptr<i32>) -> !emitc.ptrdiff_t
+
+%sub_tensor = emitc.sub %tensor_lhs, %tensor_rhs : (tensor<3x4xi32>, tensor<3x4xi32>) -> tensor<3x4xi32>
+// CHECK: {{%.*}} = emitc.sub {{%.*}}, {{%.*}} : (tensor<3x4xi32>, tensor<3x4xi32>) -> tensor<3x4xi32>
+
+//===----------------------------------------------------------------------===//
+// UnaryMinusOp
+//===----------------------------------------------------------------------===//
+
+%unary_minus = emitc.unary_minus %i32_lhs : (i32) -> i32
+// CHECK: {{%.*}} = emitc.unary_minus {{%.*}} : (i32) -> i32
+
+//===----------------------------------------------------------------------===//
+// UnaryPlusOp
+//===----------------------------------------------------------------------===//
+
+%unary_plus = emitc.unary_plus %i32_lhs : (i32) -> i32
+// CHECK: {{%.*}} = emitc.unary_plus {{%.*}} : (i32) -> i32
 
 //===----------------------------------------------------------------------===//
 // VariableOp

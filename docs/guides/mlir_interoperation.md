@@ -2,7 +2,7 @@
 
 xDSL can interoperate with MLIR as its backend. As this
 requires an installation, and therefore a compilation, of a lot of the LLVM
-project and MLIR, this functonality is not distributed with xDSL by default. To
+project and MLIR, this functionality is not distributed with xDSL by default. To
 actually leverage from this functionality, first clone and build MLIR. Please
 follow: <https://mlir.llvm.org/getting_started/>
 

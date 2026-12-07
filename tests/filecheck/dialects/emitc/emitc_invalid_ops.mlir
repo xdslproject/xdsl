@@ -182,6 +182,16 @@ emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
 // -----
 
 //===----------------------------------------------------------------------===//
+// DivOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (tensor<i32>, tensor<i32>)
+// CHECK: Unexpected attribute tensor<i32>
+%div_tensor = "emitc.div"(%lhs, %rhs) : (tensor<i32>, tensor<i32>) -> tensor<i32>
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // LiteralOp
 //===----------------------------------------------------------------------===//
 
@@ -203,6 +213,84 @@ emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
 %v = "test.op"() : () -> i32
 // CHECK: i32 should be of base attribute emitc.lvalue
 %load = "emitc.load"(%v) : (i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LogicalAndOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (i32, i32)
+// CHECK: Expected attribute i1 but got i32
+%logical_and = "emitc.logical_and"(%lhs, %rhs) : (i32, i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LogicalNotOp
+//===----------------------------------------------------------------------===//
+
+%v = "test.op"() : () -> i32
+// CHECK: Expected attribute i1 but got i32
+%logical_not = "emitc.logical_not"(%v) : (i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LogicalOrOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (i32, i32)
+// CHECK: Expected attribute i1 but got i32
+%logical_or = "emitc.logical_or"(%lhs, %rhs) : (i32, i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// MulOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (tensor<i32>, tensor<i32>)
+// CHECK: Unexpected attribute tensor<i32>
+%mul_tensor = "emitc.mul"(%lhs, %rhs) : (tensor<i32>, tensor<i32>) -> tensor<i32>
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// RemOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (tensor<i32>, tensor<i32>)
+// CHECK: Unexpected attribute tensor<i32>
+%rem_tensor = "emitc.rem"(%lhs, %rhs) : (tensor<i32>, tensor<i32>) -> tensor<i32>
+
+// -----
+
+%lhs, %rhs = "test.op"() : () -> (f32, f32)
+// CHECK: Unexpected attribute f32
+%rem_float = "emitc.rem"(%lhs, %rhs) : (f32, f32) -> f32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// SubOp
+//===----------------------------------------------------------------------===//
+
+%ptr, %int = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: rhs can only be a pointer if lhs is a pointer
+%0 = emitc.sub %int, %ptr : (i32, !emitc.ptr<i32>) -> !emitc.ptr<i32>
+
+// -----
+
+%ptr, %float = "test.op"() : () -> (!emitc.ptr<i32>, f32)
+// CHECK: requires that rhs is an integer, pointer or of opaque type if lhs is a pointer
+%0 = emitc.sub %ptr, %float : (!emitc.ptr<i32>, f32) -> !emitc.ptr<i32>
+
+// -----
+
+%lhs, %rhs = "test.op"() : () -> (!emitc.ptr<i32>, !emitc.ptr<i32>)
+// CHECK: requires that the result is an integer, ptrdiff_t or of opaque type if lhs and rhs are pointers
+%0 = emitc.sub %lhs, %rhs : (!emitc.ptr<i32>, !emitc.ptr<i32>) -> f32
 
 // -----
 

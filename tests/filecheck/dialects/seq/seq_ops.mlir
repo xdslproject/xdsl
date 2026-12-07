@@ -15,6 +15,7 @@ builtin.module {
   // CHECK-GENERIC: %div_clk_attr = "seq.clock_div"(%clk) <{pow2 = 2 : i8}> {foo} : (!seq.clock) -> !seq.clock
   %compreg = seq.compreg %data, %clk : i14
   // CHECK: %compreg = seq.compreg %data, %clk : i14
+  // CHECK-GENERIC: %compreg = "seq.compreg"(%data, %clk) {operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>} : (i14, !seq.clock) -> i14
   %compreg_reset = seq.compreg %data, %clk reset %bool, %data : i14
   // CHECK: %compreg_reset = seq.compreg %data, %clk reset %bool, %data : i14
   %compreg_poweron = seq.compreg %data, %clk powerOn %on : i14
@@ -24,6 +25,12 @@ builtin.module {
   %compreg_sym = seq.compreg sym @foo %data, %clk : i14
   // CHECK: %compreg_sym = seq.compreg sym @foo %data, %clk : i14
   // CHECK-GENERIC:    %compreg_sym = "seq.compreg"(%data, %clk) <{inner_sym = #hw<innerSym@foo>}> {operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>} : (i14, !seq.clock) -> i14
+  %compreg_name = seq.compreg name "my_counter" %data, %clk : i14
+  // CHECK: %compreg_name = seq.compreg name "my_counter" %data, %clk : i14
+  // CHECK-GENERIC: %compreg_name = "seq.compreg"(%data, %clk) <{name = "my_counter"}> {operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>} : (i14, !seq.clock) -> i14
+  %compreg_sym_name = seq.compreg sym @bar name "my_counter" %data, %clk : i14
+  // CHECK: %compreg_sym_name = seq.compreg sym @bar name "my_counter" %data, %clk : i14
+  // CHECK-GENERIC: %compreg_sym_name = "seq.compreg"(%data, %clk) <{inner_sym = #hw<innerSym@bar>, name = "my_counter"}> {operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>} : (i14, !seq.clock) -> i14
 
   %const_low = seq.const_clock low
   // CHECK: %const_low = seq.const_clock low

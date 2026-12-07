@@ -248,6 +248,7 @@ class AVX512Arch(X86Arch):
         return (
             *x86.registers.Reg64Type.allocatable_registers(),
             *x86.registers.AVX2RegisterType.allocatable_registers(),
+            *x86.registers.AVX512MaskRegisterType.allocatable_registers(),
         )
 
 

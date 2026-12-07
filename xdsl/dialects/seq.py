@@ -10,6 +10,7 @@ from typing import ClassVar
 from xdsl.dialects.builtin import (
     I8,
     IntegerAttr,
+    StringAttr,
     i1,
     i8,
 )
@@ -90,6 +91,7 @@ class CompRegOp(IRDLOperation):
     DATA_TYPE: ClassVar = VarConstraint("DataType", AnyAttr())
 
     inner_sym = opt_prop_def(InnerSymAttr)
+    name_ = opt_prop_def(StringAttr, prop_name="name")
     input = operand_def(DATA_TYPE)
     clk = operand_def(clock)
     reset = opt_operand_def(i1)
@@ -100,7 +102,7 @@ class CompRegOp(IRDLOperation):
     irdl_options = (AttrSizedOperandSegments(),)
 
     assembly_format = (
-        "(`sym` $inner_sym^)? $input `,` $clk "
+        "(`sym` $inner_sym^)? (`name` $name^)? $input `,` $clk "
         "(`reset` $reset^ `,` $reset_value)? "
         "(`powerOn` $power_on_value^)? "
         "attr-dict `:` type($input)"
@@ -112,6 +114,7 @@ class CompRegOp(IRDLOperation):
         clk: SSAValue,
         reset: tuple[SSAValue, SSAValue] | None = None,
         power_on_value: SSAValue | None = None,
+        name: str | StringAttr | None = None,
     ):
         super().__init__(
             operands=[
@@ -122,6 +125,9 @@ class CompRegOp(IRDLOperation):
                 power_on_value,
             ],
             result_types=[input.type],
+            properties={
+                "name": None if name is None else StringAttr.get(name),
+            },
         )
 
     def verify_(self):

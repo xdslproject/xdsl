@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import warnings
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import TypeAlias, overload
@@ -65,18 +66,29 @@ class Builder(BuilderListener):
     insertion_point: InsertPoint
     """Operations will be inserted at this location."""
 
-    _name_hint: str | None = field(default=None)
+    _name_hint: str = field(default="")
     """
-    If this is not None, results of inserted operations will be assigned this name hint.
+    If nonempty, unnamed results of inserted operations will be assigned this name hint.
     This is always valid.
     """
 
     @property
-    def name_hint(self) -> str | None:
+    def name_hint(self) -> str:
+        """
+        The hint for unnamed inserted results, or an empty string for no hint.
+        Assigning None is deprecated; use an empty string to clear the hint.
+        """
         return self._name_hint
 
     @name_hint.setter
-    def name_hint(self, name: str | None):
+    def name_hint(self, name: str | None) -> None:
+        if name is None:
+            warnings.warn(
+                "Setting name_hint to None is deprecated. Use an empty string instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            name = ""
         self._name_hint = SSAValue.extract_valid_name(name)
 
     def insert(
@@ -102,9 +114,9 @@ class Builder(BuilderListener):
         )
 
         for op_ in ops:
-            if self._name_hint is not None:
+            if self._name_hint:
                 for result in op_.results:
-                    if result.name_hint is None:
+                    if not result.name_hint:
                         result._name = self._name_hint  # pyright: ignore[reportPrivateUsage]
             self.handle_operation_insertion(op_)
 
