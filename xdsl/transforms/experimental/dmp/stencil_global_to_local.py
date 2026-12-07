@@ -19,6 +19,7 @@ from xdsl.pattern_rewriter import (
 )
 from xdsl.rewriter import InsertPoint, Rewriter
 from xdsl.transforms.experimental.convert_stencil_to_ll_mlir import StencilToMemRefType
+from xdsl.utils.exceptions import PassFailedException
 
 _rank_dtype = builtin.i32
 
@@ -619,6 +620,17 @@ class DistributeStencilPass(DmpDecompositionPass):
         if self.strategy not in self.STRATEGIES:
             raise ValueError(f"Unknown strategy: {self.strategy}")
         strategy = self.STRATEGIES[self.strategy](self.slices)
+
+        if self.restrict_domain:
+            for child_op in op.walk():
+                if not isinstance(child_op, stencil.CombineOp):
+                    continue
+                dim = child_op.dim.value.data
+                if dim < len(self.slices) and self.slices[dim] > 1:
+                    raise PassFailedException(
+                        "distribute-stencil does not support stencil.combine "
+                        f"along sliced dimension {dim}"
+                    )
 
         rewrites: list[RewritePattern] = [
             AddHaloExchangeOps(strategy),
