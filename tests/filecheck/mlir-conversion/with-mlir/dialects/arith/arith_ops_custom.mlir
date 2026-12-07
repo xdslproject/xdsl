@@ -103,11 +103,13 @@
   %extui = arith.extui %lhsi32 : i32 to i64
   %truncf = arith.truncf %lhsf64 : f64 to f32
   %trunci = arith.trunci %lhsi64 : i64 to i32
+  %trunci_overflow = arith.trunci %lhsi64 overflow<nsw, nuw> : i64 to i32
 
   // CHECK-NEXT: {{%.*}} = arith.extf {{%.*}}#0 : f32 to f64
   // CHECK-NEXT: {{%.*}} = arith.extui {{%.*}}#0 : i32 to i64
   // CHECK-NEXT: {{%.*}} = arith.truncf {{%.*}} : f64 to f32
   // CHECK-NEXT: {{%.*}} = arith.trunci {{%.*}} : i64 to i32
+  // CHECK-NEXT: {{%.*}} = arith.trunci {{%.*}} overflow<nsw, nuw> : i64 to i32
 
   %selecti = arith.select %lhsi1, %lhsi32, %rhsi32 : i32
   %selectf = arith.select %lhsi1, %lhsf32, %rhsf32 : f32

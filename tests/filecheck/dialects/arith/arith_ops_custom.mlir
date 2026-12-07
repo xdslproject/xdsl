@@ -164,6 +164,10 @@
 
 // CHECK-NEXT: %trunci = arith.trunci %lhsi64 : i64 to i32
 
+%trunci_overflow = arith.trunci %lhsi64 overflow<nsw> : i64 to i32
+
+// CHECK-NEXT: %trunci_overflow = arith.trunci %lhsi64 overflow<nsw> : i64 to i32
+
 %cmpf = arith.cmpf ogt, %lhsf32, %rhsf32 : f32
 
 // CHECK-NEXT: %cmpf = arith.cmpf ogt, %lhsf32, %rhsf32 : f32

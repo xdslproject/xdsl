@@ -262,7 +262,7 @@ class Parser(AttrParser):
         # Don't set name_hint for blocks that match the default pattern
         if not Block.is_default_block_name(name):
             block.name_hint = name  # setter verifies validity
-        # If it matches pattern "bb" followed by digits, leave name_hint as None
+        # If it matches pattern "bb" followed by digits, leave name_hint empty.
 
         self._parse_optional_block_arg_list(block)
         self.parse_punctuation(":")

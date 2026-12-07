@@ -62,3 +62,12 @@ x86_func.func @loops() {
 // CHECK-NEXT:      x86_func.ret
   x86_func.ret
 }
+
+// RIP is implicit: only the destination needs register allocation.
+// CHECK-LABEL: @rip_relative
+x86_func.func @rip_relative() {
+  %loaded = x86.dm.vmovups [rip + "constants" + 64] : () -> !x86.avx512reg
+  // CHECK-NEXT: %loaded = x86.dm.vmovups [rip + "constants" + 64] : () -> !x86.avx512reg<zmm0>
+  x86_func.ret
+  // CHECK-NEXT: x86_func.ret
+}

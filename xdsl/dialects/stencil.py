@@ -3,7 +3,7 @@ from __future__ import annotations
 import warnings
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import pairwise, product
 from math import prod
 from operator import add, lt, neg
 from typing import ClassVar, Generic, TypeAlias, cast
@@ -698,6 +698,23 @@ class ApplyOp(IRDLOperation):
                 accesses.append(offsets)
             yield AccessPattern(tuple(accesses))
 
+    def get_access_offsets(self, index: int) -> set[tuple[int, ...]]:
+        """
+        Return the offsets, in the dimensions of the apply, at which the body reads
+        its argument number `index` with `stencil.access` or `stencil.dyn_access`,
+        including accesses in nested regions such as the branches of an `scf.if`.
+        """
+        offsets = set[tuple[int, ...]]()
+        for use in self.region.block.args[index].uses:
+            match access := use.operation:
+                case AccessOp():
+                    offsets.add(access.get_apply_offset())
+                case DynAccessOp():
+                    offsets.update(access.get_apply_offsets())
+                case _:
+                    pass
+        return offsets
+
     def get_bounds(self):
         if self.bounds is not None:
             return self.bounds
@@ -923,6 +940,17 @@ class DynAccessOp(IRDLOperation):
             operands=[temp, list(offset)],
             properties={"lb": lb, "ub": ub},
             result_types=[temp_type.element_type],
+        )
+
+    def get_apply_offsets(self) -> set[tuple[int, ...]]:
+        """
+        Return the offsets, in the dimensions of the parent apply, that this access
+        may read: every offset between `lb` and `ub`, both included.
+        """
+        return set(
+            product(
+                *(range(lb, ub + 1) for lb, ub in zip(self.lb, self.ub, strict=True))
+            )
         )
 
 
@@ -1208,6 +1236,22 @@ class AccessOp(IRDLOperation):
                 "verified accesses only."
             )
         return cast(ApplyOp, ancestor)
+
+    def get_apply_offset(self) -> tuple[int, ...]:
+        """
+        Return the offset of this access in the dimensions of the parent apply.
+
+        With an offset mapping, each entry of the offset belongs to the dimension of
+        the apply given by the mapping, and the other dimensions are 0: `%x[1, _, -1]`
+        has offset [1, -1] and offset mapping [0, 2], so its apply offset is
+        (1, 0, -1).
+        """
+        if self.offset_mapping is None:
+            return tuple(self.offset)
+        offset = [0] * self.get_apply().get_rank()
+        for o, d in zip(self.offset, self.offset_mapping, strict=True):
+            offset[d] = o
+        return tuple(offset)
 
 
 class LoadOpHasShapeInferencePatternsTrait(HasShapeInferencePatternsTrait):

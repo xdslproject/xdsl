@@ -113,7 +113,7 @@ class StreamifyGenericOpPattern(RewritePattern):
         for stream_arg, (operand_index, _) in zip(
             new_body.args, streamed_operand_indices, strict=True
         ):
-            if (name_hint := op.operands[operand_index].name_hint) is not None:
+            if name_hint := op.operands[operand_index].name_hint:
                 stream_arg.name_hint = f"{name_hint}_stream"
 
         new_operands = list(op.operands[: len(op.inputs) + len(op.outputs)])

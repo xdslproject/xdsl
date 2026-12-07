@@ -1119,7 +1119,12 @@ class IntegerAttr(
         type: Attribute,
     ) -> TypedAttribute:
         assert isa(type, IntegerType | IndexType)
-        return IntegerAttr(parser.parse_integer(allow_boolean=(type == i1)), type)
+        start = parser.pos
+        value = parser.parse_integer(allow_boolean=(type == i1))
+        try:
+            return IntegerAttr(value, type)
+        except ValueError as error:
+            parser.raise_error(str(error), start, parser.pos)
 
     def print_without_type(self, printer: Printer):
         printer.print_int(self.value.data, self.type)
@@ -2736,8 +2741,7 @@ class UnrealizedConversionCastOp(IRDLOperation):
     ) -> tuple[UnrealizedConversionCastOp, SSAValue[AttributeInvT]]:
         op = UnrealizedConversionCastOp(operands=(input,), result_types=(result_type,))
         res: SSAValue[AttributeInvT] = op.results[0]  # pyright: ignore[reportAssignmentType]
-        if input.name_hint is not None:
-            res.name_hint = input.name_hint
+        res.name_hint = input.name_hint
         return op, res
 
     @classmethod
@@ -3412,6 +3416,13 @@ class DenseIntOrFPElementsAttr(
         Return whether or not this dense attribute is defined entirely
         by a single value (splat).
         """
+        raw = self.data.data
+        element_type = self.get_element_type()
+        if isinstance(element_type, IntegerType | IndexType):
+            size = element_type.compile_time_size
+            if raw and len(raw) % size == 0:
+                # Equal integers have equal packed bytes, so compare without unpacking.
+                return raw == raw[:size] * len(self)
         values = self.get_values()
         return values.count(values[0]) == len(values)
 

@@ -27,33 +27,43 @@ def test_var_mixed_builder():
         _ = SSAValue.get(op)
 
 
+@pytest.fixture(params=["result", "argument", "block"])
+def ir_with_name(request: pytest.FixtureRequest) -> SSAValue | Block:
+    if request.param == "result":
+        return create_ssa_value(i32)
+    if request.param == "argument":
+        return Block(arg_types=[i32]).args[0]
+    return Block()
+
+
 @pytest.mark.parametrize(
-    "name",
+    "name, expected",
     [
-        "test",
-        "-2",
-        "test123",
-        "kebab-case-name",
-        None,
+        ("test", "test"),
+        ("-2", "-2"),
+        ("test123", "test123"),
+        ("kebab-case-name", "kebab-case-name"),
+        ("", ""),
+        ("_0", ""),
     ],
 )
-def test_ssa_value_name_hints(name: str | None):
-    r"""
-    As per the MLIR language reference, legal SSA value names must conform to
-        ([0-9]+|([A-Za-z_$.-][\w$.-]*))
+def test_name_hints(ir_with_name: SSAValue | Block, name: str, expected: str):
+    """Hints start empty and can be replaced or cleared, including by normalization."""
+    assert ir_with_name.name_hint == ""
+    ir_with_name.name_hint = "named"
+    ir_with_name.name_hint = name
+    assert ir_with_name.name_hint == expected
 
-    https://mlir.llvm.org/docs/LangRef/#identifiers-and-keywords
 
-    xDSL SSA value name hints are a refinement of these rules.
-    We only accept non-numeric name hints, because the printer will
-    generate its own numeric names.
-
-    This test tests valid name hints:
-    """
-    val = BlockArgument(i32, Block(), 0)
-
-    val.name_hint = name
-    assert val.name_hint == name
+def test_none_name_hint_deprecated(ir_with_name: SSAValue | Block):
+    ir_with_name.name_hint = "named"
+    with pytest.warns(
+        DeprecationWarning, match="Setting name_hint to None"
+    ) as warnings:
+        ir_with_name.name_hint = None
+    assert ir_with_name.name_hint == ""
+    assert len(warnings) == 1
+    assert warnings[0].filename == __file__
 
 
 @pytest.mark.parametrize("name", ["&", "#", "%2", '"', "::", "42"])
@@ -78,8 +88,25 @@ def test_extract_valid_name():
     """
     assert SSAValue.extract_valid_name("hello") == "hello"
     assert SSAValue.extract_valid_name("hello_1") == "hello"
+    assert SSAValue.extract_valid_name("") == ""
+    assert SSAValue.extract_valid_name("_0") == ""
     with pytest.raises(ValueError, match="Invalid SSAValue name format"):
         SSAValue.extract_valid_name("1hello")
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [("", True), ("hello", True), ("_0", True), ("42", False), ("%name", False)],
+)
+def test_is_valid_name(name: str, expected: bool):
+    assert SSAValue.is_valid_name(name) is expected
+
+
+def test_none_name_validation_deprecated():
+    with pytest.warns(DeprecationWarning, match="Passing None to is_valid_name"):
+        assert SSAValue.is_valid_name(None)
+    with pytest.warns(DeprecationWarning, match="Passing None to extract_valid_name"):
+        assert SSAValue.extract_valid_name(None) is None  # pyright: ignore[reportDeprecated]
 
 
 def test_rewrite_type():

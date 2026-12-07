@@ -1,4 +1,4 @@
-from math import copysign, isnan
+from math import copysign, inf, isfinite, isnan, nan, trunc
 from typing import Any, cast
 
 from xdsl.dialects import arith, builtin
@@ -10,10 +10,16 @@ from xdsl.interpreter import (
     impl,
     register_impls,
 )
-from xdsl.interpreters.builtin import scalar_attr
+from xdsl.interpreters.builtin import scalar_attr, xtype_for_el_type
 from xdsl.interpreters.shaped_array import ShapedArray
 from xdsl.interpreters.utils.ptr import TypedPtr
-from xdsl.utils.comparisons import to_signed, to_unsigned
+from xdsl.utils.comparisons import (
+    signed_lower_bound,
+    signed_upper_bound,
+    to_signed,
+    to_unsigned,
+    unsigned_upper_bound,
+)
 from xdsl.utils.exceptions import InterpretationError
 from xdsl.utils.hints import isa
 
@@ -41,6 +47,18 @@ def _truncate(value: int, to_bitwidth: int) -> int:
     if truncated & (1 << (to_bitwidth - 1)):
         return truncated - (1 << to_bitwidth)
     return truncated
+
+
+def _float_to_int(value: float, low: int, high: int) -> int:
+    """
+    Round towards zero, as `arith.fptosi` and `arith.fptoui` do. A NaN, an infinity or
+    a value outside `[low, high)` is poison in MLIR, so it raises instead.
+    """
+    if not isfinite(value) or not low <= trunc(value) < high:
+        raise InterpretationError(
+            f"Cannot convert {value} to an integer in [{low}, {high})"
+        )
+    return trunc(value)
 
 
 @register_impls
@@ -116,6 +134,24 @@ class ArithFunctions(InterpreterFunctions):
     def run_mulf(self, interpreter: Interpreter, op: arith.MulfOp, args: PythonValues):
         assert isinstance(op.result.type, builtin.AnyFloat)
         return (FloatAttr(args[0].value.data * args[1].value.data, op.result.type),)
+
+    @impl(arith.DivfOp)
+    def run_divf(self, interpreter: Interpreter, op: arith.DivfOp, args: PythonValues):
+        assert isinstance(op.result.type, builtin.AnyFloat)
+        lhs: float = args[0].value.data
+        rhs: float = args[1].value.data
+        if rhs == 0.0:
+            # IEEE 754: x / ±0 is ±inf (sign from both operands), 0 / 0 and nan / 0 are nan.
+            # Python raises ZeroDivisionError instead.
+            if lhs == 0.0 or isnan(lhs):
+                return (FloatAttr(nan, op.result.type),)
+            return (FloatAttr(copysign(inf, lhs) * copysign(1.0, rhs), op.result.type),)
+        return (FloatAttr(lhs / rhs, op.result.type),)
+
+    @impl(arith.NegfOp)
+    def run_negf(self, interpreter: Interpreter, op: arith.NegfOp, args: PythonValues):
+        assert isinstance(op.result.type, builtin.AnyFloat)
+        return (FloatAttr(-args[0].value.data, op.result.type),)
 
     @impl(arith.MinimumfOp)
     def run_minimumf(
@@ -298,6 +334,38 @@ class ArithFunctions(InterpreterFunctions):
             scalar_attr(lhs - div * rhs, op.result.type, interpreter.index_bitwidth),
         )
 
+    @impl(arith.ShRUIOp)
+    def run_shrui(
+        self, interpreter: Interpreter, op: arith.ShRUIOp, args: PythonValues
+    ):
+        assert isa(op.result.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.result.type)
+        lhs = to_unsigned(args[0].value.data, bitwidth)
+        rhs = to_unsigned(args[1].value.data, bitwidth)
+        return (scalar_attr(lhs >> rhs, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.DivUIOp)
+    def run_divui(
+        self, interpreter: Interpreter, op: arith.DivUIOp, args: PythonValues
+    ):
+        assert isa(op.result.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.result.type)
+        lhs = to_unsigned(args[0].value.data, bitwidth)
+        rhs = to_unsigned(args[1].value.data, bitwidth)
+        assert rhs != 0
+        return (scalar_attr(lhs // rhs, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.RemUIOp)
+    def run_remui(
+        self, interpreter: Interpreter, op: arith.RemUIOp, args: PythonValues
+    ):
+        assert isa(op.result.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.result.type)
+        lhs = to_unsigned(args[0].value.data, bitwidth)
+        rhs = to_unsigned(args[1].value.data, bitwidth)
+        assert rhs != 0
+        return (scalar_attr(lhs % rhs, op.result.type, interpreter.index_bitwidth),)
+
     @impl(arith.FloorDivSIOp)
     def run_floordivsi(
         self, interpreter: Interpreter, op: arith.FloorDivSIOp, args: PythonValues
@@ -308,6 +376,80 @@ class ArithFunctions(InterpreterFunctions):
         rhs = to_signed(args[1].value.data, bitwidth)
         assert rhs != 0
         return (scalar_attr(lhs // rhs, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.CeilDivSIOp)
+    def run_ceildivsi(
+        self, interpreter: Interpreter, op: arith.CeilDivSIOp, args: PythonValues
+    ):
+        assert isa(op.result.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.result.type)
+        lhs = to_signed(args[0].value.data, bitwidth)
+        rhs = to_signed(args[1].value.data, bitwidth)
+        assert rhs != 0
+        return (
+            scalar_attr(-(-lhs // rhs), op.result.type, interpreter.index_bitwidth),
+        )
+
+    @impl(arith.CeilDivUIOp)
+    def run_ceildivui(
+        self, interpreter: Interpreter, op: arith.CeilDivUIOp, args: PythonValues
+    ):
+        assert isa(op.result.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.result.type)
+        lhs = to_unsigned(args[0].value.data, bitwidth)
+        rhs = to_unsigned(args[1].value.data, bitwidth)
+        assert rhs != 0
+        return (
+            scalar_attr(-(-lhs // rhs), op.result.type, interpreter.index_bitwidth),
+        )
+
+    @impl(arith.AddUIExtendedOp)
+    def run_addui_extended(
+        self, interpreter: Interpreter, op: arith.AddUIExtendedOp, args: PythonValues
+    ):
+        assert isa(op.sum.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.sum.type)
+        lhs = to_unsigned(args[0].value.data, bitwidth)
+        rhs = to_unsigned(args[1].value.data, bitwidth)
+        total = lhs + rhs
+        return (
+            scalar_attr(total, op.sum.type, interpreter.index_bitwidth),
+            scalar_attr(
+                int(total >= unsigned_upper_bound(bitwidth)),
+                op.overflow.type,
+                interpreter.index_bitwidth,
+            ),
+        )
+
+    @impl(arith.MulUIExtendedOp)
+    def run_mului_extended(
+        self, interpreter: Interpreter, op: arith.MulUIExtendedOp, args: PythonValues
+    ):
+        assert isa(op.low.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.low.type)
+        product = to_unsigned(args[0].value.data, bitwidth) * to_unsigned(
+            args[1].value.data, bitwidth
+        )
+        return (
+            scalar_attr(product, op.low.type, interpreter.index_bitwidth),
+            scalar_attr(product >> bitwidth, op.high.type, interpreter.index_bitwidth),
+        )
+
+    @impl(arith.MulSIExtendedOp)
+    def run_mulsi_extended(
+        self, interpreter: Interpreter, op: arith.MulSIExtendedOp, args: PythonValues
+    ):
+        assert isa(op.low.type, builtin.IndexType | builtin.IntegerType)
+        bitwidth = _int_bitwidth(interpreter, op.low.type)
+        product = to_signed(args[0].value.data, bitwidth) * to_signed(
+            args[1].value.data, bitwidth
+        )
+        # Python's right shift rounds towards negative infinity, which is the
+        # two's complement high half of a negative product.
+        return (
+            scalar_attr(product, op.low.type, interpreter.index_bitwidth),
+            scalar_attr(product >> bitwidth, op.high.type, interpreter.index_bitwidth),
+        )
 
     @impl(arith.MinSIOp)
     def run_minsi(
@@ -402,6 +544,41 @@ class ArithFunctions(InterpreterFunctions):
 
         return (scalar_attr(result, op.result.type, interpreter.index_bitwidth),)
 
+    @impl(arith.BitcastOp)
+    def run_bitcast(
+        self, interpreter: Interpreter, op: arith.BitcastOp, args: PythonValues
+    ):
+        input_type = xtype_for_el_type(op.input.type, interpreter.index_bitwidth)
+        result_type = xtype_for_el_type(op.result.type, interpreter.index_bitwidth)
+        value = args[0].value.data
+        if isa(op.input.type, builtin.IndexType | builtin.IntegerType):
+            # Signless values are packed as signed ones of the same bit pattern.
+            value = to_signed(value, _int_bitwidth(interpreter, op.input.type))
+        data = input_type.pack((value,))
+        if len(data) != result_type.compile_time_size:
+            raise InterpretationError(
+                f"Cannot bitcast {op.input.type} to {op.result.type}: the interpreted "
+                "bitwidths differ"
+            )
+        (result,) = result_type.unpack(data, 1)
+        return (scalar_attr(result, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.ExtFOp)
+    def run_extf(self, interpreter: Interpreter, op: arith.ExtFOp, args: PythonValues):
+        return (
+            scalar_attr(args[0].value.data, op.result.type, interpreter.index_bitwidth),
+        )
+
+    @impl(arith.TruncFOp)
+    def run_truncf(
+        self, interpreter: Interpreter, op: arith.TruncFOp, args: PythonValues
+    ):
+        # The float attribute rounds the value to the nearest one of the result type,
+        # and a value beyond its range becomes an infinity, as `arith.truncf` does.
+        return (
+            scalar_attr(args[0].value.data, op.result.type, interpreter.index_bitwidth),
+        )
+
     @impl(arith.ExtSIOp)
     def run_extsi(
         self, interpreter: Interpreter, op: arith.ExtSIOp, args: PythonValues
@@ -416,6 +593,40 @@ class ArithFunctions(InterpreterFunctions):
     ):
         assert isa(op.input.type, builtin.IntegerType)
         value = to_unsigned(args[0].value.data, op.input.type.width.data)
+        return (scalar_attr(value, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.SIToFPOp)
+    def run_sitofp(
+        self, interpreter: Interpreter, op: arith.SIToFPOp, args: PythonValues
+    ):
+        assert isa(op.input.type, builtin.IntegerType)
+        value = to_signed(args[0].value.data, op.input.type.width.data)
+        return (scalar_attr(value, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.UIToFPOp)
+    def run_uitofp(
+        self, interpreter: Interpreter, op: arith.UIToFPOp, args: PythonValues
+    ):
+        assert isa(op.input.type, builtin.IntegerType)
+        value = to_unsigned(args[0].value.data, op.input.type.width.data)
+        return (scalar_attr(value, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.FPToSIOp)
+    def run_fptosi(
+        self, interpreter: Interpreter, op: arith.FPToSIOp, args: PythonValues
+    ):
+        width = op.result.type.width.data
+        value = _float_to_int(
+            args[0].value.data, signed_lower_bound(width), signed_upper_bound(width)
+        )
+        return (scalar_attr(value, op.result.type, interpreter.index_bitwidth),)
+
+    @impl(arith.FPToUIOp)
+    def run_fptoui(
+        self, interpreter: Interpreter, op: arith.FPToUIOp, args: PythonValues
+    ):
+        width = op.result.type.width.data
+        value = _float_to_int(args[0].value.data, 0, unsigned_upper_bound(width))
         return (scalar_attr(value, op.result.type, interpreter.index_bitwidth),)
 
     @impl(arith.TruncIOp)
