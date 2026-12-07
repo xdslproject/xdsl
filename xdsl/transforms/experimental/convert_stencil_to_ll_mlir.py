@@ -112,12 +112,13 @@ def update_return_target(
                 targets[i] = new_target
 
 
-def _field_subview(field: SSAValue, lb: IndexAttr, ub: IndexAttr) -> memref.SubviewOp:
+def _field_subview(
+    field: SSAValue[FieldType[Attribute]], lb: IndexAttr, ub: IndexAttr
+) -> memref.SubviewOp:
     """
     Return a subview of `field` that covers the cells from `lb` to `ub`.
     """
     field_type = field.type
-    assert isa(field_type, FieldType[Attribute])
     assert isa(field_type.bounds, StencilBoundsAttr)
     return memref.SubviewOp.from_static_parameters(
         field,
@@ -360,6 +361,7 @@ class BufferOpToMemRef(RewritePattern):
         # No apply computes a loaded temp, so the buffer is filled by copying the
         # loaded cells, at the position of the buffer.
         if isinstance(load := op.temp.owner, LoadOp):
+            assert isa(load.field, SSAValue[FieldType[Attribute]])
             source = _field_subview(load.field, temp_bounds.lb, temp_bounds.ub)
             rewriter.insert(source, InsertPoint.before(op))
             rewriter.insert(
@@ -571,13 +573,14 @@ class StencilStoreToSubview(RewritePattern):
                     "times! Try running `stencil-bufferize` before."
                 )
         field = op.field
-        assert isa(field.type, FieldType[Attribute])
+        assert isa(field, SSAValue[FieldType[Attribute]])
         assert isa(field.type.bounds, StencilBoundsAttr)
         temp = op.temp
 
         # No apply computes a loaded temp, so storing it copies the stored cells.
         if isinstance(load := temp.owner, LoadOp):
             lb, ub = op.bounds.lb, op.bounds.ub
+            assert isa(load.field, SSAValue[FieldType[Attribute]])
             source = _field_subview(load.field, lb, ub)
             dest = _field_subview(field, lb, ub)
             rewriter.replace(
