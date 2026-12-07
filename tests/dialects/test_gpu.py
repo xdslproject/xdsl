@@ -255,7 +255,6 @@ def test_launch():
     assert launch.clusterSizeZ is None
     assert not launch.has_cluster_size
     assert launch.num_config_region_args == 12
-    assert launch.num_workgroup_attributions is None
     assert launch.asyncToken is None
     assert launch.asyncDependencies == tuple()
     assert launch.dynamicSharedMemorySize is None
@@ -281,29 +280,18 @@ def test_launch():
     assert nd_launch.dynamicSharedMemorySize is ten.result
 
 
-def test_launch_clusters_and_attributions():
-    workgroup_type = MemRefType(
-        builtin.f32, [32], memory_space=builtin.IntegerAttr(3, builtin.i64)
-    )
-    private_type = MemRefType(
-        builtin.f32, [1], memory_space=builtin.IntegerAttr(5, builtin.i64)
-    )
-    body_block = Block(
-        [TerminatorOp()],
-        arg_types=(builtin.IndexType(),) * 18 + (workgroup_type, private_type),
-    )
+def test_launch_cluster_size():
+    body = Region(Block([TerminatorOp()], arg_types=(builtin.IndexType(),) * 18))
     ten = arith.ConstantOp.from_int_and_width(10, builtin.IndexType())
     sizes: list[OperandArg] = [ten, ten, ten]
-    launch = LaunchOp(
-        Region(body_block), sizes, sizes, sizes, num_workgroup_attributions=1
-    )
+    launch = LaunchOp(body, sizes, sizes, sizes)
 
     launch.verify()
+    assert launch.clusterSizeX is ten.result
+    assert launch.clusterSizeY is ten.result
+    assert launch.clusterSizeZ is ten.result
     assert launch.has_cluster_size
     assert launch.num_config_region_args == 18
-    assert launch.num_workgroup_attributions == builtin.IntegerAttr(1, builtin.i64)
-    assert launch.workgroup_attributions == (body_block.args[18],)
-    assert launch.private_attributions == (body_block.args[19],)
 
 
 def test_launchfunc():

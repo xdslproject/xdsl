@@ -74,12 +74,10 @@
                 %num_bx : index, %num_by : index, %num_bz : index,
                 %num_tx : index, %num_ty : index, %num_tz : index,
                 %cx : index, %cy : index, %cz : index,
-                %num_cx : index, %num_cy : index, %num_cz : index,
-                %workgroup : memref<32xf32, 3>, %private : memref<1xf32, 5>):
-                %loaded = "memref.load"(%workgroup, %cx) : (memref<32xf32, 3>, index) -> f32
-                "memref.store"(%loaded, %private, %num_cx) : (f32, memref<1xf32, 5>, index) -> ()
+                %num_cx : index, %num_cy : index, %num_cz : index):
+                %cluster_sum = "arith.addi"(%cx, %num_cx) : (index, index) -> index
                 "gpu.terminator"() : () -> ()
-            }) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>, workgroup_attributions = 1 : i64} : (index, index, index, index, index, index, index, index, index) -> ()
+            }) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>} : (index, index, index, index, index, index, index, index, index) -> ()
             "gpu.launch_func"(%n, %n, %n, %n, %n, %n, %one, %one, %one, %dev, %n) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>, "kernel" = @gpu::@foo} : (index, index, index, index, index, index, index, index, index, i32, index) -> ()
 
             "func.return"() : () -> ()
@@ -164,12 +162,10 @@
 // CHECK-SAME:                 %{{\S+}}: index, %{{\S+}}: index, %{{\S+}}: index,
 // CHECK-SAME:                 %{{\S+}}: index, %{{\S+}}: index, %{{\S+}}: index,
 // CHECK-SAME:                 %[[CX:\S+]]: index, %{{\S+}}: index, %{{\S+}}: index,
-// CHECK-SAME:                 %[[NUM_CX:\S+]]: index, %{{\S+}}: index, %{{\S+}}: index,
-// CHECK-SAME:                 %[[WORKGROUP:\S+]]: memref<32xf32, 3 : i64>, %[[PRIVATE:\S+]]: memref<1xf32, 5 : i64>):
-// CHECK-NEXT:                 %[[LOADED:\S+]] = "memref.load"(%[[WORKGROUP]], %[[CX]]) : (memref<32xf32, 3 : i64>, index) -> f32
-// CHECK-NEXT:                 "memref.store"(%[[LOADED]], %[[PRIVATE]], %[[NUM_CX]]) : (f32, memref<1xf32, 5 : i64>, index) -> ()
+// CHECK-SAME:                 %[[NUM_CX:\S+]]: index, %{{\S+}}: index, %{{\S+}}: index):
+// CHECK-NEXT:                 %{{.*}} = "arith.addi"(%[[CX]], %[[NUM_CX]]) <{overflowFlags = #arith.overflow<none>}> : (index, index) -> index
 // CHECK-NEXT:                 "gpu.terminator"() : () -> ()
-// CHECK-NEXT:             }) {workgroup_attributions = 1 : i64} : (index, index, index, index, index, index, index, index, index) -> ()
+// CHECK-NEXT:             }) : (index, index, index, index, index, index, index, index, index) -> ()
 // CHECK-NEXT:             "gpu.launch_func"(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) <{kernel = @gpu::@foo, operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>}> : (index, index, index, index, index, index, index, index, index, i32, index) -> ()
 
 // CHECK-NEXT:             "func.return"() : () -> ()
