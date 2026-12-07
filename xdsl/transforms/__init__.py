@@ -250,6 +250,11 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return common_subexpression_elimination.CommonSubexpressionElimination
 
+    def get_csl_drop_concat_struct():
+        from xdsl.transforms import csl_drop_concat_struct
+
+        return csl_drop_concat_struct.CslDropConcatStruct
+
     def get_csl_stencil_bufferize():
         from xdsl.transforms import csl_stencil_bufferize
 
@@ -734,6 +739,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "convert-x86-scf-to-x86": get_convert_x86_scf_to_x86,
         "jax-use-donated-arguments": get_jax_use_donated_arguments,
         "cse": get_cse,
+        "csl-drop-concat-struct": get_csl_drop_concat_struct,
         "csl-stencil-bufferize": get_csl_stencil_bufferize,
         "csl-stencil-handle-async-flow": get_csl_stencil_handle_async_flow,
         "csl-stencil-materialize-stores": get_csl_stencil_materialize_stores,
