@@ -269,7 +269,7 @@ class LoadOpToMemRef(RewritePattern):
         )
 
         rewriter.replace(op, subview)
-        name = None
+        name = ""
         if subview.source.name_hint:
             name = subview.source.name_hint + "_loadview"
         subview.result.name_hint = name
@@ -558,7 +558,7 @@ class StencilStoreToSubview(RewritePattern):
             sizes,
             [1] * len(sizes),
         )
-        name = None
+        name = ""
         if subview.source.name_hint:
             name = subview.source.name_hint + "_storeview"
         subview.result.name_hint = name

@@ -264,7 +264,7 @@ class PatternRewriter(Builder, PatternRewriterListener):
         if (
             len(new_results) == 1
             and (only_result := new_results[0]) is not None
-            and (name_hint := only_result.name_hint) is not None
+            and (name_hint := only_result.name_hint)
         ):
             for new_op in new_ops:
                 for res in new_op.results:
@@ -805,7 +805,7 @@ class PatternRewriteWalker:
             rewriter.has_done_action = False
             rewriter.current_operation = op
             rewriter.insertion_point = InsertPoint.before(op)
-            rewriter.name_hint = None
+            rewriter.name_hint = ""
 
             # Apply the pattern on the operation
             try:

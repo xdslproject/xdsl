@@ -125,7 +125,7 @@ This will print the following:
 `filecheckize` provides handy options like `--mlir-anonymize` to convert SSA value names
 to `{{.*}}` and `--check-prefix` to customize `CHECK` commands.
 
-It's rarely a good idea to use the ouput of `filecheckize` directly as the test for your
+It's rarely a good idea to use the output of `filecheckize` directly as the test for your
 transformation or printing/parsing test, but it can be handy as a starting point to go
 from the output of your command.
 

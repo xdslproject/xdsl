@@ -1,5 +1,5 @@
 from xdsl.dialects import arith, builtin, func, llvm, mpi
-from xdsl.dialects.builtin import i32, i64
+from xdsl.dialects.builtin import i32
 from xdsl.ir import Attribute, Operation, OpResult
 from xdsl.irdl import (
     IRDLOperation,
@@ -332,7 +332,7 @@ def test_lower_mpi_all_reduce_no_send_buffer():
         ops,
         "MPI_Allreduce",
         (
-            type(i64),
+            llvm.LLVMPointerType,
             llvm.LLVMPointerType,
             type(i32),
             None,

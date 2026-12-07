@@ -139,7 +139,7 @@ def name_hint_without_prefix(value: SSAValue) -> str:
     prefix if needed.
     """
     name = value.name_hint
-    assert name is not None
+    assert name
     if name.startswith("_"):
         return name[1:]
     return name

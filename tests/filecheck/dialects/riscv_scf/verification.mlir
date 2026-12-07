@@ -26,7 +26,7 @@
     yield
 }) : (!riscv.reg, !riscv.reg, !riscv.reg) -> ()
 
-// CHECK: Operation does not verify: Exactly one of step_attr (static) or step_val (dynamic) must be set, got step_attr=1 : si12, step_val=<OpResult[!riscv.reg] name_hint: step, index: 2, operation: test.op, uses: 1>
+// CHECK: Operation does not verify: Exactly one of step_attr (static) or step_val (dynamic) must be set, got step_attr=1 : si12, step_val=<OpResult[!riscv.reg] name_hint: 'step', index: 2, operation: test.op, uses: 1>
 
 // -----
 
