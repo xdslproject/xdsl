@@ -578,7 +578,9 @@ class AVX512MaskRegisterType(X86RegisterType):
 
     @classmethod
     def allocatable_registers(cls):
-        return K
+        # k0 cannot be used as a vector predicate. Until allocation supports
+        # operand-specific register restrictions, only allocate k1-k7.
+        return K[1:]
 
 
 UNALLOCATED_AVX512_MASK = AVX512MaskRegisterType.unallocated()

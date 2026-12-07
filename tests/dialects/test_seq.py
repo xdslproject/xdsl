@@ -3,6 +3,7 @@ import pytest
 from xdsl.dialects.builtin import (
     IntegerAttr,
     IntegerType,
+    StringAttr,
     i1,
     i32,
 )
@@ -37,3 +38,16 @@ def test_compreg_builder():
     with_reset = CompRegOp(data_val, clock_val, (bool_val, data_val))
     with_reset.verify()
     assert with_reset.reset is not None
+
+
+def test_compreg_name_builder():
+    data_val = create_ssa_value(IntegerType(5))
+    clock_val = create_ssa_value(clock)
+
+    named = CompRegOp(data_val, clock_val, name="foo")
+    named.verify()
+    assert named.name_ == StringAttr("foo")
+
+    named_attr = CompRegOp(data_val, clock_val, name=StringAttr("bar"))
+    named_attr.verify()
+    assert named_attr.name_ == StringAttr("bar")

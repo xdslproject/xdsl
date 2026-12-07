@@ -10,6 +10,8 @@ builtin.module {
   llvm.mlir.global external thread_local @tl() {addr_space = 0 : i32} : i32
   llvm.mlir.global external unnamed_addr @u() {addr_space = 0 : i32} : i32
   llvm.mlir.global external local_unnamed_addr @l() {addr_space = 0 : i32} : i32
+  llvm.mlir.global external hidden @h() {addr_space = 0 : i32} : i32
+  llvm.mlir.global external protected thread_local @p() {addr_space = 0 : i32} : i32
   llvm.mlir.global external @g_with_init() {addr_space = 0 : i32} : i64 {
     %0 = llvm.mlir.constant(42 : i64) : i64
     llvm.return %0 : i64
@@ -26,6 +28,8 @@ builtin.module {
 // CHECK-NEXT:   llvm.mlir.global external thread_local @tl() {{.*}}: i32
 // CHECK-NEXT:   llvm.mlir.global external unnamed_addr @u() {{.*}}: i32
 // CHECK-NEXT:   llvm.mlir.global external local_unnamed_addr @l() {{.*}}: i32
+// CHECK-NEXT:   llvm.mlir.global external hidden @h() {{.*}}: i32
+// CHECK-NEXT:   llvm.mlir.global external protected thread_local @p() {{.*}}: i32
 // CHECK-NEXT:   llvm.mlir.global external @g_with_init() {{.*}}: i64 {
 // CHECK-NEXT:     %{{.*}} = llvm.mlir.constant(42{{.*}}) : i64
 // CHECK-NEXT:     llvm.return %{{.*}} : i64
