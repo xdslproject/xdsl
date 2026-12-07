@@ -1,3 +1,5 @@
+import pytest
+
 from xdsl.builder import Builder
 from xdsl.dialects import arith, builtin, memref
 from xdsl.dialects.builtin import MemRefType
@@ -280,18 +282,26 @@ def test_launch():
     assert nd_launch.dynamicSharedMemorySize is ten.result
 
 
-def test_launch_cluster_size():
-    body = Region(Block([TerminatorOp()], arg_types=(builtin.IndexType(),) * 18))
+@pytest.mark.parametrize(
+    "has_cluster_size, num_config_region_args", [(False, 12), (True, 18)]
+)
+def test_launch_config_region_args(has_cluster_size: bool, num_config_region_args: int):
+    body = Region(
+        Block(
+            [TerminatorOp()], arg_types=(builtin.IndexType(),) * num_config_region_args
+        )
+    )
     ten = arith.ConstantOp.from_int_and_width(10, builtin.IndexType())
     sizes: list[OperandArg] = [ten, ten, ten]
-    launch = LaunchOp(body, sizes, sizes, sizes)
+    launch = LaunchOp(body, sizes, sizes, sizes if has_cluster_size else [])
 
     launch.verify()
-    assert launch.clusterSizeX is ten.result
-    assert launch.clusterSizeY is ten.result
-    assert launch.clusterSizeZ is ten.result
-    assert launch.has_cluster_size
-    assert launch.num_config_region_args == 18
+    cluster_size = ten.result if has_cluster_size else None
+    assert launch.clusterSizeX is cluster_size
+    assert launch.clusterSizeY is cluster_size
+    assert launch.clusterSizeZ is cluster_size
+    assert launch.has_cluster_size == has_cluster_size
+    assert launch.num_config_region_args == num_config_region_args
 
 
 def test_launchfunc():
