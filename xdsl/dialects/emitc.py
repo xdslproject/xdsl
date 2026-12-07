@@ -9,7 +9,7 @@ See external [documentation](https://mlir.llvm.org/docs/Dialects/EmitC/).
 
 import abc
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Generic, Literal
+from typing import ClassVar, Generic, Literal
 
 from typing_extensions import TypeVar
 
@@ -30,20 +30,27 @@ from xdsl.dialects.builtin import (
     StringAttr,
     TensorType,
     TupleType,
+    i1,
 )
+from xdsl.interfaces import HasFolderInterface
 from xdsl.ir import (
     Attribute,
+    BlockArgument,
     Dialect,
+    Operation,
     ParametrizedAttribute,
     SSAValue,
     TypeAttribute,
+    TypedAttribute,
 )
 from xdsl.irdl import (
     AnyAttr,
     AttrConstraint,
     IntConstraint,
     IRDLOperation,
+    ParamAttrConstraint,
     ParsePropInAttrDict,
+    VarConstraint,
     VerificationContext,
     irdl_attr_definition,
     irdl_op_definition,
@@ -53,11 +60,13 @@ from xdsl.irdl import (
     param_def,
     prop_def,
     result_def,
+    traits_def,
     var_operand_def,
     var_result_def,
 )
 from xdsl.parser import AttrParser
 from xdsl.printer import Printer
+from xdsl.traits import ConstantLike, MemoryWriteEffect, Pure
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
@@ -160,6 +169,13 @@ class EmitC_OpaqueAttr(ParametrizedAttribute):
     name = "emitc.opaque"
     value: StringAttr
 
+
+EmitC_OpaqueOrTypedAttr = EmitC_OpaqueAttr | TypedAttribute
+"""
+The value an EmitC operation is initialized with.
+It is either a typed attribute, like `42 : i32`, or a piece of C code written
+as text, like `#emitc.opaque<"NULL">`.
+"""
 
 EmitCArrayElementTypeCovT = TypeVar(
     "EmitCArrayElementTypeCovT",
@@ -331,6 +347,18 @@ class EmitC_BinaryOperation(IRDLOperation, abc.ABC):
         )
 
 
+class EmitC_UnaryOperation(IRDLOperation, abc.ABC):
+    """Base class for EmitC unary operations."""
+
+    operand = operand_def(EmitCTypeConstr)
+    result = result_def(EmitCTypeConstr)
+
+    assembly_format = "operands attr-dict `:` functional-type(operands, results)"
+
+    def __init__(self, operand: SSAValue, result_type: Attribute):
+        super().__init__(operands=[operand], result_types=[result_type])
+
+
 @irdl_op_definition
 class EmitC_AddOp(EmitC_BinaryOperation):
     """
@@ -379,6 +407,38 @@ class EmitC_AddOp(EmitC_BinaryOperation):
 
 
 @irdl_op_definition
+class EmitC_AddressOfOp(IRDLOperation):
+    """
+    Address operation.
+
+    This operation models the C & (address of) operator for a single operand,
+    which must be an emitc.lvalue, and returns an emitc pointer to its location.
+
+    Example:
+
+    ```mlir
+    %1 = emitc.address_of %0 : !emitc.lvalue<i32>
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t* v2 = &v1;
+    ```
+    """
+
+    name = "emitc.address_of"
+
+    T: ClassVar = VarConstraint.get("T", EmitCTypeConstr)
+
+    reference = operand_def(ParamAttrConstraint.get(EmitC_LValueType, T))
+    result = result_def(ParamAttrConstraint.get(EmitC_PointerType, T))
+
+    assembly_format = "$reference `:` qualified(type($reference)) attr-dict"
+
+    def __init__(self, reference: SSAValue | Operation, result_type: Attribute):
+        super().__init__(operands=[reference], result_types=[result_type])
+
+
+@irdl_op_definition
 class EmitC_ApplyOp(IRDLOperation):
     """Apply operation"""
 
@@ -423,6 +483,185 @@ class EmitC_ApplyOp(IRDLOperation):
     def has_side_effects(self) -> bool:
         """Return True if the operation has side effects."""
         return self.applicableOperator.data == "*"
+
+
+@irdl_op_definition
+class EmitC_AssignOp(IRDLOperation):
+    """
+    Assign operation.
+
+    The `emitc.assign` operation stores an SSA value to the location designated
+    by an EmitC variable. This operation doesn't return any value. The assigned
+    value must be of the same type as the variable being assigned. The operation
+    is emitted as a C/C++ '=' operator.
+
+    Example:
+
+    ```mlir
+    // Integer variable
+    %0 = "emitc.variable"() <{value = 42 : i32}> : () -> !emitc.lvalue<i32>
+    %1 = emitc.call_opaque "foo"() : () -> (i32)
+
+    // Assign emitted as `... = ...;`
+    "emitc.assign"(%0, %1) : (!emitc.lvalue<i32>, i32) -> ()
+    ```
+    """
+
+    name = "emitc.assign"
+
+    var = operand_def(EmitC_LValueType)
+    value = operand_def(EmitCTypeConstr)
+
+    traits = traits_def(MemoryWriteEffect())
+
+    assembly_format = "$value `:` type($value) `to` $var `:` type($var) attr-dict"
+
+    def __init__(self, var: SSAValue | Operation, value: SSAValue | Operation):
+        super().__init__(operands=[var, value])
+
+    def verify_(self) -> None:
+        if isinstance(self.var, BlockArgument):
+            raise VerifyException("cannot assign to block argument")
+
+        assert isinstance(self.var.type, EmitC_LValueType)
+        variable_type = self.var.type.value_type
+        if variable_type != self.value.type:
+            raise VerifyException(
+                f"requires value's type ({self.value.type}) to match "
+                f"variable's type ({variable_type})"
+            )
+
+
+@irdl_op_definition
+class EmitC_BitwiseAndOp(EmitC_BinaryOperation):
+    """
+    Bitwise and operation.
+
+    With the `emitc.bitwise_and` operation the bitwise operator & (and) can
+    be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.bitwise_and %arg0, %arg1 : (i32, i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v3 = v1 & v2;
+    ```
+    """
+
+    name = "emitc.bitwise_and"
+
+
+@irdl_op_definition
+class EmitC_BitwiseLeftShiftOp(EmitC_BinaryOperation):
+    """
+    Bitwise left shift operation.
+
+    With the `emitc.bitwise_left_shift` operation the bitwise operator <<
+    (left shift) can be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.bitwise_left_shift %arg0, %arg1 : (i32, i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v3 = v1 << v2;
+    ```
+    """
+
+    name = "emitc.bitwise_left_shift"
+
+
+@irdl_op_definition
+class EmitC_BitwiseNotOp(EmitC_UnaryOperation):
+    """
+    Bitwise not operation.
+
+    With the `emitc.bitwise_not` operation the bitwise operator ~ (not) can
+    be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.bitwise_not %arg0 : (i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v2 = ~v1;
+    ```
+    """
+
+    name = "emitc.bitwise_not"
+
+
+@irdl_op_definition
+class EmitC_BitwiseOrOp(EmitC_BinaryOperation):
+    """
+    Bitwise or operation.
+
+    With the `emitc.bitwise_or` operation the bitwise operator | (or)
+    can be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.bitwise_or %arg0, %arg1 : (i32, i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v3 = v1 | v2;
+    ```
+    """
+
+    name = "emitc.bitwise_or"
+
+
+@irdl_op_definition
+class EmitC_BitwiseRightShiftOp(EmitC_BinaryOperation):
+    """
+    Bitwise right shift operation.
+
+    With the `emitc.bitwise_right_shift` operation the bitwise operator >>
+    (right shift) can be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.bitwise_right_shift %arg0, %arg1 : (i32, i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v3 = v1 >> v2;
+    ```
+    """
+
+    name = "emitc.bitwise_right_shift"
+
+
+@irdl_op_definition
+class EmitC_BitwiseXorOp(EmitC_BinaryOperation):
+    """
+    Bitwise xor operation.
+
+    With the `emitc.bitwise_xor` operation the bitwise operator ^ (xor)
+    can be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.bitwise_xor %arg0, %arg1 : (i32, i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v3 = v1 ^ v2;
+    ```
+    """
+
+    name = "emitc.bitwise_xor"
 
 
 @irdl_op_definition
@@ -499,12 +738,517 @@ class EmitC_CallOpaqueOp(IRDLOperation):
                 raise VerifyException("cannot return array type")
 
 
+def verify_initialization_attribute(
+    result_type: Attribute, value: EmitC_OpaqueOrTypedAttr
+) -> None:
+    """
+    Check that the initial `value` is compatible with `result_type`, the type of
+    the result it initializes.
+
+    An `#emitc.opaque` value is compatible with any type. Otherwise the type of
+    `value` must match `result_type`, or the type it wraps if it is an
+    `!emitc.lvalue`. An `index` value is also accepted for the pointer-wide types
+    `!emitc.ptrdiff_t`, `!emitc.ssize_t` and `!emitc.size_t`.
+    """
+    if isinstance(value, EmitC_OpaqueAttr):
+        return
+
+    if isinstance(result_type, EmitC_LValueType):
+        result_type = result_type.value_type
+
+    attr_type = value.get_type()
+
+    if isinstance(result_type, EmitCPointerWideType) and isinstance(
+        attr_type, IndexType
+    ):
+        return
+
+    if result_type != attr_type:
+        raise VerifyException(
+            "requires attribute to either be an #emitc.opaque attribute or its type "
+            f"({attr_type}) to match the op's result type ({result_type})"
+        )
+
+
+@irdl_op_definition
+class EmitC_ConstantOp(IRDLOperation, HasFolderInterface):
+    """
+    The `emitc.constant` operation produces an SSA value equal to some constant
+    specified by an attribute. This can be used to form simple integer and
+    floating point constants, as well as more exotic things like tensor
+    constants. The `emitc.constant` operation also supports the EmitC opaque
+    attribute and the EmitC opaque type. Since folding is supported,
+    it should not be used with pointers.
+    """
+
+    name = "emitc.constant"
+
+    value = prop_def(EmitC_OpaqueOrTypedAttr)
+    result = result_def(EmitCTypeConstr)
+
+    traits = traits_def(ConstantLike())
+
+    def __init__(self, value: EmitC_OpaqueOrTypedAttr, result_type: Attribute):
+        super().__init__(
+            properties={"value": value},
+            result_types=[result_type],
+        )
+
+    def verify_(self) -> None:
+        value = self.value
+        verify_initialization_attribute(self.result.type, value)
+        if isinstance(value, EmitC_OpaqueAttr):
+            if not value.value.data:
+                raise VerifyException("value must not be empty")
+
+    def fold(self) -> tuple[Attribute]:
+        return (self.value,)
+
+
+@irdl_op_definition
+class EmitC_DereferenceOp(IRDLOperation):
+    """
+    Dereference operation.
+
+    This operation models the C * (dereference) operator for a single operand,
+    which must be an emitc.ptr, and returns an emitc.lvalue for the value
+    pointed to by the pointer.
+
+    Example:
+
+    ```mlir
+    %1 = emitc.dereference %0 : !emitc.ptr<i32>
+    ```
+    """
+
+    name = "emitc.dereference"
+
+    T: ClassVar = VarConstraint.get("T", EmitCTypeConstr)
+
+    pointer = operand_def(ParamAttrConstraint.get(EmitC_PointerType, T))
+    result = result_def(ParamAttrConstraint.get(EmitC_LValueType, T))
+
+    assembly_format = "$pointer `:` qualified(type($pointer)) attr-dict"
+
+    def __init__(self, pointer: SSAValue | Operation, result_type: Attribute):
+        super().__init__(operands=[pointer], result_types=[result_type])
+
+
+@irdl_op_definition
+class EmitC_DivOp(EmitC_BinaryOperation):
+    """
+    Division operation.
+
+    With the `emitc.div` operation the arithmetic operator / (division) can
+    be applied.
+
+    Example:
+
+    ```mlir
+    // Custom form of the division operation.
+    %0 = emitc.div %arg0, %arg1 : (i32, i32) -> i32
+    %1 = emitc.div %arg2, %arg3 : (f32, f32) -> f32
+    ```
+    ```c++
+    // Code emitted for the operations above.
+    int32_t v5 = v1 / v2;
+    float v6 = v3 / v4;
+    ```
+    """
+
+    name = "emitc.div"
+
+    lhs = operand_def(EmitCArrayElementTypeConstr)
+    rhs = operand_def(EmitCArrayElementTypeConstr)
+    result = result_def(EmitCArrayElementTypeConstr)
+
+
+@irdl_op_definition
+class EmitC_LiteralOp(IRDLOperation):
+    """
+    Literal operation.
+
+    The `emitc.literal` operation produces an SSA value equal to some constant
+    specified by an attribute.
+
+    Example:
+
+    ```mlir
+    %p0 = emitc.literal "M_PI" : f32
+    %1 = "emitc.add" (%arg0, %p0) : (f32, f32) -> f32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    float v2 = v1 + M_PI;
+    ```
+    """
+
+    name = "emitc.literal"
+
+    value = prop_def(StringAttr)
+    result = result_def(EmitCTypeConstr)
+
+    traits = traits_def(Pure())
+
+    assembly_format = "$value attr-dict `:` type($result)"
+
+    def __init__(self, value: StringAttr | str, result_type: Attribute):
+        if isinstance(value, str):
+            value = StringAttr(value)
+        super().__init__(
+            properties={"value": value},
+            result_types=[result_type],
+        )
+
+    def verify_(self):
+        if self.value.data == "":
+            raise VerifyException("value must not be empty")
+
+
+@irdl_op_definition
+class EmitC_LoadOp(IRDLOperation):
+    """
+    Load an lvalue into an SSA value.
+
+    This operation loads the content of a modifiable lvalue into an SSA value.
+    Modifications of the lvalue executed after the load are not observable on
+    the produced value.
+
+    Example:
+
+    ```mlir
+    %1 = emitc.load %0 : !emitc.lvalue<i32>
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v2 = v1;
+    ```
+    """
+
+    name = "emitc.load"
+
+    T: ClassVar = VarConstraint.get("T", EmitCTypeConstr)
+
+    operand = operand_def(ParamAttrConstraint(EmitC_LValueType, (T,)))
+    result = result_def(T)
+
+    assembly_format = "$operand attr-dict `:` type($operand)"
+
+    def __init__(self, operand: SSAValue | Operation, result_type: Attribute):
+        super().__init__(operands=[operand], result_types=[result_type])
+
+
+@irdl_op_definition
+class EmitC_LogicalAndOp(EmitC_BinaryOperation):
+    """
+    Logical and operation.
+
+    With the `emitc.logical_and` operation the logical operator && (and) can
+    be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.logical_and %arg0, %arg1 : i32, i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    bool v3 = v1 && v2;
+    ```
+    """
+
+    name = "emitc.logical_and"
+
+    result = result_def(i1)
+
+    assembly_format = "operands attr-dict `:` type(operands)"
+
+    def __init__(self, lhs: SSAValue, rhs: SSAValue):
+        super().__init__(lhs, rhs, i1)
+
+
+@irdl_op_definition
+class EmitC_LogicalNotOp(EmitC_UnaryOperation):
+    """
+    Logical not operation.
+
+    With the `emitc.logical_not` operation the logical operator ! (negation) can
+    be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.logical_not %arg0 : i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    bool v2 = !v1;
+    ```
+    """
+
+    name = "emitc.logical_not"
+
+    result = result_def(i1)
+
+    assembly_format = "operands attr-dict `:` type(operands)"
+
+    def __init__(self, operand: SSAValue):
+        super().__init__(operand, i1)
+
+
+@irdl_op_definition
+class EmitC_LogicalOrOp(EmitC_BinaryOperation):
+    """
+    Logical or operation.
+
+    With the `emitc.logical_or` operation the logical operator || (inclusive or)
+    can be applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.logical_or %arg0, %arg1 : i32, i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    bool v3 = v1 || v2;
+    ```
+    """
+
+    name = "emitc.logical_or"
+
+    result = result_def(i1)
+
+    assembly_format = "operands attr-dict `:` type(operands)"
+
+    def __init__(self, lhs: SSAValue, rhs: SSAValue):
+        super().__init__(lhs, rhs, i1)
+
+
+@irdl_op_definition
+class EmitC_MulOp(EmitC_BinaryOperation):
+    """
+    Multiplication operation.
+
+    With the `emitc.mul` operation the arithmetic operator * (multiplication) can
+    be applied.
+
+    Example:
+
+    ```mlir
+    // Custom form of the multiplication operation.
+    %0 = emitc.mul %arg0, %arg1 : (i32, i32) -> i32
+    %1 = emitc.mul %arg2, %arg3 : (f32, f32) -> f32
+    ```
+    ```c++
+    // Code emitted for the operations above.
+    int32_t v5 = v1 * v2;
+    float v6 = v3 * v4;
+    ```
+    """
+
+    name = "emitc.mul"
+
+    lhs = operand_def(EmitCArrayElementTypeConstr)
+    rhs = operand_def(EmitCArrayElementTypeConstr)
+    result = result_def(EmitCArrayElementTypeConstr)
+
+
+@irdl_op_definition
+class EmitC_RemOp(EmitC_BinaryOperation):
+    """
+    Remainder operation.
+
+    With the `emitc.rem` operation the arithmetic operator % (remainder) can
+    be applied.
+
+    Example:
+
+    ```mlir
+    // Custom form of the remainder operation.
+    %0 = emitc.rem %arg0, %arg1 : (i32, i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v5 = v1 % v2;
+    ```
+    """
+
+    name = "emitc.rem"
+
+    lhs = operand_def(EmitCIntegerIndexOpaqueTypeConstr | EmitCPointerWideTypeConstr)
+    rhs = operand_def(EmitCIntegerIndexOpaqueTypeConstr | EmitCPointerWideTypeConstr)
+    result = result_def(EmitCIntegerIndexOpaqueTypeConstr | EmitCPointerWideTypeConstr)
+
+
+@irdl_op_definition
+class EmitC_SubOp(EmitC_BinaryOperation):
+    """
+    Subtraction operation.
+
+    With the `emitc.sub` operation the arithmetic operator - (subtraction) can
+    be applied. Supports pointer arithmetic: an integer or opaque value can be
+    subtracted from a pointer, and two pointers can be subtracted from each
+    other.
+
+    Example:
+
+    ```mlir
+    // Custom form of the subtraction operation.
+    %0 = emitc.sub %arg0, %arg1 : (i32, i32) -> i32
+    %1 = emitc.sub %arg2, %arg3 : (!emitc.ptr<f32>, i32) -> !emitc.ptr<f32>
+    %2 = emitc.sub %arg4, %arg5 : (!emitc.ptr<i32>, !emitc.ptr<i32>)
+        -> !emitc.ptrdiff_t
+    ```
+    ```c++
+    // Code emitted for the operations above.
+    int32_t v7 = v1 - v2;
+    float* v8 = v3 - v4;
+    ptrdiff_t v9 = v5 - v6;
+    ```
+    """
+
+    name = "emitc.sub"
+
+    def verify_(self) -> None:
+        lhs_type = self.lhs.type
+        rhs_type = self.rhs.type
+        result_type = self.result.type
+
+        if isa(rhs_type, EmitC_PointerType) and not isa(lhs_type, EmitC_PointerType):
+            raise VerifyException("rhs can only be a pointer if lhs is a pointer")
+
+        if isa(lhs_type, EmitC_PointerType) and not isa(
+            rhs_type, IntegerType | EmitC_OpaqueType | EmitC_PointerType
+        ):
+            raise VerifyException(
+                "requires that rhs is an integer, pointer or of opaque type if lhs "
+                "is a pointer"
+            )
+
+        if (
+            isa(lhs_type, EmitC_PointerType)
+            and isa(rhs_type, EmitC_PointerType)
+            and not isa(result_type, IntegerType | EmitC_PtrDiffT | EmitC_OpaqueType)
+        ):
+            raise VerifyException(
+                "requires that the result is an integer, ptrdiff_t or of opaque "
+                "type if lhs and rhs are pointers"
+            )
+
+
+@irdl_op_definition
+class EmitC_UnaryMinusOp(EmitC_UnaryOperation):
+    """
+    Unary minus operation.
+
+    With the `emitc.unary_minus` operation the unary operator - (minus) can be
+    applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.unary_minus %arg0 : (i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v2 = -v1;
+    ```
+    """
+
+    name = "emitc.unary_minus"
+
+
+@irdl_op_definition
+class EmitC_UnaryPlusOp(EmitC_UnaryOperation):
+    """
+    Unary plus operation.
+
+    With the `emitc.unary_plus` operation the unary operator + (plus) can be
+    applied.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.unary_plus %arg0 : (i32) -> i32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    int32_t v2 = +v1;
+    ```
+    """
+
+    name = "emitc.unary_plus"
+
+
+@irdl_op_definition
+class EmitC_VariableOp(IRDLOperation):
+    """
+    Variable operation.
+
+    The `emitc.variable` operation produces an SSA value equal to some value
+    specified by an attribute. This can be used to form simple integer and
+    floating point variables, as well as more exotic things like tensor
+    variables. The `emitc.variable` operation also supports the EmitC opaque
+    attribute and the EmitC opaque type. If further supports the EmitC
+    pointer type, whereas folding is not supported.
+    The `emitc.variable` is emitted as a C/C++ local variable.
+
+    Example:
+
+    ```mlir
+    // Integer variable
+    %0 = "emitc.variable"() <{value = 42 : i32}> : () -> !emitc.lvalue<i32>
+
+    // Variable emitted as `int32_t* = NULL;`
+    %1 = "emitc.variable"() <{value = #emitc.opaque<"NULL">}>
+      : () -> !emitc.lvalue<!emitc.ptr<!emitc.opaque<"int32_t">>>
+    ```
+    """
+
+    name = "emitc.variable"
+
+    value = prop_def(EmitC_OpaqueOrTypedAttr)
+    result = result_def(EmitC_ArrayType | EmitC_LValueType)
+
+    def __init__(self, value: EmitC_OpaqueOrTypedAttr, result_type: Attribute):
+        super().__init__(
+            properties={"value": value},
+            result_types=[result_type],
+        )
+
+    def verify_(self) -> None:
+        verify_initialization_attribute(self.result.type, self.value)
+
+
 EmitC = Dialect(
     "emitc",
     [
         EmitC_AddOp,
+        EmitC_AddressOfOp,
         EmitC_ApplyOp,
+        EmitC_AssignOp,
+        EmitC_BitwiseAndOp,
+        EmitC_BitwiseLeftShiftOp,
+        EmitC_BitwiseNotOp,
+        EmitC_BitwiseOrOp,
+        EmitC_BitwiseRightShiftOp,
+        EmitC_BitwiseXorOp,
         EmitC_CallOpaqueOp,
+        EmitC_ConstantOp,
+        EmitC_DereferenceOp,
+        EmitC_DivOp,
+        EmitC_LiteralOp,
+        EmitC_LoadOp,
+        EmitC_LogicalAndOp,
+        EmitC_LogicalNotOp,
+        EmitC_LogicalOrOp,
+        EmitC_MulOp,
+        EmitC_RemOp,
+        EmitC_SubOp,
+        EmitC_UnaryMinusOp,
+        EmitC_UnaryPlusOp,
+        EmitC_VariableOp,
     ],
     [
         EmitC_ArrayType,

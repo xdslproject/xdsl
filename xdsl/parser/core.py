@@ -25,12 +25,12 @@ from xdsl.ir import (
 from xdsl.ir.affine import AffineMap
 from xdsl.irdl import IRDLOperation
 from xdsl.utils.exceptions import MultipleSpansParseError
-from xdsl.utils.lexer import Input, Span
+from xdsl.utils.lexer import Input, Position, Span
 from xdsl.utils.mlir_lexer import MLIRLexer, MLIRTokenKind
 
 from .affine_parser import AffineParser  # noqa: TID251
 from .attribute_parser import AttrParser  # noqa: TID251
-from .generic_parser import ParserState, Position  # noqa: TID251
+from .generic_parser import ParserState  # noqa: TID251
 
 
 @dataclass(eq=False)
@@ -262,7 +262,7 @@ class Parser(AttrParser):
         # Don't set name_hint for blocks that match the default pattern
         if not Block.is_default_block_name(name):
             block.name_hint = name  # setter verifies validity
-        # If it matches pattern "bb" followed by digits, leave name_hint as None
+        # If it matches pattern "bb" followed by digits, leave name_hint empty.
 
         self._parse_optional_block_arg_list(block)
         self.parse_punctuation(":")
@@ -598,7 +598,7 @@ class Parser(AttrParser):
         return arg
 
     def parse_optional_region(
-        self, arguments: Iterable[Argument] | None = None
+        self, arguments: Sequence[Argument] | None = None
     ) -> Region | None:
         """
         Parse a region, if present, with format:
@@ -690,7 +690,7 @@ class Parser(AttrParser):
 
         return region
 
-    def parse_region(self, arguments: Iterable[Argument] | None = None) -> Region:
+    def parse_region(self, arguments: Sequence[Argument] | None = None) -> Region:
         """
         Parse a region with format:
           region ::= `{` entry-block? block* `}`

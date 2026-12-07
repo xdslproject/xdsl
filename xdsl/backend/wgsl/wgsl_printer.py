@@ -28,7 +28,7 @@ class WGSLPrinter(BasePrinter[str]):
 
     def wgsl_name(self, v: SSAValue):
         if v not in self.name_dict:
-            if v.name_hint is not None:
+            if v.name_hint:
                 self.name_dict[v] = f"v{v.name_hint}"
             else:
                 self.name_dict[v] = f"v{self.count}"

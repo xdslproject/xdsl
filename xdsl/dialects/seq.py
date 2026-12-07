@@ -1,5 +1,5 @@
 """
-CIRCT’s seq dialect.
+CIRCT's seq dialect.
 
 See external [documentation](https://circt.llvm.org/docs/Dialects/Seq/).
 """
@@ -10,17 +10,23 @@ from typing import ClassVar
 from xdsl.dialects.builtin import (
     I8,
     IntegerAttr,
-    TypeAttribute,
+    StringAttr,
     i1,
     i8,
 )
 from xdsl.dialects.hw import InnerSymAttr
-from xdsl.ir import Data, Dialect, Operation, SSAValue
+from xdsl.ir import (
+    Data,
+    Dialect,
+    OperandArg,
+    ParametrizedAttribute,
+    SSAValue,
+    TypeAttribute,
+)
 from xdsl.irdl import (
     AnyAttr,
     AttrSizedOperandSegments,
     IRDLOperation,
-    ParametrizedAttribute,
     VarConstraint,
     attr_def,
     irdl_attr_definition,
@@ -60,7 +66,7 @@ class ClockDividerOp(IRDLOperation):
 
     assembly_format = "$clockIn `by` $pow2 attr-dict"
 
-    def __init__(self, clockIn: SSAValue | Operation, pow2: int | IntegerAttr):
+    def __init__(self, clockIn: OperandArg, pow2: int | IntegerAttr):
         if isinstance(pow2, int):
             pow2 = IntegerAttr(pow2, i8)
         super().__init__(
@@ -85,6 +91,7 @@ class CompRegOp(IRDLOperation):
     DATA_TYPE: ClassVar = VarConstraint("DataType", AnyAttr())
 
     inner_sym = opt_prop_def(InnerSymAttr)
+    name_ = opt_prop_def(StringAttr, prop_name="name")
     input = operand_def(DATA_TYPE)
     clk = operand_def(clock)
     reset = opt_operand_def(i1)
@@ -95,7 +102,7 @@ class CompRegOp(IRDLOperation):
     irdl_options = (AttrSizedOperandSegments(),)
 
     assembly_format = (
-        "(`sym` $inner_sym^)? $input `,` $clk "
+        "(`sym` $inner_sym^)? (`name` $name^)? $input `,` $clk "
         "(`reset` $reset^ `,` $reset_value)? "
         "(`powerOn` $power_on_value^)? "
         "attr-dict `:` type($input)"
@@ -107,6 +114,7 @@ class CompRegOp(IRDLOperation):
         clk: SSAValue,
         reset: tuple[SSAValue, SSAValue] | None = None,
         power_on_value: SSAValue | None = None,
+        name: str | StringAttr | None = None,
     ):
         super().__init__(
             operands=[
@@ -117,6 +125,9 @@ class CompRegOp(IRDLOperation):
                 power_on_value,
             ],
             result_types=[input.type],
+            properties={
+                "name": None if name is None else StringAttr.get(name),
+            },
         )
 
     def verify_(self):

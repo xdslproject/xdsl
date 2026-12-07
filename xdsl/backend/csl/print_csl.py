@@ -26,13 +26,19 @@ from xdsl.dialects.builtin import (
     Signedness,
     SignednessAttr,
     StringAttr,
-    TypeAttribute,
     UnitAttr,
     i1,
 )
-from xdsl.ir import Attribute, Block, Operation, OpResult, Region, SSAValue
+from xdsl.ir import (
+    Attribute,
+    Block,
+    Operation,
+    OpResult,
+    Region,
+    SSAValue,
+    TypeAttribute,
+)
 from xdsl.ir.affine import AffineMap
-from xdsl.irdl import Operand
 from xdsl.traits import is_side_effect_free
 from xdsl.utils.comparisons import to_unsigned
 from xdsl.utils.hints import isa
@@ -285,15 +291,15 @@ class CslPrintContext:
             case UnitAttr():
                 return ""
             case DenseIntOrFPElementsAttr():
-                data = init.get_attrs()
-                assert len(data) == 1, (
-                    f"MemRef global initialiser has to have 1 value, got {len(data)}"
+                assert init.is_splat(), (
+                    f"MemRef global initialiser has to be a splat, got {init}"
                 )
-                return f" = @constants({type}, {self.attribute_value_to_str(data[0])})"
+                value = self.attribute_value_to_str(init.get_attrs()[0])
+                return f" = @constants({type}, {value})"
             case other:
                 return f"<unknown memref.global init type {other}>"
 
-    def _print_binop(self, lhs: Operand, rhs: Operand, res: SSAValue, op: str):
+    def _print_binop(self, lhs: SSAValue, rhs: SSAValue, res: SSAValue, op: str):
         """
         Prints statement of the form `res = lhs op rhs;`
 
@@ -396,14 +402,17 @@ class CslPrintContext:
         if hint is None:
             hint = val.name_hint
 
-        if hint is not None and hint not in taken_names:
+        if hint and hint not in taken_names:
             name = hint
         else:
-            prefix = "v" if val.name_hint is None else val.name_hint
+            prefix = val.name_hint or "v"
             name = self._fresh_name(prefix, taken_names)
 
         self.variables[val] = name
         return name
+
+    def _join_index_list(self, idxs: Sequence[str]) -> str:
+        return ", ".join(idxs) if idxs else "0"
 
     def _memref_type_to_string(self, val: SSAValue):
         """
@@ -428,7 +437,7 @@ class CslPrintContext:
                 idx += 1
             else:
                 dims.append(str(dim))
-        dims_str = ",".join(dims)
+        dims_str = ", ".join(dims) if dims else "1"
         return f"[{dims_str}]{self.mlir_type_to_csl_type(type.element_type)}"
 
     def mlir_type_to_csl_type(self, type_attr: Attribute) -> str:
@@ -788,12 +797,16 @@ class CslPrintContext:
                 self.variables[res] = name.string_value()
             case memref.StoreOp(value=val, memref=arr, indices=idxs):
                 arr_name = self._get_variable_name_for(arr)
-                idx_args = ", ".join(map(self._get_variable_name_for, idxs))
+                idx_args = self._join_index_list(
+                    [self._get_variable_name_for(i) for i in idxs]
+                )
                 val_name = self._get_variable_name_for(val)
                 self.print(f"{arr_name}[{idx_args}] = {val_name};")
             case memref.LoadOp(memref=arr, indices=idxs, res=res):
                 arr_name = self._get_variable_name_for(arr)
-                idx_args = ", ".join(map(self._get_variable_name_for, idxs))
+                idx_args = self._join_index_list(
+                    [self._get_variable_name_for(i) for i in idxs]
+                )
                 # Use the array access syntax instead of copying the value out
                 self.variables[res] = f"({arr_name}[{idx_args}])"
             case csl.AddressOfOp(value=val, res=res):

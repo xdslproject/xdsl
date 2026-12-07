@@ -16,7 +16,7 @@ def test_get_name_if_symbol():
     symbol = TestSymbolOp(properties={"sym_name": StringAttr("a")})
     not_symbol = TestOp()
 
-    assert get_name_if_symbol(symbol) == "a"
+    assert get_name_if_symbol(symbol) == StringAttr("a")
     assert get_name_if_symbol(not_symbol) is None
 
 
@@ -158,7 +158,7 @@ def test_symbol_table_erase():
 
 def test_symbol_table_insert():
     """Test SymbolTable.insert method."""
-    from xdsl.builder import InsertPoint
+    from xdsl.rewriter import InsertPoint
 
     module = ModuleOp([], sym_name=StringAttr("test_module"))
     symbol_table = SymbolTable(module)

@@ -62,9 +62,51 @@ shard.grid @mesh5(shape = ?)
 // CHECK-NEXT: {{%.*}} = shard.send {{%.*}} on @mesh0 grid_axes = [1] destination = [1] : (tensor<2x2xi8>) -> tensor<2x2xi8>
 %23 = shard.shift %t on @mesh0 grid_axes = [1] shift_axis = 1 offset = 2 rotate : tensor<2x2xi8> -> tensor<2x2xi8>
 // CHECK-NEXT: {{%.*}} = shard.shift {{%.*}} on @mesh0 grid_axes = [1] shift_axis = 1 offset = 2 rotate : tensor<2x2xi8> -> tensor<2x2xi8>
+%all_gather = shard.all_gather %t on @mesh0 grid_axes = [2] gather_axis = 0 : tensor<2x2xi8> -> tensor<8x2xi8>
+// CHECK-NEXT: {{%.*}} = shard.all_gather {{%.*}} on @mesh0 grid_axes = [2] gather_axis = 0 : tensor<2x2xi8> -> tensor<8x2xi8>
+%all_gather_1 = shard.all_gather %t on @mesh1 grid_axes = [1] gather_axis = 1 : tensor<2x2xi8> -> tensor<2x?xi8>
+// CHECK-NEXT: {{%.*}} = shard.all_gather {{%.*}} on @mesh1 grid_axes = [1] gather_axis = 1 : tensor<2x2xi8> -> tensor<2x?xi8>
+%all_slice = shard.all_slice %t on @mesh0 grid_axes = [0] slice_axis = 0 : tensor<2x2xi8> -> tensor<1x2xi8>
+// CHECK-NEXT: {{%.*}} = shard.all_slice {{%.*}} on @mesh0 grid_axes = [0] slice_axis = 0 : tensor<2x2xi8> -> tensor<1x2xi8>
+%reduce_scatter = shard.reduce_scatter %t on @mesh0 grid_axes = [1] reduction = max scatter_axis = 0 : tensor<2x2xi8> -> tensor<1x2xi64>
+// CHECK-NEXT: {{%.*}} = shard.reduce_scatter {{%.*}} on @mesh0 grid_axes = [1] reduction = max scatter_axis = 0 : tensor<2x2xi8> -> tensor<1x2xi64>
+%reduce_scatter_1 = shard.reduce_scatter %t on @mesh0 grid_axes = [0] scatter_axis = 1 : tensor<2x2xi8> -> tensor<2x1xi8>
+// CHECK-NEXT: {{%.*}} = shard.reduce_scatter {{%.*}} on @mesh0 grid_axes = [0] scatter_axis = 1 : tensor<2x2xi8> -> tensor<2x1xi8>
 
 // Sharding
 %24 = shard.shard %t to %11 : tensor<2x2xi8>
 // CHECK-NEXT: %{{.*}} = shard.shard %{{.*}} to %{{.*}} : tensor<2x2xi8>
 %25 = shard.shard %t to %11 annotate_for_users : tensor<2x2xi8>
 // CHECK-NEXT: %{{.*}} = shard.shard %{{.*}} to %{{.*}} annotate_for_users : tensor<2x2xi8>
+
+// Process indices
+%26:3 = shard.process_multi_index on @mesh0 : index, index, index
+// CHECK-NEXT: {{%.*}}:3 = shard.process_multi_index on @mesh0 : index, index, index
+%27:2 = shard.process_multi_index on @mesh0 axes = [2, 0] : index, index
+// CHECK-NEXT: {{%.*}}:2 = shard.process_multi_index on @mesh0 axes = [2, 0] : index, index
+%28:2 = shard.process_multi_index on @mesh1 axes = [] : index, index
+// CHECK-NEXT: {{%.*}}:2 = shard.process_multi_index on @mesh1 : index, index
+%29 = shard.process_linear_index on @mesh0 : index
+// CHECK-NEXT: {{%.*}} = shard.process_linear_index on @mesh0 : index
+%30:2 = shard.neighbors_linear_indices on @mesh0[%i, %i, %i] split_axes = [1] : index, index
+// CHECK-NEXT: {{%.*}}, {{%.*}} = shard.neighbors_linear_indices on @mesh0[{{%.*}}, {{%.*}}, {{%.*}}] split_axes = [1] : index, index
+%31:2 = shard.neighbors_linear_indices on @mesh5[] split_axes = [] : index, index
+// CHECK-NEXT: {{%.*}}, {{%.*}} = shard.neighbors_linear_indices on @mesh5[] split_axes = [] : index, index
+
+// Shard shape
+%32:2 = shard.shard_shape dims = [8, 8] sharding = %3 device = [%i, %i] : index, index
+// CHECK-NEXT: %{{.*}}:2 = shard.shard_shape dims = [8, 8] sharding = %{{.*}} device = [%{{.*}}, %{{.*}}] : index, index
+%33:2 = shard.shard_shape dims = [%i, 8] sharding = %3 device = [%i, 1] : index, index
+// CHECK-NEXT: %{{.*}}:2 = shard.shard_shape dims = [%{{.*}}, 8] sharding = %{{.*}} device = [%{{.*}}, 1] : index, index
+%34 = shard.shard_shape dims = [8] sharding = %3 device = [] : index
+// CHECK-NEXT: %{{.*}} = shard.shard_shape dims = [8] sharding = %{{.*}} device = [] : index
+
+// Halo
+%35 = shard.update_halo %m on @mesh0 split_axes = [[0], [1]] halo_sizes = [1, 1, 1, 1] : memref<2x2xf32>
+// CHECK-NEXT: %{{.*}} = shard.update_halo %{{.*}} on @mesh0 split_axes = [[0], [1]] halo_sizes = [1, 1, 1, 1] : memref<2x2xf32>
+%36 = shard.update_halo %t on @mesh0 split_axes = [[0], [1]] halo_sizes = [1, %10, 1, 1] : tensor<2x2xi8>
+// CHECK-NEXT: %{{.*}} = shard.update_halo %{{.*}} on @mesh0 split_axes = [[0], [1]] halo_sizes = [1, %{{.*}}, 1, 1] : tensor<2x2xi8>
+%37 = shard.update_halo %t on @mesh0 split_axes = [[0]] : tensor<2x2xi8>
+// CHECK-NEXT: %{{.*}} = shard.update_halo %{{.*}} on @mesh0 split_axes = [[0]] : tensor<2x2xi8>
+%38 = shard.update_halo %m on @mesh0 split_axes = [[], [1]] halo_sizes = [1, 1] : memref<2x2xf32>
+// CHECK-NEXT: %{{.*}} = shard.update_halo %{{.*}} on @mesh0 split_axes = [[], [1]] halo_sizes = [1, 1] : memref<2x2xf32>

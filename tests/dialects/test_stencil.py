@@ -2,8 +2,8 @@ import re
 
 import pytest
 
-from xdsl.builder import Builder
-from xdsl.dialects import builtin
+from xdsl.builder import Builder, ImplicitBuilder
+from xdsl.dialects import builtin, scf
 from xdsl.dialects.builtin import (
     AnyFloat,
     ArrayAttr,
@@ -18,6 +18,7 @@ from xdsl.dialects.builtin import (
     f64,
     f80,
     f128,
+    i1,
     i32,
     i64,
 )
@@ -40,6 +41,7 @@ from xdsl.dialects.stencil import (
     StoreResultOp,
     TempType,
 )
+from xdsl.dialects.test import TestOp
 from xdsl.ir import Attribute, Block, SSAValue
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
@@ -48,7 +50,7 @@ from xdsl.utils.test_value import create_ssa_value
 
 def test_stencilboundsattr_verify():
     with pytest.raises(
-        VerifyException,
+        ValueError,
         match=(
             re.escape(
                 "Incoherent stencil bounds: lower and upper bounds must have the same"
@@ -59,7 +61,7 @@ def test_stencilboundsattr_verify():
         StencilBoundsAttr(IndexAttr.from_indices(1), IndexAttr.from_indices(2, 2))
 
     with pytest.raises(
-        VerifyException,
+        ValueError,
         match=(
             re.escape(
                 "Incoherent stencil bounds: upper bound must be strictly greater than"
@@ -232,7 +234,7 @@ def test_create_index_attr_from_int_list(indices: list[int]):
 
 def test_create_index_attr_from_list_edge_case():
     with pytest.raises(
-        VerifyException,
+        ValueError,
         match=re.escape("Expected 1 to 3 indexes for stencil.index, got 4."),
     ):
         IndexAttr.from_indices(*[1] * 4)
@@ -388,7 +390,7 @@ def test_stencil_fieldtype_constructor_empty_list(
     attr: IntegerType, bounds: list[tuple[int, int]]
 ):
     with pytest.raises(
-        VerifyException,
+        ValueError,
         match=re.escape("Expected 1 to 3 indexes for stencil.index, got 0."),
     ):
         FieldType(StencilBoundsAttr.from_bounds(bounds), attr)
@@ -498,7 +500,7 @@ def test_stencil_temptype_constructor_empty_list(
     attr: IntegerType, dims: list[tuple[int, int]]
 ):
     with pytest.raises(
-        VerifyException,
+        ValueError,
         match=re.escape("Expected 1 to 3 indexes for stencil.index, got 0."),
     ):
         TempType(StencilBoundsAttr.from_bounds(dims), attr)
@@ -605,6 +607,88 @@ def test_stencil_access_offset_mapping():
     assert access.temp.type == temp_type
     assert access.offset_mapping is not None
     assert access.offset_mapping == offset_mapping_attr
+
+
+def test_stencil_access_get_apply_offset():
+    typ2 = TempType(StencilBoundsAttr.from_bounds([(0, 5), (0, 5)]), f32)
+    typ3 = TempType(StencilBoundsAttr.from_bounds([(0, 5), (0, 5), (0, 5)]), f32)
+
+    @Builder.implicit_region((typ3, typ2))
+    def apply_op_region(args: tuple[SSAValue, ...]):
+        t3, t2 = args
+        AccessOp(t3, (1, 2, 3))
+        AccessOp(t2, (1, -1), (0, 2))
+
+    apply = ApplyOp(
+        (create_ssa_value(typ3), create_ssa_value(typ2)),
+        apply_op_region.detach_block(0),
+        [typ3],
+    )
+    full, mapped = apply.region.block.ops
+    assert isinstance(full, AccessOp)
+    assert isinstance(mapped, AccessOp)
+
+    assert full.get_apply_offset() == (1, 2, 3)
+    assert mapped.get_apply_offset() == (1, 0, -1)
+
+
+def test_stencil_dyn_access_get_apply_offsets():
+    temp_type = TempType(StencilBoundsAttr.from_bounds([(0, 5), (0, 5)]), f32)
+    index = create_ssa_value(IndexType())
+    dyn_access = DynAccessOp(
+        create_ssa_value(temp_type),
+        (index, index),
+        IndexAttr.from_indices(-1, 0),
+        IndexAttr.from_indices(1, 1),
+    )
+
+    assert dyn_access.get_apply_offsets() == {
+        (-1, 0),
+        (-1, 1),
+        (0, 0),
+        (0, 1),
+        (1, 0),
+        (1, 1),
+    }
+
+
+def test_apply_get_access_offsets():
+    typ2 = TempType(StencilBoundsAttr.from_bounds([(0, 5), (0, 5)]), f32)
+    typ3 = TempType(StencilBoundsAttr.from_bounds([(0, 5), (0, 5), (0, 5)]), f32)
+    index = create_ssa_value(IndexType())
+    cond = create_ssa_value(i1)
+
+    @Builder.implicit_region((typ3, typ2))
+    def apply_op_region(args: tuple[SSAValue, ...]):
+        t3, t2 = args
+        AccessOp(t3, (1, 0, 0))
+        DynAccessOp(
+            t3,
+            (index, index, index),
+            IndexAttr.from_indices(0, 0, -1),
+            IndexAttr.from_indices(0, 0, 0),
+        )
+        if_op = scf.IfOp(cond, [], [Block()])
+        with ImplicitBuilder(if_op.true_region.block):
+            AccessOp(t3, (0, 1, 0))
+            scf.YieldOp()
+        AccessOp(t2, (1, -1), (0, 2))
+        # Uses that are not accesses do not add offsets.
+        TestOp((t2,))
+
+    apply = ApplyOp(
+        (create_ssa_value(typ3), create_ssa_value(typ2)),
+        apply_op_region.detach_block(0),
+        [typ3],
+    )
+
+    assert apply.get_access_offsets(0) == {
+        (1, 0, 0),
+        (0, 0, -1),
+        (0, 0, 0),
+        (0, 1, 0),
+    }
+    assert apply.get_access_offsets(1) == {(1, 0, -1)}
 
 
 def test_store_result():

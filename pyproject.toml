@@ -1,12 +1,13 @@
 [build-system]
 build-backend = "setuptools.build_meta"
-requires = [ "setuptools>=64", "setuptools-scm>=8" ]
+requires = [ "setuptools>=77", "setuptools-scm>=8" ]
 
 [project]
 name = "xdsl"
 description = "xDSL"
 readme = "README.md"
-license = { text = "Apache License v2.0 with LLVM Exceptions" }
+license = "Apache-2.0 WITH LLVM-exception"
+license-files = [ "LICENSE" ]
 authors = [ { name = "Mathieu Fehr", email = "mathieu.fehr@ed.ac.uk" } ]
 requires-python = ">=3.11"
 classifiers = [
@@ -28,18 +29,18 @@ optional-dependencies.dev = [
   "coverage<8",
   "filecheck==1.0.6",
   "lit<24",
-  "marimo>=0.25.2,<0.26",
+  "marimo>=0.26,<0.27",
   "prek~=0.5.5",
-  "pytest<9.2",
+  "pytest<9.3",
   "pytest-asyncio",
   "pytest-cov",
-  "ruff==0.17.1",
+  "ruff==0.17.6",
   "sympy==1.14",
   "textual-dev==1.8",
   "toml<0.11",
 ]
 optional-dependencies.gui = [ "pyclip==0.7", "textual>=8,<9" ]
-optional-dependencies.heir = [ "heir-py==2026.10.1" ]
+optional-dependencies.heir = [ "heir-py==2026.11.1" ]
 optional-dependencies.llvm = [ "cffi>=2", "llvmlite~=0.50.0" ]
 urls."Issue Tracker" = "https://github.com/xdslproject/xdsl/issues"
 urls."Source Code" = "https://github.com/xdslproject/xdsl"
@@ -93,9 +94,6 @@ lint.ignore = [
   "PT006",  # https://beta.ruff.rs/docs/rules/pytest-parametrize-names-wrong-type/
   "PT012",  # https://beta.ruff.rs/docs/rules/pytest-raises-with-multiple-statements/
   "PYI041", # https://docs.astral.sh/ruff/rules/redundant-numeric-union
-  # Help welcome removing ignores below
-  # https://github.com/xdslproject/xdsl/issues/5927
-  "RUF002", # https://docs.astral.sh/ruff/rules/ambiguous-unicode-character-docstring
 ]
 lint.per-file-ignores."**/filecheck/*" = [ "E501", "F811", "F841" ]
 lint.per-file-ignores."__init__.py" = [ "F403" ]
@@ -184,6 +182,7 @@ reportAssertAlwaysTrue = true
 reportImportCycles = false
 # Allow importing from irdl files
 reportMissingModuleSource = false
+reportPrivateLocalImportUsage = true
 reportUnnecessaryCast = true
 reportUnnecessaryIsInstance = true
 reportUnnecessaryTypeIgnoreComment = true

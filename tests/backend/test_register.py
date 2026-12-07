@@ -8,7 +8,6 @@ from xdsl.dialects.builtin import IntAttr, NoneAttr, StringAttr
 from xdsl.dialects.test import Test, TestRegisterType
 from xdsl.irdl import irdl_attr_definition
 from xdsl.parser import Parser
-from xdsl.utils.exceptions import VerifyException
 
 
 def test_register_clashes():
@@ -39,9 +38,9 @@ def test_unallocated_register():
 
 def test_register_from_string():
     # Register with valid ABI name is fine
-    assert TestRegisterType.from_name("x0").register_name == StringAttr("a0")
+    assert TestRegisterType.from_name("x0").register_name == "a0"
     assert TestRegisterType.from_name("x0").index == IntAttr(0)
-    assert TestRegisterType.from_name("x1").register_name == StringAttr("a1")
+    assert TestRegisterType.from_name("x1").register_name == "a1"
     assert TestRegisterType.from_name("x1").index == IntAttr(1)
     assert TestRegisterType.from_name(StringAttr("x1")) == TestRegisterType.from_name(
         "a1"
@@ -51,9 +50,9 @@ def test_register_from_string():
     )
 
     # Register with infinite ABI name is fine
-    assert TestRegisterType.from_name("y0").register_name == StringAttr("y0")
+    assert TestRegisterType.from_name("y0").register_name == "y0"
     assert TestRegisterType.from_name("y0").index == IntAttr(-1)
-    assert TestRegisterType.from_name("y1").register_name == StringAttr("y1")
+    assert TestRegisterType.from_name("y1").register_name == "y1"
     assert TestRegisterType.from_name("y1").index == IntAttr(-2)
 
 
@@ -73,7 +72,7 @@ def test_invalid_register_name(name: str):
 def test_register_roundtrip(index: IntAttr | NoneAttr, name: str):
     register = TestRegisterType(index)
     assert register.parameters == (index,)
-    assert register.register_name == StringAttr(name)
+    assert register.register_name == name
     assert register.is_allocated == bool(name)
     assert register == TestRegisterType.from_name(name)
     assert register == TestRegisterType.new((index,))
@@ -91,12 +90,12 @@ def test_invalid_index():
         TestRegisterType.infinite_register(-1)
 
     with pytest.raises(
-        VerifyException, match=re.escape("Invalid index 2 for register type test.reg.")
+        ValueError, match=re.escape("Invalid index 2 for register type test.reg.")
     ):
         TestRegisterType(IntAttr(2))
 
     with pytest.raises(
-        VerifyException, match=re.escape("Invalid index 2 for register type test.reg.")
+        ValueError, match=re.escape("Invalid index 2 for register type test.reg.")
     ):
         TestRegisterType.new((IntAttr(2),))
 

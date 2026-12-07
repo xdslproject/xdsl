@@ -1,7 +1,13 @@
 import math
 
 from xdsl.dialects import arith, builtin
-from xdsl.dialects.builtin import BoolAttr, IndexType, IntegerType
+from xdsl.dialects.builtin import (
+    BoolAttr,
+    DenseIntOrFPElementsAttr,
+    IndexType,
+    IntegerType,
+)
+from xdsl.dialects.utils import FastMathFlag
 from xdsl.ir import OpResult
 from xdsl.pattern_rewriter import (
     PatternRewriter,
@@ -39,7 +45,8 @@ class SignlessIntegerBinaryOperationConstantProp(RewritePattern):
         if (rhs := const_evaluate_operand(op.rhs)) is None:
             # Swap inputs if lhs is constant and rhs is not
             if op.has_trait(Commutative):
-                rewriter.replace(op, op.__class__(op.rhs, op.lhs))
+                op.set_operands((op.rhs, op.lhs))
+                rewriter.notify_op_modified(op)
             return
 
         if (res := op.py_operation(lhs, rhs)) is None:
@@ -128,8 +135,8 @@ class FoldConstsByReassociation(RewritePattern):
                 const2 := u.lhs.owner if u.rhs == op.result else u.rhs.owner,
                 arith.ConstantOp,
             )
-            or arith.FastMathFlag.REASSOC not in op.fastmath.data
-            or arith.FastMathFlag.REASSOC not in u.fastmath.data
+            or FastMathFlag.REASSOC not in op.fastmath.data
+            or FastMathFlag.REASSOC not in u.fastmath.data
             or not isa(c1 := const1.value, builtin.FloatAttr)
             or not isa(c2 := const2.value, builtin.FloatAttr)
         ):
@@ -206,8 +213,8 @@ class SelectFoldCmpfPattern(RewritePattern):
         ):
             return
         if (
-            arith.FastMathFlag.NO_NANS not in cmpf.fastmath.data
-            or arith.FastMathFlag.NO_SIGNED_ZEROS not in cmpf.fastmath.data
+            FastMathFlag.NO_NANS not in cmpf.fastmath.data
+            or FastMathFlag.NO_SIGNED_ZEROS not in cmpf.fastmath.data
         ):
             return
         if not (op.lhs == cmpf.lhs and op.rhs == cmpf.rhs):
@@ -232,4 +239,8 @@ class ApplyCmpiPredicateToEqualOperands(RewritePattern):
         if op.lhs != op.rhs:
             return
         val = op.predicate.value.data in (0, 3, 5, 7, 9)
-        rewriter.replace(op, arith.ConstantOp(BoolAttr.from_bool(val)))
+        if isinstance(result_type := op.result.type, IntegerType):
+            value = BoolAttr.from_bool(val)
+        else:
+            value = DenseIntOrFPElementsAttr.from_list(result_type, (int(val),))
+        rewriter.replace(op, arith.ConstantOp(value))

@@ -3,14 +3,14 @@ from __future__ import annotations
 import warnings
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import pairwise, product
 from math import prod
 from operator import add, lt, neg
 from typing import ClassVar, Generic, TypeAlias, cast
 
 from typing_extensions import TypeVar
 
-from xdsl.dialects import builtin, memref
+from xdsl.dialects import builtin
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     ArrayAttr,
@@ -25,6 +25,7 @@ from xdsl.ir import (
     Block,
     BlockArgument,
     Dialect,
+    OperandArg,
     Operation,
     ParametrizedAttribute,
     Region,
@@ -35,6 +36,7 @@ from xdsl.irdl import (
     AnyAttr,
     AttrConstraint,
     AttrSizedOperandSegments,
+    IRDLAttrConstraint,
     IRDLOperation,
     MessageConstraint,
     ParamAttrConstraint,
@@ -42,7 +44,6 @@ from xdsl.irdl import (
     VarConstraint,
     VerificationContext,
     attr_def,
-    base,
     irdl_attr_definition,
     irdl_op_definition,
     operand_def,
@@ -387,7 +388,7 @@ class StencilType(
     @staticmethod
     def constr(
         *,
-        bounds: AttrConstraint | None = None,
+        bounds: IRDLAttrConstraint | None = None,
         element_type: AttrConstraint[_FieldTypeElement] | None = None,
     ) -> AttrConstraint[StencilType[_FieldTypeElement]]:
         return cast(
@@ -697,6 +698,23 @@ class ApplyOp(IRDLOperation):
                 accesses.append(offsets)
             yield AccessPattern(tuple(accesses))
 
+    def get_access_offsets(self, index: int) -> set[tuple[int, ...]]:
+        """
+        Return the offsets, in the dimensions of the apply, at which the body reads
+        its argument number `index` with `stencil.access` or `stencil.dyn_access`,
+        including accesses in nested regions such as the branches of an `scf.if`.
+        """
+        offsets = set[tuple[int, ...]]()
+        for use in self.region.block.args[index].uses:
+            match access := use.operation:
+                case AccessOp():
+                    offsets.add(access.get_apply_offset())
+                case DynAccessOp():
+                    offsets.update(access.get_apply_offsets())
+                case _:
+                    pass
+        return offsets
+
     def get_bounds(self):
         if self.bounds is not None:
             return self.bounds
@@ -718,7 +736,7 @@ class AllocOp(IRDLOperation):
 
     field = result_def(FieldType[Attribute])
 
-    assembly_format = "attr-dict `:` type($field)"
+    assembly_format = "attr-dict `:` qualified(type($field))"
 
     traits = traits_def(AllocOpEffect())
 
@@ -761,15 +779,13 @@ class CastOp(IRDLOperation):
         )
     )
 
-    assembly_format = (
-        "$field attr-dict-with-keyword `:` type($field) `->` type($result)"
-    )
+    assembly_format = "$field attr-dict-with-keyword `:` qualified(type($field)) `->` qualified(type($result))"
 
     traits = traits_def(NoMemoryEffect(), CastOpHasCanonicalizationPatternsTrait())
 
     def __init__(
         self,
-        field: SSAValue | Operation,
+        field: OperandArg,
         bounds: StencilBoundsAttr,
         res_type: FieldType[_FieldTypeElement] | FieldType[Attribute] | None = None,
     ):
@@ -914,8 +930,8 @@ class DynAccessOp(IRDLOperation):
 
     def __init__(
         self,
-        temp: SSAValue | Operation,
-        offset: Sequence[SSAValue | Operation],
+        temp: OperandArg,
+        offset: Sequence[OperandArg],
         lb: IndexAttr,
         ub: IndexAttr,
     ):
@@ -924,6 +940,17 @@ class DynAccessOp(IRDLOperation):
             operands=[temp, list(offset)],
             properties={"lb": lb, "ub": ub},
             result_types=[temp_type.element_type],
+        )
+
+    def get_apply_offsets(self) -> set[tuple[int, ...]]:
+        """
+        Return the offsets, in the dimensions of the parent apply, that this access
+        may read: every offset between `lb` and `ub`, both included.
+        """
+        return set(
+            product(
+                *(range(lb, ub + 1) for lb, ub in zip(self.lb, self.ub, strict=True))
+            )
         )
 
 
@@ -938,7 +965,7 @@ class ExternalLoadOp(IRDLOperation):
 
     name = "stencil.external_load"
     field = operand_def(Attribute)
-    result = result_def(base(FieldType[Attribute]) | MemRefType.constr())
+    result = result_def(FieldType | MemRefType)
 
     assembly_format = (
         "$field attr-dict-with-keyword `:` type($field) `->` type($result)"
@@ -946,8 +973,8 @@ class ExternalLoadOp(IRDLOperation):
 
     def __init__(
         self,
-        arg: SSAValue | Operation,
-        res_type: FieldType[Attribute] | memref.MemRefType,
+        arg: OperandArg,
+        res_type: FieldType[Attribute] | MemRefType,
     ):
         super().__init__(operands=[arg], result_types=[res_type])
 
@@ -965,9 +992,7 @@ class ExternalStoreOp(IRDLOperation):
     temp = operand_def(FieldType)
     field = operand_def(Attribute)
 
-    assembly_format = (
-        "$temp `to` $field attr-dict-with-keyword `:` type($temp) `to` type($field)"
-    )
+    assembly_format = "$temp `to` $field attr-dict-with-keyword `:` qualified(type($temp)) `to` type($field)"
 
 
 @irdl_op_definition
@@ -1053,7 +1078,7 @@ class AccessOp(IRDLOperation):
 
     def __init__(
         self,
-        temp: SSAValue | Operation,
+        temp: OperandArg,
         offset: Sequence[int],
         offset_mapping: Sequence[int] | IndexAttr | None = None,
     ):
@@ -1212,6 +1237,22 @@ class AccessOp(IRDLOperation):
             )
         return cast(ApplyOp, ancestor)
 
+    def get_apply_offset(self) -> tuple[int, ...]:
+        """
+        Return the offset of this access in the dimensions of the parent apply.
+
+        With an offset mapping, each entry of the offset belongs to the dimension of
+        the apply given by the mapping, and the other dimensions are 0: `%x[1, _, -1]`
+        has offset [1, -1] and offset mapping [0, 2], so its apply offset is
+        (1, 0, -1).
+        """
+        if self.offset_mapping is None:
+            return tuple(self.offset)
+        offset = [0] * self.get_apply().get_rank()
+        for o, d in zip(self.offset, self.offset_mapping, strict=True):
+            offset[d] = o
+        return tuple(offset)
+
 
 class LoadOpHasShapeInferencePatternsTrait(HasShapeInferencePatternsTrait):
     @classmethod
@@ -1263,7 +1304,7 @@ class LoadOp(IRDLOperation):
 
     field = operand_def(
         FieldType[Attribute].constr(
-            bounds=base(StencilBoundsAttr),
+            bounds=StencilBoundsAttr,
             element_type=MessageConstraint(
                 TensorIgnoreSizeConstraint("T", AnyAttr()),
                 "Expected element types to match.",
@@ -1285,7 +1326,7 @@ class LoadOp(IRDLOperation):
 
     def __init__(
         self,
-        field: SSAValue | Operation,
+        field: OperandArg,
         lb: IndexAttr | None = None,
         ub: IndexAttr | None = None,
     ):
@@ -1367,7 +1408,7 @@ class BufferOp(IRDLOperation):
 
     traits = traits_def(Pure(), BufferOpHasShapeInferencePatternsTrait())
 
-    def __init__(self, temp: SSAValue | Operation):
+    def __init__(self, temp: OperandArg):
         temp = SSAValue.get(temp)
         super().__init__(operands=[temp], result_types=[temp.type])
 
@@ -1447,8 +1488,8 @@ class StoreOp(IRDLOperation):
 
     def __init__(
         self,
-        temp: SSAValue | Operation,
-        field: SSAValue | Operation,
+        temp: OperandArg,
+        field: OperandArg,
         bounds: StencilBoundsAttr,
     ):
         super().__init__(operands=[temp, field], properties={"bounds": bounds})
@@ -1482,7 +1523,7 @@ class StoreResultOp(IRDLOperation):
         )
     )
 
-    assembly_format = "$arg attr-dict-with-keyword `:` type($res)"
+    assembly_format = "$arg attr-dict-with-keyword `:` qualified(type($res))"
 
     traits = traits_def(HasAncestor(ApplyOp), Pure())
 
@@ -1517,7 +1558,7 @@ class ReturnOp(IRDLOperation):
 
     traits = traits_def(HasParent(ApplyOp), IsTerminator(), Pure())
 
-    def __init__(self, res: Sequence[SSAValue | Operation]):
+    def __init__(self, res: Sequence[OperandArg]):
         super().__init__(operands=[res])
 
     def verify_(self) -> None:

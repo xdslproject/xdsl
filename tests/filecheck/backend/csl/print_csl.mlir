@@ -206,6 +206,19 @@
     csl.return
   }
 
+  csl.func @zero_dim_memref() -> i16 {
+    %const1 = arith.constant 1 : i32
+    %1 = "csl.zeros"() <{is_const}> : () -> memref<i16>
+    %2 = "csl.zeros"() : () -> memref<i16>
+    %3 = "csl.constants"(%const1, %const27) : (i32, i16) -> memref<i16>
+    %4 = "csl.constants"(%const1, %const1) : (i32, i32) -> memref<i32>
+
+    %loaded = memref.load %1[] : memref<i16>
+    memref.store %const27, %2[] : memref<i16>
+
+    csl.return %loaded : i16
+  }
+
 
   csl.task @data_task(%arg: f32) attributes {kind = #csl<task_kind data>, id = 0 : ui5} {
     csl.return
@@ -246,6 +259,7 @@
   "memref.global"() {"sym_name" = "uninit_array", "type" = memref<10xf32>, "sym_visibility" = "public", "initial_value"} : () -> ()
   "memref.global"() {"sym_name" = "global_array", "type" = memref<10xf32>, "sym_visibility" = "public", "initial_value" = dense<4.5> : tensor<1xf32>} : () -> ()
   "memref.global"() {"sym_name" = "const_array", "type" = memref<10xi32>, "sym_visibility" = "public", "constant", "initial_value" = dense<10> : tensor<1xi32>} : () -> ()
+  "memref.global"() {"sym_name" = "splat_array", "type" = memref<4xf32>, "sym_visibility" = "public", "initial_value" = dense<2.5> : tensor<4xf32>} : () -> ()
 
 
   %uninit_array = memref.get_global @uninit_array : memref<10xf32>
@@ -450,8 +464,8 @@ csl.func @yields(%ycond : i1, %ya : i32, %yb : i32) -> i32 {
 %tsc_buf = "csl.zeros"() : () -> memref<6xui16>
 
 csl.func @timestamp_start() {
-  %addr_of_1 = "csl.addressof"(%tsc_buf) : (memref<6xui16>) -> !csl.ptr<ui16, #csl<ptr_kind many>, #csl<ptr_const var>>
-  %ptrcast_1 = "csl.ptrcast"(%addr_of_1) : (!csl.ptr<ui16, #csl<ptr_kind many>, #csl<ptr_const var>>) -> !csl.ptr<memref<3xui16>, #csl<ptr_kind single>, #csl<ptr_const var>>
+  %addr_of = "csl.addressof"(%tsc_buf) : (memref<6xui16>) -> !csl.ptr<ui16, #csl<ptr_kind many>, #csl<ptr_const var>>
+  %ptrcast_1 = "csl.ptrcast"(%addr_of) : (!csl.ptr<ui16, #csl<ptr_kind many>, #csl<ptr_const var>>) -> !csl.ptr<memref<3xui16>, #csl<ptr_kind single>, #csl<ptr_const var>>
   "csl.member_call"(%tsc) <{"field" = "enable_tsc"}> : (!csl.imported_module) -> ()
   "csl.member_call"(%tsc, %ptrcast_1) <{"field" = "get_timestamp"}> : (!csl.imported_module, !csl.ptr<memref<3xui16>, #csl<ptr_kind single>, #csl<ptr_const var>>) -> ()
   csl.return
@@ -460,8 +474,8 @@ csl.func @timestamp_start() {
 csl.func @timestamp_stop() {
   %three = arith.constant 3 : index
   %ld = memref.load %tsc_buf[%three] : memref<6xui16>
-  %addr_of_2 = "csl.addressof"(%ld) : (ui16) -> !csl.ptr<ui16, #csl<ptr_kind single>, #csl<ptr_const var>>
-  %ptrcast_2 = "csl.ptrcast"(%addr_of_2) : (!csl.ptr<ui16, #csl<ptr_kind single>, #csl<ptr_const var>>) -> !csl.ptr<memref<3xui16>, #csl<ptr_kind single>, #csl<ptr_const var>>
+  %addr_of = "csl.addressof"(%ld) : (ui16) -> !csl.ptr<ui16, #csl<ptr_kind single>, #csl<ptr_const var>>
+  %ptrcast_2 = "csl.ptrcast"(%addr_of) : (!csl.ptr<ui16, #csl<ptr_kind single>, #csl<ptr_const var>>) -> !csl.ptr<memref<3xui16>, #csl<ptr_kind single>, #csl<ptr_const var>>
   "csl.member_call"(%tsc, %ptrcast_2) <{"field" = "get_timestamp"}> : (!csl.imported_module, !csl.ptr<memref<3xui16>, #csl<ptr_kind single>, #csl<ptr_const var>>) -> ()
   csl.return
 }
@@ -769,6 +783,15 @@ csl.func @intptrcast(%p : !csl.ptr<i32, #csl<ptr_kind many>, #csl<ptr_const cons
 // CHECK-NEXT:   return;
 // CHECK-NEXT: }
 // CHECK-NEXT: {{ *}}
+// CHECK-NEXT: fn zero_dim_memref() i16 {
+// CHECK-NEXT:   const v0 : [1]i16 = @zeros([1]i16);
+// CHECK-NEXT:   var v1 : [1]i16 = @zeros([1]i16);
+// CHECK-NEXT:   var v2 : [1]i16 = @constants([1]i16, const27);
+// CHECK-NEXT:   var v3 : [1]i32 = @constants([1]i32, 1);
+// CHECK-NEXT:   v1[0] = const27;
+// CHECK-NEXT:   return (v0[0]);
+// CHECK-NEXT: }
+// CHECK-NEXT: {{ *}}
 // CHECK-NEXT: task data_task(arg : f32) void {
 // CHECK-NEXT:   return;
 // CHECK-NEXT: }
@@ -813,6 +836,7 @@ csl.func @intptrcast(%p : !csl.ptr<i32, #csl<ptr_kind many>, #csl<ptr_const cons
 // CHECK-NEXT: var uninit_array : [10]f32;
 // CHECK-NEXT: var global_array : [10]f32 = @constants([10]f32, 4.5);
 // CHECK-NEXT: const const_array : [10]i32 = @constants([10]i32, 10);
+// CHECK-NEXT: var splat_array : [4]f32 = @constants([4]f32, 2.5);
 // CHECK-NEXT: const literal_array : [3]f32 = [3]f32 { 1.5, 2.5, 3.5 };
 // CHECK-NEXT: const literal_array_w_zeros : [4]f32 = [4]f32 { 1.5, 0.0, 3.5, 0.0 };
 // CHECK-NEXT: var uninit_ptr : [*]f32 = &uninit_array;
@@ -1052,7 +1076,7 @@ csl.func @intptrcast(%p : !csl.ptr<i32, #csl<ptr_kind many>, #csl<ptr_const cons
 // CHECK-EMPTY:
 // CHECK-NEXT: fn memref_alloc_bitcast(f : f32, i : i32) void {
 // CHECK-NEXT:   var alloc : [10]f32 = @zeros([10]f32);
-// CHECK-NEXT:   var alloca : [2,3]i16 = @zeros([2,3]i16);
+// CHECK-NEXT:   var alloca : [2, 3]i16 = @zeros([2, 3]i16);
 // CHECK-NEXT:   var dyn : [4]f32 = @zeros([4]f32);
 // CHECK-NEXT:   const f_to_i : i32 = @bitcast(i32, f);
 // CHECK-NEXT:   const i_to_f : f32 = @bitcast(f32, i);

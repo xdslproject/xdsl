@@ -13,7 +13,7 @@ from xdsl.ir import (
     Attribute,
     AttributeInvT,
     BlockArgument,
-    Operation,
+    OperandArg,
     Region,
     SSAValue,
     TypeAttribute,
@@ -34,7 +34,7 @@ class AbstractYieldOperation(IRDLOperation, Generic[AttributeInvT]):
 
     assembly_format = "attr-dict ($arguments^ `:` type($arguments))?"
 
-    def __init__(self, *operands: SSAValue | Operation):
+    def __init__(self, *operands: OperandArg):
         super().__init__(operands=[operands])
 
 
@@ -283,7 +283,7 @@ def print_func_op_like(
     print_empty_outputs: bool = True,
 ):
     printer.print_string(" ")
-    printer.print_symbol_name(sym_name.data)
+    printer.print_symbol_name(sym_name)
 
     # Non-variadic declaration
     if not body.blocks and not is_variadic:

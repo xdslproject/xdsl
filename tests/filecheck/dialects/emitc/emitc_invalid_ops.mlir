@@ -72,6 +72,28 @@ emitc.call_opaque "array_result"() : () -> !emitc.array<4xi32>
 // -----
 
 //===----------------------------------------------------------------------===//
+// AddressOfOp
+//===----------------------------------------------------------------------===//
+
+%v = "test.op"() : () -> !emitc.lvalue<i32>
+// CHECK: attribute i32 expected from variable 'T', but got i8
+%address_of = "emitc.address_of"(%v) : (!emitc.lvalue<i32>) -> !emitc.ptr<i8>
+
+// -----
+
+%v = "test.op"() : () -> i32
+// CHECK: i32 should be of base attribute emitc.lvalue
+%address_of = "emitc.address_of"(%v) : (i32) -> !emitc.ptr<i32>
+
+// -----
+
+%v = "test.op"() : () -> !emitc.lvalue<i32>
+// CHECK: i32 should be of base attribute emitc.ptr
+%address_of = "emitc.address_of"(%v) : (!emitc.lvalue<i32>) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // ApplyOp
 //===----------------------------------------------------------------------===//
 
@@ -102,3 +124,189 @@ emitc.call_opaque "array_result"() : () -> !emitc.array<4xi32>
 %not_ptr = "test.op"() : () -> i32
 // CHECK: operand type must be a pointer when applying `*`
 %wrong_type_deref = emitc.apply "*"(%not_ptr) : (i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// AssignOp
+//===----------------------------------------------------------------------===//
+
+%var, %value = "test.op"() : () -> (!emitc.lvalue<i32>, f32)
+// CHECK: requires value's type (f32) to match variable's type (i32)
+emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
+
+// -----
+
+"test.op"() ({
+^bb0(%var : !emitc.lvalue<i32>, %value : i32):
+  // CHECK: cannot assign to block argument
+  emitc.assign %value : i32 to %var : !emitc.lvalue<i32>
+  "test.termop"() : () -> ()
+}) : () -> ()
+
+// -----
+
+%var, %value = "test.op"() : () -> (!emitc.array<4xi32>, !emitc.array<4xi32>)
+// CHECK: !emitc.array<4xi32> should be of base attribute emitc.lvalue
+"emitc.assign"(%var, %value) : (!emitc.array<4xi32>, !emitc.array<4xi32>) -> ()
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// ConstantOp
+//===----------------------------------------------------------------------===//
+
+// CHECK: requires attribute to either be an #emitc.opaque attribute or its type (i64) to match the op's result type (i32)
+%c = "emitc.constant"() <{value = 42 : i64}> : () -> i32
+
+// -----
+
+// CHECK: requires attribute to either be an #emitc.opaque attribute or its type (i32) to match the op's result type (!emitc.size_t)
+%c = "emitc.constant"() <{value = 42 : i32}> : () -> !emitc.size_t
+
+// -----
+
+// CHECK: value must not be empty
+%c = "emitc.constant"() <{value = #emitc.opaque<"">}> : () -> !emitc.opaque<"int">
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// DereferenceOp
+//===----------------------------------------------------------------------===//
+
+%p = "test.op"() : () -> !emitc.ptr<i32>
+// CHECK: attribute i32 expected from variable 'T', but got i8
+%dereference = "emitc.dereference"(%p) : (!emitc.ptr<i32>) -> !emitc.lvalue<i8>
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// DivOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (tensor<i32>, tensor<i32>)
+// CHECK: Unexpected attribute tensor<i32>
+%div_tensor = "emitc.div"(%lhs, %rhs) : (tensor<i32>, tensor<i32>) -> tensor<i32>
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LiteralOp
+//===----------------------------------------------------------------------===//
+
+// CHECK: value must not be empty
+%lit = emitc.literal "" : i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LoadOp
+//===----------------------------------------------------------------------===//
+
+%v = "test.op"() : () -> !emitc.lvalue<i32>
+// CHECK: attribute i32 expected from variable 'T', but got f32
+%load = "emitc.load"(%v) : (!emitc.lvalue<i32>) -> f32
+
+// -----
+
+%v = "test.op"() : () -> i32
+// CHECK: i32 should be of base attribute emitc.lvalue
+%load = "emitc.load"(%v) : (i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LogicalAndOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (i32, i32)
+// CHECK: Expected attribute i1 but got i32
+%logical_and = "emitc.logical_and"(%lhs, %rhs) : (i32, i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LogicalNotOp
+//===----------------------------------------------------------------------===//
+
+%v = "test.op"() : () -> i32
+// CHECK: Expected attribute i1 but got i32
+%logical_not = "emitc.logical_not"(%v) : (i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// LogicalOrOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (i32, i32)
+// CHECK: Expected attribute i1 but got i32
+%logical_or = "emitc.logical_or"(%lhs, %rhs) : (i32, i32) -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// MulOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (tensor<i32>, tensor<i32>)
+// CHECK: Unexpected attribute tensor<i32>
+%mul_tensor = "emitc.mul"(%lhs, %rhs) : (tensor<i32>, tensor<i32>) -> tensor<i32>
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// RemOp
+//===----------------------------------------------------------------------===//
+
+%lhs, %rhs = "test.op"() : () -> (tensor<i32>, tensor<i32>)
+// CHECK: Unexpected attribute tensor<i32>
+%rem_tensor = "emitc.rem"(%lhs, %rhs) : (tensor<i32>, tensor<i32>) -> tensor<i32>
+
+// -----
+
+%lhs, %rhs = "test.op"() : () -> (f32, f32)
+// CHECK: Unexpected attribute f32
+%rem_float = "emitc.rem"(%lhs, %rhs) : (f32, f32) -> f32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// SubOp
+//===----------------------------------------------------------------------===//
+
+%ptr, %int = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: rhs can only be a pointer if lhs is a pointer
+%0 = emitc.sub %int, %ptr : (i32, !emitc.ptr<i32>) -> !emitc.ptr<i32>
+
+// -----
+
+%ptr, %float = "test.op"() : () -> (!emitc.ptr<i32>, f32)
+// CHECK: requires that rhs is an integer, pointer or of opaque type if lhs is a pointer
+%0 = emitc.sub %ptr, %float : (!emitc.ptr<i32>, f32) -> !emitc.ptr<i32>
+
+// -----
+
+%lhs, %rhs = "test.op"() : () -> (!emitc.ptr<i32>, !emitc.ptr<i32>)
+// CHECK: requires that the result is an integer, ptrdiff_t or of opaque type if lhs and rhs are pointers
+%0 = emitc.sub %lhs, %rhs : (!emitc.ptr<i32>, !emitc.ptr<i32>) -> f32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// VariableOp
+//===----------------------------------------------------------------------===//
+
+// CHECK: requires attribute to either be an #emitc.opaque attribute or its type (i64) to match the op's result type (i32)
+%v = "emitc.variable"() <{value = 42 : i64}> : () -> !emitc.lvalue<i32>
+
+// -----
+
+// CHECK: requires attribute to either be an #emitc.opaque attribute or its type (i32) to match the op's result type (!emitc.array<2xi32>)
+%v = "emitc.variable"() <{value = 42 : i32}> : () -> !emitc.array<2xi32>
+
+// -----
+
+// CHECK: Unexpected attribute i32
+%v = "emitc.variable"() <{value = 42 : i32}> : () -> i32

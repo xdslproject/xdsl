@@ -39,6 +39,7 @@ from xdsl.dialects.utils import (
     parse_func_op_like,
     print_func_op_like,
 )
+from xdsl.interfaces import HasFolderInterface
 from xdsl.ir import (
     Attribute,
     Dialect,
@@ -50,7 +51,6 @@ from xdsl.ir import (
 )
 from xdsl.irdl import (
     IRDLOperation,
-    Operand,
     irdl_attr_definition,
     irdl_op_definition,
     operand_def,
@@ -86,7 +86,7 @@ class PyObjectType(ParametrizedAttribute, TypeAttribute):
     def print_parameters(self, printer: Printer) -> None:
         if self.annotation.data:
             with printer.in_angle_brackets():
-                printer.print_string_literal(self.annotation.data)
+                printer.print_attribute(self.annotation)
 
     @classmethod
     def parse_parameters(cls, parser: AttrParser) -> tuple[StringAttr]:
@@ -279,7 +279,7 @@ class PyBinOp(PyOperation):
     op = prop_def(OperatorAttr)
     assembly_format = "$op `,` $lhs `,` $rhs attr-dict"
 
-    def __init__(self, op: Operator | OperatorAttr, lhs: Operand, rhs: Operand):
+    def __init__(self, op: Operator | OperatorAttr, lhs: SSAValue, rhs: SSAValue):
         super().__init__(
             operands=[lhs, rhs],
             properties={"op": OperatorAttr.get(op)},
@@ -371,6 +371,30 @@ class PyUnpackOp(PyOperation):
         super().__init__(operands=[value], result_types=[result_types])
 
 
+@irdl_op_definition
+class PyCastOp(PyOperation, HasFolderInterface):
+    """
+    Cast a Python object to another `!py.object` type, for example to or from an
+    annotated one. Casts to the same type fold away.
+    """
+
+    name = "py.cast"
+    value = operand_def(PyObjectType)
+    res = result_def(PyObjectType)
+    assembly_format = (
+        "$value attr-dict `:` qualified(type($value)) `to` qualified(type($res))"
+    )
+
+    traits = traits_def(Pure())
+
+    def __init__(self, value: SSAValue, result_type: PyObjectType):
+        super().__init__(operands=[value], result_types=[result_type])
+
+    def fold(self) -> Sequence[SSAValue | Attribute] | None:
+        if self.value.type == self.res.type:
+            return (self.value,)
+
+
 class CmpOp(StrEnum):
     """
     A Python comparison operator, named as in Python's `ast` module, in lowercase.
@@ -406,7 +430,7 @@ class PyCompareOp(PyOperation):
     op = prop_def(CmpOpAttr)
     assembly_format = "$op `,` $lhs `,` $rhs attr-dict"
 
-    def __init__(self, op: CmpOp | CmpOpAttr, lhs: Operand, rhs: Operand):
+    def __init__(self, op: CmpOp | CmpOpAttr, lhs: SSAValue, rhs: SSAValue):
         super().__init__(
             operands=[lhs, rhs],
             properties={"op": CmpOpAttr.get(op)},
@@ -511,7 +535,7 @@ class PyReturnOp(PyOperation):
 
     name = "py.return"
     value = operand_def(PyObjectType)
-    assembly_format = "$value attr-dict `:` type($value)"
+    assembly_format = "$value attr-dict `:` qualified(type($value))"
 
     traits = traits_def(IsTerminator(), HasParent(PyFuncOp))
 
@@ -542,6 +566,7 @@ Py = Dialect(
         PyBinOp,
         PyBuildTupleOp,
         PyCallOp,
+        PyCastOp,
         PyCompareOp,
         PyConstOp,
         PyFuncOp,

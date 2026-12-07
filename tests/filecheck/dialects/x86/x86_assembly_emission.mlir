@@ -119,7 +119,7 @@ x86.mi.xor [%rax + 8], 2 : (!x86.reg64<rax>) -> ()
 // CHECK-NEXT: xor [rax+8], 2
 x86.mi.mov [%rax + 8], 2 : (!x86.reg64<rax>) -> ()
 // CHECK-NEXT: mov [rax+8], 2
-%mi_cmp = x86.mi.cmp [%rax + 8], 2 : !x86.reg64<rax> -> !x86.rflags<rflags>
+%mi_cmp = x86.mi.cmp [%rax + 8], 2 : (!x86.reg64<rax>) -> !x86.rflags<rflags>
 // CHECK-NEXT: cmp [rax+8], 2
 
 %rri_imul = x86.dsi.imul %1, 2 : (!x86.reg64<rdx>) -> !x86.reg64<rax>
@@ -693,3 +693,97 @@ x86.ms.vmovntps [%1 + 8], %zmm1 : (!x86.reg64<rdx>, !x86.avx512reg<zmm1>) -> ()
 // CHECK-NEXT: kmovq k1, r8
 %dk_kmovq = x86.dk.kmovq %ks_kmovq : (!x86.avx512maskreg<k1>) -> !x86.reg64<r8>
 // CHECK-NEXT: kmovq r8, k1
+
+
+%vmovdqu64 = x86.ds.vmovdqu64 %zmm1 : (!x86.avx512reg<zmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vmovdqu64 zmm0, zmm1
+
+%vcvtps2dq = x86.ds.vcvtps2dq %zmm1 : (!x86.avx512reg<zmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vcvtps2dq zmm0, zmm1
+
+%vpslld = x86.dsi.vpslld %zmm1, 23 : (!x86.avx512reg<zmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vpslld zmm0, zmm1, 23
+
+%vsubps = x86.dss.vsubps %zmm1, %zmm2 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vsubps zmm0, zmm1, zmm2
+
+%vmulps = x86.dss.vmulps %zmm1, %zmm2 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vmulps zmm0, zmm1, zmm2
+
+%vscalefps = x86.dss.vscalefps %zmm1, %zmm2 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vscalefps zmm0, zmm1, zmm2
+
+%vminps = x86.dss.vminps %zmm1, %zmm2 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vminps zmm0, zmm1, zmm2
+
+%vmaxps = x86.dss.vmaxps %zmm1, %zmm2 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vmaxps zmm0, zmm1, zmm2
+
+%vpaddd = x86.dss.vpaddd %zmm1, %zmm2 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vpaddd zmm0, zmm1, zmm2
+
+%vfmadd213ps = x86.rss.vfmadd213ps %zmm0, %zmm1, %zmm2 : (!x86.avx512reg<zmm0>, !x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vfmadd213ps zmm0, zmm1, zmm2
+
+%vfnmadd231ps = x86.rss.vfnmadd231ps %zmm0, %zmm1, %zmm2 : (!x86.avx512reg<zmm0>, !x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512reg<zmm0>
+// CHECK: vfnmadd231ps zmm0, zmm1, zmm2
+
+%vmovsd = x86.dm.vmovsd [%0 + 8] : (!x86.reg64<rax>) -> !x86.ssereg<xmm0>
+// CHECK: vmovsd xmm0, [rax+8]
+
+%vmovss = x86.dm.vmovss [%0 + 4] : (!x86.reg64<rax>) -> !x86.ssereg<xmm0>
+// CHECK: vmovss xmm0, [rax+4]
+
+%insert_z = x86.dssi.vinsertf32x4 %zmm1, %xmm1, 3 : (!x86.avx512reg<zmm1>, !x86.ssereg<xmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vinsertf32x4 zmm0, zmm1, xmm1, 3
+
+%insert_y = x86.dssi.vinsertf32x4 %ymm1, %xmm1, 1 : (!x86.avx2reg<ymm1>, !x86.ssereg<xmm1>) -> !x86.avx2reg<ymm0>
+// CHECK: vinsertf32x4 ymm0, ymm1, xmm1, 1
+
+%rip_xmm = x86.dm.vmovups [rip + "constants"] : () -> !x86.ssereg<xmm0>
+// CHECK: vmovups xmm0, [rip+constants]
+
+%rip_ymm = x86.dm.vmovups [rip + "constants" + 16] : () -> !x86.avx2reg<ymm0>
+// CHECK: vmovups ymm0, [rip+constants+16]
+
+%rip_zmm = x86.dm.vmovups [rip + "constants" + 64] : () -> !x86.avx512reg<zmm0>
+// CHECK: vmovups zmm0, [rip+constants+64]
+
+%rip_negative = x86.dm.vmovups [rip + "constants" + -64] : () -> !x86.avx512reg<zmm0>
+// CHECK: vmovups zmm0, [rip+constants-64]
+
+%rip_scalar64 = x86.dm.vmovsd [rip + "constants" + 8] : () -> !x86.ssereg<xmm0>
+// CHECK: vmovsd xmm0, [rip+constants+8]
+
+%rip_scalar32 = x86.dm.vmovss [rip + "constants" + 4] : () -> !x86.ssereg<xmm0>
+// CHECK: vmovss xmm0, [rip+constants+4]
+
+%vrndscaleps_xmm = x86.dsi.vrndscaleps %xmm1, 0 : (!x86.ssereg<xmm1>) -> !x86.ssereg<xmm0>
+// CHECK: vrndscaleps xmm0, xmm1, 0
+
+%vrndscaleps_ymm = x86.dsi.vrndscaleps %ymm1, 4 : (!x86.avx2reg<ymm1>) -> !x86.avx2reg<ymm0>
+// CHECK: vrndscaleps ymm0, ymm1, 4
+
+%vrndscaleps_zmm = x86.dsi.vrndscaleps %zmm1, 255 : (!x86.avx512reg<zmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vrndscaleps zmm0, zmm1, 255
+
+%vrndscaleps_zmm_sae = x86.dsi.vrndscaleps %zmm1, 19 {sae} : (!x86.avx512reg<zmm1>) -> !x86.avx512reg<zmm0>
+// CHECK: vrndscaleps zmm0, zmm1, {sae}, 19
+
+%compare_xmm = x86.dssi.vcmpps %xmm1, %xmm2, 0 : (!x86.ssereg<xmm1>, !x86.ssereg<xmm2>) -> !x86.avx512maskreg<k1>
+// CHECK-NEXT: vcmpps k1, xmm1, xmm2, 0
+%blend_xmm = x86.dssk.vblendmps %xmm1, %xmm2, %compare_xmm : (!x86.ssereg<xmm1>, !x86.ssereg<xmm2>, !x86.avx512maskreg<k1>) -> !x86.ssereg<xmm0>
+// CHECK-NEXT: vblendmps xmm0 {k1}, xmm1, xmm2
+
+%compare_ymm = x86.dssi.vcmpps %ymm1, %ymm2, 17 : (!x86.avx2reg<ymm1>, !x86.avx2reg<ymm2>) -> !x86.avx512maskreg<k1>
+// CHECK-NEXT: vcmpps k1, ymm1, ymm2, 17
+%blend_ymm = x86.dssk.vblendmps %ymm1, %ymm2, %compare_ymm : (!x86.avx2reg<ymm1>, !x86.avx2reg<ymm2>, !x86.avx512maskreg<k1>) -> !x86.avx2reg<ymm0>
+// CHECK-NEXT: vblendmps ymm0 {k1}, ymm1, ymm2
+
+%compare_zmm = x86.dssi.vcmpps %zmm1, %zmm2, 31 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512maskreg<k1>
+// CHECK-NEXT: vcmpps k1, zmm1, zmm2, 31
+%blend_zmm = x86.dssk.vblendmps %zmm1, %zmm2, %compare_zmm : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>, !x86.avx512maskreg<k1>) -> !x86.avx512reg<zmm0>
+// CHECK-NEXT: vblendmps zmm0 {k1}, zmm1, zmm2
+
+%compare_k0 = x86.dssi.vcmpps %zmm1, %zmm2, 1 : (!x86.avx512reg<zmm1>, !x86.avx512reg<zmm2>) -> !x86.avx512maskreg<k0>
+// CHECK-NEXT: vcmpps k0, zmm1, zmm2, 1

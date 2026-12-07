@@ -3,9 +3,28 @@
 builtin.module {
   func.func @memref_alloca_scope() {
     "memref.alloca_scope"() ({
-      "memref.alloca_scope.return"() : () -> ()
+      memref.alloca_scope.return
     }) : () -> ()
     func.return
+  }
+  func.func @memref_alloca_scope_val() -> i32 {
+    %ret = "memref.alloca_scope"() ({
+      %x = "test.op"() : () -> i32
+      memref.alloca_scope.return %x : i32
+    }) : () -> i32
+    func.return %ret : i32
+  }
+  func.func @memref_alloca_scope_custom() -> (i32, f32) {
+    memref.alloca_scope {
+    }
+    memref.alloca_scope {
+      "test.op"() : () -> ()
+    } {foo = 1 : i32}
+    %a, %b = memref.alloca_scope -> (i32, f32) {
+      %x, %y = "test.op"() : () -> (i32, f32)
+      memref.alloca_scope.return %x, %y : i32, f32
+    }
+    func.return %a, %b : i32, f32
   }
   "memref.global"() {"sym_name" = "g", "type" = memref<1xindex>, "initial_value" = dense<0> : tensor<1xindex>, "sym_visibility" = "public"} : () -> ()
   "memref.global"() {"sym_name" = "g_constant", "type" = memref<1xindex>, "initial_value" = dense<0> : tensor<1xindex>, "sym_visibility" = "public", "constant"} : () -> ()
@@ -37,7 +56,8 @@ builtin.module {
     %18 = memref.alloca(%12, %13, %14) {alignment = 8} : memref<?x?x?xindex>
     %19 = memref.collapse_shape %5 [[0, 1]] : memref<10x2xindex> into memref<20xindex>
     %20 = arith.constant 2 : index
-    %21 = memref.expand_shape %19 [[0, 1]] output_shape [%20, 10] : memref<20xindex> into memref<?x10xindex>
+    %dyn19 = "memref.cast"(%19) : (memref<20xindex>) -> memref<?xindex>
+    %21 = memref.expand_shape %dyn19 [[0, 1]] output_shape [%20, 10] : memref<?xindex> into memref<?x10xindex>
     %22 = memref.reinterpret_cast %5 to offset: [0], sizes: [5, 4], strides: [1, 1] : memref<10x2xindex> to memref<5x4xindex>
     %23 = memref.assume_alignment %5, 16 : memref<10x2xindex>
     memref.dealloc %2 : memref<1xindex>
@@ -65,11 +85,29 @@ builtin.module {
 
 // CHECK:  builtin.module {
 // CHECK-NEXT:    func.func @memref_alloca_scope() {
-// CHECK-NEXT:      "memref.alloca_scope"() ({
-// CHECK-NEXT:        "memref.alloca_scope.return"() : () -> ()
-// CHECK-NEXT:      }) : () -> ()
+// CHECK-NEXT:      memref.alloca_scope {
+// CHECK-NEXT:      }
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
+// CHECK-NEXT:   func.func @memref_alloca_scope_val() -> i32 {
+// CHECK-NEXT:     %{{.*}} = memref.alloca_scope -> (i32) {
+// CHECK-NEXT:       %{{.*}} = "test.op"() : () -> i32
+// CHECK-NEXT:       memref.alloca_scope.return %{{.*}} : i32
+// CHECK-NEXT:     }
+// CHECK-NEXT:     func.return %ret : i32
+// CHECK-NEXT:   }
+// CHECK-NEXT:   func.func @memref_alloca_scope_custom() -> (i32, f32) {
+// CHECK-NEXT:     memref.alloca_scope {
+// CHECK-NEXT:     }
+// CHECK-NEXT:     memref.alloca_scope {
+// CHECK-NEXT:       "test.op"() : () -> ()
+// CHECK-NEXT:     } {foo = 1 : i32}
+// CHECK-NEXT:     %a, %b = memref.alloca_scope -> (i32, f32) {
+// CHECK-NEXT:       %x, %y = "test.op"() : () -> (i32, f32)
+// CHECK-NEXT:       memref.alloca_scope.return %x, %y : i32, f32
+// CHECK-NEXT:     }
+// CHECK-NEXT:     func.return %a, %b : i32, f32
+// CHECK-NEXT:   }
 // CHECK-NEXT:   "memref.global"() <{sym_name = "g", sym_visibility = "public", type = memref<1xindex>, initial_value = dense<0> : tensor<1xindex>}> : () -> ()
 // CHECK-NEXT:   "memref.global"() <{sym_name = "g_constant", sym_visibility = "public", type = memref<1xindex>, initial_value = dense<0> : tensor<1xindex>, constant}> : () -> ()
 // CHECK-NEXT:   "memref.global"() <{sym_name = "g_with_alignment", sym_visibility = "public", type = memref<1xindex>, initial_value = dense<0> : tensor<1xindex>, alignment = 64 : i64}> : () -> ()
@@ -101,8 +139,9 @@ builtin.module {
 // CHECK-NEXT:    %{{.*}} = memref.collapse_shape %{{\S*}}
 // CHECK-SAME{LITERAL}: [[0 : i64, 1 : i64]] : memref<10x2xindex> into memref<20xindex>
 // CHECK-NEXT:    %{{.*}} = arith.constant 2 : index
+// CHECK-NEXT:    %{{.*}} = "memref.cast"(%{{.*}}) : (memref<20xindex>) -> memref<?xindex>
 // CHECK-NEXT:    %{{.*}} = memref.expand_shape %{{\S*}}
-// CHECK-SAME{LITERAL}: [[0 : i64, 1 : i64]] output_shape [%20, 10] : memref<20xindex> into memref<?x10xindex>
+// CHECK-SAME{LITERAL}: [[0 : i64, 1 : i64]] output_shape [%20, 10] : memref<?xindex> into memref<?x10xindex>
 // CHECK-NEXT:     %{{.*}} = memref.reinterpret_cast %5 to offset: [0], sizes: [5, 4], strides: [1, 1] : memref<10x2xindex> to memref<5x4xindex>
 // CHECK-NEXT:     %{{.*}} = memref.assume_alignment %{{.*}}, 16 : memref<10x2xindex>
 // CHECK-NEXT:     memref.dealloc %{{.*}} : memref<1xindex>

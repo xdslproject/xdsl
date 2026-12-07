@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
-from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from io import StringIO
-from typing import IO, Any, Generic, Self, TypeAlias
+from typing import IO, Any, Generic, TypeAlias
 
 from typing_extensions import TypeVar
 
@@ -26,9 +24,8 @@ from xdsl.dialects.builtin import (
 )
 from xdsl.interfaces import HasFolderInterface
 from xdsl.ir import (
-    Attribute,
     Dialect,
-    Operation,
+    OperandArg,
     OpResult,
     SSAValue,
 )
@@ -37,12 +34,12 @@ from xdsl.irdl import (
     attr_def,
     operand_def,
     opt_attr_def,
+    opt_prop_def,
+    prop_def,
     result_def,
     traits_def,
 )
-from xdsl.parser import Parser, UnresolvedOperand
 from xdsl.pattern_rewriter import RewritePattern
-from xdsl.printer import Printer
 from xdsl.traits import (
     AlwaysSpeculatable,
     ConstantLike,
@@ -70,11 +67,9 @@ from .attrs import (
     ImmediateUI5,
     i12,
     i20,
-    print_immediate_value,
     si12,
     si20,
     ui5,
-    ui12,
 )
 from .registers import (
     FloatRegisterType,
@@ -104,83 +99,6 @@ class RISCVRegallocOperation(HasRegisterConstraints, IRDLOperation, ABC):
         # results are "out" registers.
         # If some registers are "inout" then this function must be overridden.
         return RegisterConstraints(self.operands, self.results, ())
-
-
-class RISCVCustomFormatOperation(IRDLOperation, ABC):
-    """
-    Base class for RISC-V operations that specialize their custom format.
-    """
-
-    @classmethod
-    def parse(cls, parser: Parser) -> Self:
-        args = cls.parse_unresolved_operands(parser)
-        custom_attributes = cls.custom_parse_attributes(parser)
-        remaining_attributes = parser.parse_optional_attr_dict()
-        # TODO ensure distinct keys for attributes
-        attributes = custom_attributes | remaining_attributes
-        regions = parser.parse_region_list()
-        pos = parser.pos
-        operand_types, result_types = cls.parse_op_type(parser)
-        operands = parser.resolve_operands(args, operand_types, pos)
-        return cls.create(
-            operands=operands,
-            result_types=result_types,
-            attributes=attributes,
-            regions=regions,
-        )
-
-    @classmethod
-    def parse_unresolved_operands(cls, parser: Parser) -> list[UnresolvedOperand]:
-        """
-        Parse a list of comma separated unresolved operands.
-
-        A non-empty list must end with a comma before the custom attributes.
-        """
-        operands: list[UnresolvedOperand] = []
-        while operand := parser.parse_optional_unresolved_operand():
-            operands.append(operand)
-            parser.parse_punctuation(",")
-        return operands
-
-    @classmethod
-    def custom_parse_attributes(cls, parser: Parser) -> dict[str, Attribute]:
-        """
-        Parse attributes with custom syntax. Subclasses may override this method.
-        """
-        return parser.parse_optional_attr_dict()
-
-    @classmethod
-    def parse_op_type(
-        cls, parser: Parser
-    ) -> tuple[Sequence[Attribute], Sequence[Attribute]]:
-        parser.parse_punctuation(":")
-        func_type = parser.parse_function_type()
-        return func_type.inputs.data, func_type.outputs.data
-
-    def print(self, printer: Printer) -> None:
-        if self.operands:
-            printer.print_string(" ")
-            printer.print_list(self.operands, printer.print_operand)
-        printed_attributes = self.custom_print_attributes(printer)
-        unprinted_attributes = {
-            name: attr
-            for name, attr in self.attributes.items()
-            if name not in printed_attributes
-        }
-        printer.print_op_attributes(unprinted_attributes)
-        printer.print_regions(self.regions)
-        self.print_op_type(printer)
-
-    def custom_print_attributes(self, printer: Printer) -> AbstractSet[str]:
-        """
-        Print attributes with custom syntax. Return the names of the attributes printed. Subclasses may override this method.
-        """
-        printer.print_op_attributes(self.attributes)
-        return self.attributes.keys()
-
-    def print_op_type(self, printer: Printer) -> None:
-        printer.print_string(" : ")
-        printer.print_operation_type(self)
 
 
 AssemblyInstructionArg: TypeAlias = (
@@ -238,13 +156,13 @@ def assembly_arg_str(arg: AssemblyInstructionArg) -> str:
     if isinstance(arg, SSAValue):
         if not isinstance(t := arg.type, RegisterType):
             raise ValueError(f"Unexpected register type {t}")
-        return t.register_name.data
+        return t.register_name
     elif isinstance(arg, IntegerAttr):
         return f"{arg.value.data}"
     elif isinstance(arg, StringAttr):
         return arg.data
     elif isinstance(arg, RegisterType):
-        return arg.register_name.data
+        return arg.register_name
 
     return arg
 
@@ -289,8 +207,8 @@ class RdRsRsOperation(RISCVInstruction, ABC, Generic[RDInvT, RS1InvT, RS2InvT]):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         *,
         rd: RDInvT = Registers.UNALLOCATED_INT,
         comment: str | StringAttr | None = None,
@@ -315,8 +233,8 @@ class RdRsRsIntegerOperation(
 ):
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         *,
         rd: IntRegisterType = Registers.UNALLOCATED_INT,
         comment: str | StringAttr | None = None,
@@ -329,8 +247,8 @@ class RdRsRsFloatOperation(
 ):
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         *,
         rd: FloatRegisterType = Registers.UNALLOCATED_FLOAT,
         comment: str | StringAttr | None = None,
@@ -346,7 +264,7 @@ class RsRsImmFloatOperation(RISCVInstruction, ABC):
 
     rs1 = operand_def(IntRegisterType)
     rs2 = operand_def(FloatRegisterType)
-    immediate = attr_def(IntegerAttr[I12])
+    immediate = prop_def(IntegerAttr[I12])
 
     assembly_format = (
         "$rs1 `,` $rs2 `,` $immediate attr-dict `:` `(` type(operands) `)` `->` `(` `)`"
@@ -354,8 +272,8 @@ class RsRsImmFloatOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         immediate: int | IntegerAttr[I12] | str | StringAttr,
         *,
         comment: str | StringAttr | None = None,
@@ -369,8 +287,8 @@ class RsRsImmFloatOperation(RISCVInstruction, ABC):
 
         super().__init__(
             operands=[rs1, rs2],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -388,7 +306,7 @@ class RdRsImmFloatOperation(RISCVInstruction, ABC):
 
     rd = result_def(FloatRegisterType)
     rs1 = operand_def(IntRegisterType)
-    immediate = attr_def(IntegerAttr[I12] | StringAttr)
+    immediate = prop_def(IntegerAttr[I12] | StringAttr)
 
     assembly_format = (
         "$rs1 `,` custom<ImmediateI12>($immediate) attr-dict `:` "
@@ -398,7 +316,7 @@ class RdRsImmFloatOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
+        rs1: OperandArg,
         immediate: int | IntegerAttr[I12] | str | StringAttr,
         *,
         rd: FloatRegisterType = Registers.UNALLOCATED_FLOAT,
@@ -414,8 +332,8 @@ class RdRsImmFloatOperation(RISCVInstruction, ABC):
         super().__init__(
             operands=[rs1],
             result_types=[rd],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -442,9 +360,9 @@ class RdRsRsRsFloatOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
-        rs3: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
+        rs3: OperandArg,
         *,
         rd: FloatRegisterType = Registers.UNALLOCATED_FLOAT,
         comment: str | StringAttr | None = None,
@@ -475,7 +393,7 @@ class RdRsRsFloatFloatIntegerOperationWithFastMath(RISCVInstruction, ABC):
     rd = result_def(IntRegisterType)
     rs1 = operand_def(FloatRegisterType)
     rs2 = operand_def(FloatRegisterType)
-    fastmath = attr_def(FastMathFlagsAttr, default_value=FastMathFlagsAttr("none"))
+    fastmath = prop_def(FastMathFlagsAttr, default_value=FastMathFlagsAttr("none"))
 
     assembly_format = (
         "$rs1 `,` $rs2 (`fastmath` `` $fastmath^)? attr-dict `:` "
@@ -484,8 +402,8 @@ class RdRsRsFloatFloatIntegerOperationWithFastMath(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         *,
         rd: IntRegisterType = Registers.UNALLOCATED_INT,
         fastmath: FastMathFlagsAttr | None = None,
@@ -496,9 +414,9 @@ class RdRsRsFloatFloatIntegerOperationWithFastMath(RISCVInstruction, ABC):
 
         super().__init__(
             operands=[rs1, rs2],
+            properties={"fastmath": fastmath},
             attributes={
                 "comment": comment,
-                "fastmath": fastmath,
             },
             result_types=[rd],
         )
@@ -518,7 +436,7 @@ class RdRsRsFloatOperationWithFastMath(RISCVInstruction, ABC):
     rd = result_def(FloatRegisterType)
     rs1 = operand_def(FloatRegisterType)
     rs2 = operand_def(FloatRegisterType)
-    fastmath = attr_def(FastMathFlagsAttr, default_value=FastMathFlagsAttr("none"))
+    fastmath = prop_def(FastMathFlagsAttr, default_value=FastMathFlagsAttr("none"))
 
     assembly_format = (
         "$rs1 `,` $rs2 (`fastmath` `` $fastmath^)? attr-dict `:` "
@@ -527,8 +445,8 @@ class RdRsRsFloatOperationWithFastMath(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         *,
         rd: FloatRegisterType = Registers.UNALLOCATED_FLOAT,
         fastmath: FastMathFlagsAttr | None = None,
@@ -539,8 +457,8 @@ class RdRsRsFloatOperationWithFastMath(RISCVInstruction, ABC):
 
         super().__init__(
             operands=[rs1, rs2],
+            properties={"fastmath": fastmath},
             attributes={
-                "fastmath": fastmath,
                 "comment": comment,
             },
             result_types=[rd],
@@ -557,11 +475,9 @@ class RdImmIntegerOperation(RISCVInstruction, ABC):
     """
 
     rd = result_def(IntRegisterType)
-    immediate = attr_def(IntegerAttr[I20] | StringAttr)
+    immediate = prop_def(IntegerAttr[I20] | StringAttr)
 
-    assembly_format = (
-        "custom<ImmediateI20>($immediate) attr-dict `:` `(` `)` `->` type($rd)"
-    )
+    assembly_format = "custom<ImmediateI20>($immediate) attr-dict `:` functional-type(operands, results)"
     custom_directives = (ImmediateI20,)
 
     def __init__(
@@ -580,8 +496,8 @@ class RdImmIntegerOperation(RISCVInstruction, ABC):
 
         super().__init__(
             result_types=[rd],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -598,12 +514,12 @@ class RdImmJumpOperation(RISCVInstruction, ABC):
     most sense as an attribute.
     """
 
-    rd = opt_attr_def(IntRegisterType)
+    rd = opt_prop_def(IntRegisterType)
     """
     The rd register here is not a register storing the result, rather the register where
     the program counter is stored before jumping.
     """
-    immediate = attr_def(IntegerAttr[SI20] | StringAttr)
+    immediate = prop_def(IntegerAttr[SI20] | StringAttr)
 
     assembly_format = (
         "custom<ImmediateSI20>($immediate) (`,` qualified($rd)^)? attr-dict"
@@ -624,11 +540,13 @@ class RdImmJumpOperation(RISCVInstruction, ABC):
         if isinstance(comment, str):
             comment = StringAttr(comment)
         super().__init__(
-            attributes={
+            properties={
                 "immediate": immediate,
                 "rd": rd,
+            },
+            attributes={
                 "comment": comment,
-            }
+            },
         )
 
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
@@ -645,7 +563,7 @@ class RdRsImmIntegerOperation(RISCVInstruction, ABC):
 
     rd = result_def(IntRegisterType)
     rs1 = operand_def(IntRegisterType)
-    immediate = attr_def(IntegerAttr[SI12] | StringAttr)
+    immediate = prop_def(IntegerAttr[SI12] | StringAttr)
 
     assembly_format = (
         "$rs1 `,` custom<ImmediateSI12>($immediate) attr-dict `:` "
@@ -655,7 +573,7 @@ class RdRsImmIntegerOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
+        rs1: OperandArg,
         immediate: int | IntegerAttr[SI12] | str | StringAttr,
         *,
         rd: IntRegisterType = Registers.UNALLOCATED_INT,
@@ -671,8 +589,8 @@ class RdRsImmIntegerOperation(RISCVInstruction, ABC):
         super().__init__(
             operands=[rs1],
             result_types=[rd],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -702,15 +620,15 @@ class RdRsImmShiftOperation(RISCVInstruction, ABC, Generic[ShiftImmT, ShiftImmAt
 
     rd = result_def(IntRegisterType)
     rs1 = operand_def(IntRegisterType)
-    immediate = attr_def(IntegerAttr[ShiftImmT])
+    immediate = prop_def(IntegerAttr[ShiftImmT])
 
     assembly_format = (
-        "$rs1 `,` $immediate attr-dict `:` `(` type($rs1) `)` `->` type($rd)"
+        "$rs1 `,` $immediate attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
+        rs1: OperandArg,
         immediate: IntegerAttr[ShiftImmT],
         *,
         rd: IntRegisterType = Registers.UNALLOCATED_INT,
@@ -721,8 +639,8 @@ class RdRsImmShiftOperation(RISCVInstruction, ABC, Generic[ShiftImmT, ShiftImmAt
         super().__init__(
             operands=[rs1],
             result_types=[rd],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -791,7 +709,7 @@ class RdRsImmBitManipOperation(RISCVInstruction, ABC):
 
     rd = result_def(IntRegisterType)
     rs1 = operand_def(IntRegisterType)
-    immediate = attr_def(IntegerAttr[UI5] | StringAttr)
+    immediate = prop_def(IntegerAttr[UI5] | StringAttr)
 
     assembly_format = (
         "$rs1 `,` custom<ImmediateUI5>($immediate) attr-dict `:` "
@@ -801,7 +719,7 @@ class RdRsImmBitManipOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
+        rs1: OperandArg,
         immediate: int | IntegerAttr[UI5] | str | StringAttr,
         *,
         rd: IntRegisterType = Registers.UNALLOCATED_INT,
@@ -817,8 +735,8 @@ class RdRsImmBitManipOperation(RISCVInstruction, ABC):
         super().__init__(
             operands=[rs1],
             result_types=[rd],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -841,22 +759,22 @@ class RdRsImmJumpOperation(RISCVInstruction, ABC):
     """
 
     rs1 = operand_def(IntRegisterType)
-    rd = opt_attr_def(IntRegisterType)
+    rd = opt_prop_def(IntRegisterType)
     """
     The rd register here is not a register storing the result, rather the register where
     the program counter is stored before jumping.
     """
-    immediate = attr_def(IntegerAttr[SI12] | StringAttr)
+    immediate = prop_def(IntegerAttr[SI12] | StringAttr)
 
     assembly_format = (
         "$rs1 `,` custom<ImmediateSI12>($immediate) (`,` qualified($rd)^)? "
-        "attr-dict `:` `(` type($rs1) `)` `->` `(` `)`"
+        "attr-dict `:` functional-type(operands, results)"
     )
     custom_directives = (ImmediateSI12,)
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
+        rs1: OperandArg,
         immediate: int | IntegerAttr[SI12] | str | StringAttr,
         *,
         rd: IntRegisterType | None = None,
@@ -872,9 +790,11 @@ class RdRsImmJumpOperation(RISCVInstruction, ABC):
 
         super().__init__(
             operands=[rs1],
-            attributes={
+            properties={
                 "immediate": immediate,
                 "rd": rd,
+            },
+            attributes={
                 "comment": comment,
             },
         )
@@ -896,7 +816,7 @@ class RdRsOperation(RISCVInstruction, ABC, Generic[RDInvT, RSInvT]):
 
     def __init__(
         self,
-        rs: Operation | SSAValue,
+        rs: OperandArg,
         *,
         rd: RDInvT,
         comment: str | StringAttr | None = None,
@@ -918,7 +838,7 @@ class RdRsIntegerOperation(
 ):
     def __init__(
         self,
-        rs: Operation | SSAValue,
+        rs: OperandArg,
         *,
         rd: IntRegisterType = Registers.UNALLOCATED_INT,
         comment: str | StringAttr | None = None,
@@ -931,7 +851,7 @@ class RdRsFloatOperation(
 ):
     def __init__(
         self,
-        rs: Operation | SSAValue,
+        rs: OperandArg,
         *,
         rd: FloatRegisterType = Registers.UNALLOCATED_FLOAT,
         comment: str | StringAttr | None = None,
@@ -949,7 +869,7 @@ class RsRsOffIntegerOperation(RISCVInstruction, ABC):
 
     rs1 = operand_def(IntRegisterType)
     rs2 = operand_def(IntRegisterType)
-    offset = attr_def(IntegerAttr[SI12] | StringAttr)
+    offset = prop_def(IntegerAttr[SI12] | StringAttr)
 
     assembly_format = (
         "$rs1 `,` $rs2 `,` custom<ImmediateSI12>($offset) attr-dict `:` "
@@ -959,8 +879,8 @@ class RsRsOffIntegerOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         offset: int | IntegerAttr[SI12] | StringAttr,
         *,
         comment: str | StringAttr | None = None,
@@ -974,8 +894,8 @@ class RsRsOffIntegerOperation(RISCVInstruction, ABC):
 
         super().__init__(
             operands=[rs1, rs2],
+            properties={"offset": offset},
             attributes={
-                "offset": offset,
                 "comment": comment,
             },
         )
@@ -994,7 +914,7 @@ class RsRsImmIntegerOperation(RISCVInstruction, ABC):
 
     rs1 = operand_def(IntRegisterType)
     rs2 = operand_def(IntRegisterType)
-    immediate = attr_def(IntegerAttr[SI12])
+    immediate = prop_def(IntegerAttr[SI12])
 
     assembly_format = (
         "$rs1 `,` $rs2 `,` $immediate attr-dict `:` `(` type(operands) `)` `->` `(` `)`"
@@ -1005,8 +925,8 @@ class RsRsImmIntegerOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         immediate: int | IntegerAttr[SI12] | str | StringAttr,
         *,
         comment: str | StringAttr | None = None,
@@ -1020,8 +940,8 @@ class RsRsImmIntegerOperation(RISCVInstruction, ABC):
 
         super().__init__(
             operands=[rs1, rs2],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -1043,8 +963,8 @@ class RsRsIntegerOperation(RISCVInstruction, ABC):
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
-        rs2: Operation | SSAValue,
+        rs1: OperandArg,
+        rs2: OperandArg,
         comment: str | StringAttr | None = None,
     ):
         if isinstance(comment, str):
@@ -1085,7 +1005,7 @@ class NullaryOperation(RISCVInstruction, ABC):
         return ()
 
 
-class CsrReadWriteOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
+class CsrReadWriteOperation(RISCVInstruction, ABC):
     """
     A base class for RISC-V operations performing a swap to/from a CSR.
 
@@ -1104,11 +1024,16 @@ class CsrReadWriteOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
     csr = attr_def(IntegerAttr[UI12])
     writeonly = opt_attr_def(UnitAttr)
 
+    assembly_format = (
+        "$rs1 `,` $csr (`writeonly` $writeonly^)? attr-dict `:` "
+        "functional-type(operands, results)"
+    )
+
     traits = traits_def(MemoryReadEffect(), MemoryWriteEffect())
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
+        rs1: OperandArg,
         csr: IntegerAttr[UI12],
         *,
         writeonly: bool = False,
@@ -1133,32 +1058,14 @@ class CsrReadWriteOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
         if is_non_zero(self.rd.type):
             raise VerifyException(
                 "When in 'writeonly' mode, destination must be register x0 (a.k.a. 'zero'), "
-                f"not '{self.rd.type.register_name.data}'"
+                f"not '{self.rd.type.register_name}'"
             )
 
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg, ...]:
         return self.rd, self.csr, self.rs1
 
-    @classmethod
-    def custom_parse_attributes(cls, parser: Parser) -> dict[str, Attribute]:
-        attributes = dict[str, Attribute]()
-        attributes["csr"] = IntegerAttr(
-            parser.parse_integer(allow_boolean=False, context_msg="Expected csr"),
-            ui12,
-        )
-        if parser.parse_optional_keyword("writeonly") is not None:
-            attributes["writeonly"] = UnitAttr()
-        return attributes
 
-    def custom_print_attributes(self, printer: Printer) -> AbstractSet[str]:
-        printer.print_string(", ")
-        self.csr.print_without_type(printer)
-        if self.writeonly is not None:
-            printer.print_string(" writeonly")
-        return {"csr", "writeonly"}
-
-
-class CsrBitwiseOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
+class CsrBitwiseOperation(RISCVInstruction, ABC):
     """
     A base class for RISC-V operations performing a masked bitwise operation on the
     CSR while returning the original value.
@@ -1176,13 +1083,18 @@ class CsrBitwiseOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
     csr = attr_def(IntegerAttr[UI12])
     readonly = opt_attr_def(UnitAttr)
 
+    assembly_format = (
+        "$rs1 `,` $csr (`readonly` $readonly^)? attr-dict `:` "
+        "functional-type(operands, results)"
+    )
+
     # Conservatively set the write effect, in the future we should be conditional on
     # the `readonly` flag.
     traits = traits_def(MemoryReadEffect(), MemoryWriteEffect())
 
     def __init__(
         self,
-        rs1: Operation | SSAValue,
+        rs1: OperandArg,
         csr: IntegerAttr[UI12],
         *,
         readonly: bool = False,
@@ -1208,32 +1120,14 @@ class CsrBitwiseOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
         if is_non_zero(self.rs1.type):
             raise VerifyException(
                 "When in 'readonly' mode, source must be register x0 (a.k.a. 'zero'), "
-                f"not '{self.rs1.type.register_name.data}'"
+                f"not '{self.rs1.type.register_name}'"
             )
 
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg, ...]:
         return self.rd, self.csr, self.rs1
 
-    @classmethod
-    def custom_parse_attributes(cls, parser: Parser) -> dict[str, Attribute]:
-        attributes = dict[str, Attribute]()
-        attributes["csr"] = IntegerAttr(
-            parser.parse_integer(allow_boolean=False, context_msg="Expected csr"),
-            ui12,
-        )
-        if parser.parse_optional_keyword("readonly") is not None:
-            attributes["readonly"] = UnitAttr()
-        return attributes
 
-    def custom_print_attributes(self, printer: Printer) -> AbstractSet[str]:
-        printer.print_string(", ")
-        self.csr.print_without_type(printer)
-        if self.readonly is not None:
-            printer.print_string(" readonly")
-        return {"csr", "readonly"}
-
-
-class CsrReadWriteImmOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
+class CsrReadWriteImmOperation(RISCVInstruction, ABC):
     """
     A base class for RISC-V operations performing a write immediate to/read from a CSR.
 
@@ -1249,6 +1143,11 @@ class CsrReadWriteImmOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC
     immediate = attr_def(IntegerAttr[UI5])
     """Unsigned five-bit value, zero-extended to XLEN before writing the CSR."""
     writeonly = opt_attr_def(UnitAttr)
+
+    assembly_format = (
+        "$csr `,` $immediate (`writeonly` $writeonly^)? attr-dict `:` "
+        "functional-type(operands, results)"
+    )
 
     traits = traits_def(MemoryReadEffect(), MemoryWriteEffect())
 
@@ -1279,36 +1178,14 @@ class CsrReadWriteImmOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC
         if is_non_zero(self.rd.type):
             raise VerifyException(
                 "When in 'writeonly' mode, destination must be register x0 (a.k.a. 'zero'), "
-                f"not '{self.rd.type.register_name.data}'"
+                f"not '{self.rd.type.register_name}'"
             )
 
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
         return self.rd, self.csr, self.immediate
 
-    @classmethod
-    def custom_parse_attributes(cls, parser: Parser) -> dict[str, Attribute]:
-        attributes = dict[str, Attribute]()
-        attributes["csr"] = IntegerAttr(
-            parser.parse_integer(allow_boolean=False, context_msg="Expected csr"),
-            ui12,
-        )
-        parser.parse_punctuation(",")
-        attributes["immediate"] = IntegerAttr.parse_with_type(parser, ui5)
-        if parser.parse_optional_keyword("writeonly") is not None:
-            attributes["writeonly"] = UnitAttr()
-        return attributes
 
-    def custom_print_attributes(self, printer: Printer) -> AbstractSet[str]:
-        printer.print_string(" ")
-        self.csr.print_without_type(printer)
-        printer.print_string(", ")
-        print_immediate_value(printer, self.immediate)
-        if self.writeonly is not None:
-            printer.print_string(" writeonly")
-        return {"csr", "immediate", "writeonly"}
-
-
-class CsrBitwiseImmOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
+class CsrBitwiseImmOperation(RISCVInstruction, ABC):
     """
     A base class for RISC-V operations performing a masked bitwise operation on the
     CSR while returning the original value. The bitmask is specified in the 'immediate'
@@ -1324,6 +1201,10 @@ class CsrBitwiseImmOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
     rd = result_def(IntRegisterType)
     csr = attr_def(IntegerAttr[UI12])
     immediate = attr_def(IntegerAttr[UI5])
+
+    assembly_format = (
+        "$csr `,` $immediate attr-dict `:` functional-type(operands, results)"
+    )
 
     traits = traits_def(MemoryReadEffect(), MemoryWriteEffect())
 
@@ -1349,24 +1230,6 @@ class CsrBitwiseImmOperation(RISCVCustomFormatOperation, RISCVInstruction, ABC):
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg, ...]:
         return self.rd, self.csr, self.immediate
 
-    @classmethod
-    def custom_parse_attributes(cls, parser: Parser) -> dict[str, Attribute]:
-        attributes = dict[str, Attribute]()
-        attributes["csr"] = IntegerAttr(
-            parser.parse_integer(allow_boolean=False, context_msg="Expected csr"),
-            ui12,
-        )
-        parser.parse_punctuation(",")
-        attributes["immediate"] = IntegerAttr.parse_with_type(parser, ui5)
-        return attributes
-
-    def custom_print_attributes(self, printer: Printer) -> AbstractSet[str]:
-        printer.print_string(" ")
-        self.csr.print_without_type(printer)
-        printer.print_string(", ")
-        print_immediate_value(printer, self.immediate)
-        return {"csr", "immediate"}
-
 
 class LiOpHasCanonicalizationPatternTrait(HasCanonicalizationPatternsTrait):
     @classmethod
@@ -1391,7 +1254,7 @@ class LiOperation(
     """
 
     rd = result_def(IntRegisterType)
-    immediate = attr_def(IntegerAttr[IWidth] | StringAttr)
+    immediate = prop_def(IntegerAttr[IWidth] | StringAttr)
 
     traits = traits_def(
         AlwaysSpeculatable(), ConstantLike(), LiOpHasCanonicalizationPatternTrait()
@@ -1411,8 +1274,8 @@ class LiOperation(
 
         super().__init__(
             result_types=[rd],
+            properties={"immediate": immediate},
             attributes={
-                "immediate": immediate,
                 "comment": comment,
             },
         )
@@ -1448,9 +1311,9 @@ class GetAnyRegisterOperation(
 
     ``` python
     rhs = rv32.GetRegisterOp(Registers.s0).res
-    riscv.JalOp("my_func")
+    riscv.ops.JalOp("my_func")
     lhs = rv32.GetRegisterOp(Registers.A0).res
-    sum = riscv.AddOp(lhs, rhs, Registers.A0).rd
+    sum = riscv.ops.AddOp(lhs, rhs, Registers.A0).rd
     ```
     """
 
@@ -1458,7 +1321,7 @@ class GetAnyRegisterOperation(
 
     traits = traits_def(Pure())
 
-    assembly_format = "attr-dict `:` type($res)"
+    assembly_format = "attr-dict `:` qualified(type($res))"
 
     def __init__(
         self,

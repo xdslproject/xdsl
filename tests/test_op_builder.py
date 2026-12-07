@@ -196,7 +196,8 @@ def test_builder_listener_block_created():
 def test_builder_name_hint_listener():
     block = Block()
     b = Builder(InsertPoint.at_start(block))
-    assert b.insert(TestOp((), result_types=(i32,))).results[0].name_hint is None
+    assert b.name_hint == ""
+    assert b.insert(TestOp((), result_types=(i32,))).results[0].name_hint == ""
 
     b.name_hint = "hello"
     # No name hint
@@ -211,6 +212,23 @@ def test_builder_name_hint_listener():
         ValueError, match=re.escape("Invalid SSAValue name format `1`.")
     ):
         b.name_hint = "1"
+
+    b.name_hint = ""
+    assert b.name_hint == ""
+    assert b.insert(TestOp(result_types=[i32])).results[0].name_hint == ""
+
+
+def test_none_builder_name_hint_deprecated():
+    builder = Builder(InsertPoint.at_start(Block()))
+    builder.name_hint = "named"
+    with pytest.warns(
+        DeprecationWarning, match="Setting name_hint to None"
+    ) as warnings:
+        builder.name_hint = None
+    assert builder.name_hint == ""
+    assert builder.insert(TestOp(result_types=[i32])).results[0].name_hint == ""
+    assert len(warnings) == 1
+    assert warnings[0].filename == __file__
 
 
 def test_build_region():

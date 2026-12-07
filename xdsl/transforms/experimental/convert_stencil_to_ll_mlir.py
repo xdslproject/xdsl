@@ -269,7 +269,7 @@ class LoadOpToMemRef(RewritePattern):
         )
 
         rewriter.replace(op, subview)
-        name = None
+        name = ""
         if subview.source.name_hint:
             name = subview.source.name_hint + "_loadview"
         subview.result.name_hint = name
@@ -319,7 +319,9 @@ class BufferOpToMemRef(RewritePattern):
         strides = [prod(shape[i + 1 :]) for i in range(len(shape))]
         offset = -sum(o * s for o, s in zip(temp_bounds.lb, strides, strict=True))
 
-        layout = memref.StridedLayoutAttr(strides, offset)
+        from xdsl.dialects.builtin import StridedLayoutAttr
+
+        layout = StridedLayoutAttr(strides, offset)
         alloc = memref.AllocOp.get(
             temp_t.get_element_type(), shape=temp_t.get_shape(), layout=layout
         )
@@ -556,7 +558,7 @@ class StencilStoreToSubview(RewritePattern):
             sizes,
             [1] * len(sizes),
         )
-        name = None
+        name = ""
         if subview.source.name_hint:
             name = subview.source.name_hint + "_storeview"
         subview.result.name_hint = name
@@ -600,7 +602,7 @@ class CombineOpCleanup(RewritePattern):
         rewriter.erase(op)
 
 
-def _get_use_target(use: Use) -> SSAValue | None:
+def _get_use_target(use: Use[SSAValue]) -> SSAValue | None:
     """
     Given the use of a `stencil.temp`, return the target `stencil.field` of this use.
     """

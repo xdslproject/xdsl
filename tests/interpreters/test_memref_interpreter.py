@@ -3,6 +3,8 @@ from xdsl.dialects import arith, func, memref
 from xdsl.dialects.builtin import (
     DenseIntOrFPElementsAttr,
     IndexType,
+    IntegerAttr,
+    MemRefType,
     ModuleOp,
     StringAttr,
     TensorType,
@@ -42,14 +44,14 @@ def test_functions():
     store_res = interpreter.run_op(store_op, (forty_two_0, shaped_array, zero, one))
     assert store_res == ()
     (forty_two_1,) = interpreter.run_op(load_42_op, (shaped_array, zero, one))
-    assert forty_two_1 == 42
+    assert forty_two_1 == IntegerAttr(42, i32)
 
     dealloc_res = interpreter.run_op(dealloc_op, (shaped_array,))
     assert dealloc_res == ()
 
 
 def test_memref_get_global():
-    memref_type = memref.MemRefType(i32, (2, 2))
+    memref_type = MemRefType(i32, (2, 2))
     tensor_type = TensorType(i32, (2, 2))
     module = ModuleOp([])
     with ImplicitBuilder(module.body):

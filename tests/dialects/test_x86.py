@@ -70,7 +70,7 @@ def test_register(
     register: x86.registers.Reg64Type | x86.registers.Reg32Type, name: str
 ):
     assert register.is_allocated
-    assert register.register_name.data == name
+    assert register.register_name == name
 
 
 def test_register_widths_are_distinct():
@@ -87,7 +87,7 @@ def test_register_widths_are_distinct():
 def test_rflags_register():
     rflags = x86.registers.RFLAGS
     assert rflags.is_allocated
-    assert rflags.register_name.data == "rflags"
+    assert rflags.register_name == "rflags"
 
 
 @pytest.mark.parametrize(
@@ -129,7 +129,7 @@ def test_rflags_register():
 )
 def test_avx512_register(register: x86.registers.AVX512RegisterType, name: str):
     assert register.is_allocated
-    assert register.register_name.data == name
+    assert register.register_name == name
 
 
 @pytest.mark.parametrize(
@@ -155,7 +155,7 @@ def test_avx512_register(register: x86.registers.AVX512RegisterType, name: str):
 )
 def test_avx2_register(register: x86.registers.AVX2RegisterType, name: str):
     assert register.is_allocated
-    assert register.register_name.data == name
+    assert register.register_name == name
 
 
 @pytest.mark.parametrize(
@@ -181,24 +181,24 @@ def test_avx2_register(register: x86.registers.AVX2RegisterType, name: str):
 )
 def test_sse_register(register: x86.registers.SSERegisterType, name: str):
     assert register.is_allocated
-    assert register.register_name.data == name
+    assert register.register_name == name
 
 
 @pytest.mark.parametrize(
-    "OpClass, dest, operand1, operand2",
+    "OpClass",
     [
-        (
-            x86.ops.RSS_Vfmadd231pdOp,
-            x86.registers.YMM0,
-            x86.registers.YMM1,
-            x86.registers.YMM2,
-        ),
-        (
-            x86.ops.RSS_Vfmadd231psOp,
-            x86.registers.YMM0,
-            x86.registers.YMM1,
-            x86.registers.YMM2,
-        ),
+        x86.ops.RSS_Vfmadd231pdOp,
+        x86.ops.RSS_Vfmadd231psOp,
+        x86.ops.RSS_Vfmadd213psOp,
+        x86.ops.RSS_Vfnmadd231psOp,
+    ],
+)
+@pytest.mark.parametrize(
+    "dest, operand1, operand2",
+    [
+        (x86.registers.XMM0, x86.registers.XMM1, x86.registers.XMM2),
+        (x86.registers.YMM0, x86.registers.YMM1, x86.registers.YMM2),
+        (x86.registers.ZMM0, x86.registers.ZMM1, x86.registers.ZMM2),
     ],
 )
 def test_rrr_vops(
@@ -217,14 +217,15 @@ def test_rrr_vops(
     param1 = create_ssa_value(operand1)
     param2 = create_ssa_value(operand2)
     op = OpClass(
-        source2=output,
-        register_in=param1,
-        source1=param2,
+        register_in=output,
+        source1=param1,
+        source2=param2,
         register_out=dest,
     )
-    assert op.register_in.type == operand1
-    assert op.source1.type == operand2
-    assert op.source2.type == dest
+    op.verify()
+    assert op.register_in.type == op.register_out.type == dest
+    assert op.source1.type == operand1
+    assert op.source2.type == operand2
 
 
 @pytest.mark.parametrize(
@@ -266,6 +267,8 @@ def test_mr_vops(
 @pytest.mark.parametrize(
     "OpClass, dest, src",
     [
+        (x86.ops.DM_VmovsdOp, x86.registers.XMM0, x86.registers.RCX),
+        (x86.ops.DM_VmovssOp, x86.registers.XMM0, x86.registers.RCX),
         (
             x86.ops.DM_VmovupsOp,
             x86.registers.YMM0,
@@ -294,25 +297,31 @@ def test_rm_vops(
 ):
     input = x86.ops.GetRegisterOp(src)
     op = OpClass(memory=input, destination=dest, memory_offset=IntegerAttr(0, 64))
+    assert op.memory is not None
     assert op.memory.type == src
+    op.verify()
     assert op.destination.type == dest
 
 
 @pytest.mark.parametrize(
-    "OpClass, dest, operand1, operand2",
+    "OpClass",
     [
-        (
-            x86.ops.DSS_AddpdOp,
-            x86.registers.YMM0,
-            x86.registers.YMM1,
-            x86.registers.YMM2,
-        ),
-        (
-            x86.ops.DSS_AddpsOp,
-            x86.registers.YMM0,
-            x86.registers.YMM1,
-            x86.registers.YMM2,
-        ),
+        x86.ops.DSS_AddpdOp,
+        x86.ops.DSS_AddpsOp,
+        x86.ops.DSS_VsubpsOp,
+        x86.ops.DSS_VmulpsOp,
+        x86.ops.DSS_VscalefpsOp,
+        x86.ops.DSS_VminpsOp,
+        x86.ops.DSS_VmaxpsOp,
+        x86.ops.DSS_VpadddOp,
+    ],
+)
+@pytest.mark.parametrize(
+    "dest, operand1, operand2",
+    [
+        (x86.registers.XMM0, x86.registers.XMM1, x86.registers.XMM2),
+        (x86.registers.YMM0, x86.registers.YMM1, x86.registers.YMM2),
+        (x86.registers.ZMM0, x86.registers.ZMM1, x86.registers.ZMM2),
     ],
 )
 def test_dss_vops(
@@ -330,6 +339,7 @@ def test_dss_vops(
     param1 = create_ssa_value(operand1)
     param2 = create_ssa_value(operand2)
     op = OpClass(param1, param2, destination=dest)
+    op.verify()
     assert op.destination.type == dest
     assert op.source1.type == operand1
     assert op.source2.type == operand2
@@ -338,6 +348,12 @@ def test_dss_vops(
 @pytest.mark.parametrize(
     "OpClass, dest, src",
     [
+        (x86.ops.DSI_VrndscalepsOp, x86.registers.XMM0, x86.registers.XMM1),
+        (x86.ops.DSI_VrndscalepsOp, x86.registers.YMM0, x86.registers.YMM1),
+        (x86.ops.DSI_VrndscalepsOp, x86.registers.ZMM0, x86.registers.ZMM1),
+        (x86.ops.DSI_VpslldOp, x86.registers.XMM0, x86.registers.XMM1),
+        (x86.ops.DSI_VpslldOp, x86.registers.YMM0, x86.registers.YMM1),
+        (x86.ops.DSI_VpslldOp, x86.registers.ZMM0, x86.registers.ZMM1),
         (
             x86.ops.DSI_Vextractf64x4Op,
             x86.registers.YMM0,
@@ -362,6 +378,7 @@ def test_dsi8_vops(
 ):
     source = create_ssa_value(src)
     op = OpClass(source, 1, destination=dest)
+    op.verify()
     assert op.destination.type == dest
     assert op.source.type == src
     assert op.immediate.type == x86.ops.ui8
@@ -405,11 +422,11 @@ def test_get_constant_value():
     U = x86.registers.UNALLOCATED_REG64
     unknown_value = create_ssa_value(U)
     assert get_constant_value(unknown_value) is None
-    known_value = x86.DI_MovOp(42, destination=U).destination
+    known_value = x86.ops.DI_MovOp(42, destination=U).destination
     assert get_constant_value(known_value) == IntegerAttr(42, si32)
-    moved_once = x86.DS_MovOp(known_value, destination=U).destination
+    moved_once = x86.ops.DS_MovOp(known_value, destination=U).destination
     assert get_constant_value(moved_once) == IntegerAttr(42, si32)
-    moved_twice = x86.DS_MovOp(known_value, destination=U).destination
+    moved_twice = x86.ops.DS_MovOp(known_value, destination=U).destination
     assert get_constant_value(moved_twice) == IntegerAttr(42, si32)
 
     block = Block(arg_types=(U,))
@@ -456,7 +473,7 @@ def test_effect_traits():
     unknown_effects_ops = {op for op in operations if op not in effects_ops}
 
     # Sentinels to remind us to update this test when updating the dialect
-    assert len(effects_ops) == 146
+    assert len(effects_ops) == 163
     assert unknown_effects_ops == {
         x86.ops.LabelOp,
         x86.ops.DirectiveOp,
@@ -487,7 +504,7 @@ def test_effect_traits():
     }
     no_effects_ops = {op for op in effects_ops if op.has_trait(NoMemoryEffect)}
 
-    assert len(register_effects_ops) == 142
+    assert len(register_effects_ops) == 159
     assert memory_read_effects_ops == {
         x86.ops.DM_LeaOp,
         x86.ops.DM_MovOp,
@@ -497,6 +514,8 @@ def test_effect_traits():
         x86.ops.DM_VmovapsOp,
         x86.ops.DM_VmovupdOp,
         x86.ops.DM_VmovupsOp,
+        x86.ops.DM_VmovsdOp,
+        x86.ops.DM_VmovssOp,
         x86.ops.DMI_ImulOp,
         x86.ops.DMK_VmovapdOp,
         x86.ops.DMK_VmovapsOp,
@@ -570,3 +589,57 @@ def test_effect_traits():
         x86.ops.GetMaskRegisterOp,
         x86.ops.GetRegisterOp,
     }
+
+
+@pytest.mark.parametrize("OpClass", [x86.ops.DS_Vmovdqu64Op, x86.ops.DS_Vcvtps2dqOp])
+@pytest.mark.parametrize(
+    "register_type",
+    [
+        x86.registers.SSERegisterType,
+        x86.registers.AVX2RegisterType,
+        x86.registers.AVX512RegisterType,
+    ],
+)
+def test_ds_vops(
+    OpClass: type[
+        x86.ops.DS_Operation[
+            x86.registers.X86VectorRegisterType, x86.registers.X86VectorRegisterType
+        ]
+    ],
+    register_type: type[x86.registers.X86VectorRegisterType],
+):
+    source = create_ssa_value(register_type.from_index(1))
+    op = OpClass(source, destination=register_type.from_index(0))
+    op.verify()
+    assert op.source is source
+    assert op.destination.type == register_type.from_index(0)
+
+
+@pytest.mark.parametrize(
+    "register_type", [x86.registers.AVX2RegisterType, x86.registers.AVX512RegisterType]
+)
+@pytest.mark.parametrize("immediate", [0, 1, 3, 255])
+def test_vinsertf32x4(
+    register_type: type[
+        x86.registers.AVX2RegisterType | x86.registers.AVX512RegisterType
+    ],
+    immediate: int,
+):
+    source0 = create_ssa_value(register_type.from_index(1))
+    source1 = create_ssa_value(x86.registers.XMM2)
+    op = x86.ops.DSSI_Vinsertf32x4Op(
+        source0, source1, immediate, destination=register_type.from_index(0)
+    )
+    op.verify()
+    assert op.source0 is source0
+    assert op.source1 is source1
+    assert op.immediate == IntegerAttr(immediate, x86.ops.ui8)
+
+
+@pytest.mark.parametrize("immediate", [0, 31, 32, 255])
+def test_vpslld_immediate(immediate: int):
+    op = x86.ops.DSI_VpslldOp(
+        create_ssa_value(x86.registers.ZMM1), immediate, destination=x86.registers.ZMM0
+    )
+    op.verify()
+    assert op.immediate == IntegerAttr(immediate, x86.ops.ui8)

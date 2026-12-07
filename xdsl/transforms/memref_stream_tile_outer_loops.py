@@ -41,9 +41,7 @@ def insert_subview(
     `upper_bounds` the new shape.
     Any new operations should be inserted at `location`.
     """
-    name_hint_prefix = (
-        memref_val.name_hint + "_" if memref_val.name_hint is not None else ""
-    )
+    name_hint_prefix = memref_val.name_hint + "_" if memref_val.name_hint else ""
     apply_ops = tuple(
         affine.ApplyOp(
             dim_offsets,
@@ -68,7 +66,7 @@ def insert_subview(
     dest_shape = tuple(max_index + 1 for max_index in dest_max_indices)
 
     source_type = memref_val.type
-    if not isinstance(source_type, memref.MemRefType):
+    if not isinstance(source_type, MemRefType):
         raise DiagnosticException("Cannot create subview from non-memref type")
     source_type = cast(MemRefType, source_type)
     layout_attr = source_type.layout

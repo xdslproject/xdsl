@@ -513,6 +513,9 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
     %6 = llvm.fpext %arg3 : f32 to f64
     %7 = llvm.sitofp %arg0 : i32 to f32
     %8 = llvm.fptrunc %6 : f64 to f32
+    %9 = llvm.uitofp %arg0 : i32 to f32
+    %10 = llvm.fptosi %arg3 : f32 to i32
+    %11 = llvm.fptoui %arg3 : f32 to i64
     llvm.return %8 : f32
   }
 
@@ -528,7 +531,51 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK-NEXT:   [[EXT:%.+]] = fpext float %".4" to double
   // CHECK-NEXT:   {{%.+}} = sitofp i32 %".1" to float
   // CHECK-NEXT:   [[TRUNC:%.+]] = fptrunc double [[EXT]] to float
+  // CHECK-NEXT:   {{%.+}} = uitofp i32 %".1" to float
+  // CHECK-NEXT:   {{%.+}} = fptosi float %".4" to i32
+  // CHECK-NEXT:   {{%.+}} = fptoui float %".4" to i64
   // CHECK-NEXT:   ret float [[TRUNC]]
+  // CHECK-NEXT: }
+
+  llvm.func @casts_vector(
+      %arg0: vector<4xi32>,
+      %arg1: vector<4xi64>,
+      %arg2: vector<4x!llvm.ptr>,
+      %arg3: vector<4xf32>
+  ) -> vector<4xf32> {
+    %trunc = llvm.trunc %arg1 : vector<4xi64> to vector<4xi32>
+    %zext = llvm.zext %arg0 : vector<4xi32> to vector<4xi64>
+    %sext = llvm.sext %arg0 : vector<4xi32> to vector<4xi64>
+    %ptrtoint = llvm.ptrtoint %arg2 : vector<4x!llvm.ptr> to vector<4xi64>
+    %inttoptr = llvm.inttoptr %arg1 : vector<4xi64> to vector<4x!llvm.ptr>
+    %bitcast_i = llvm.bitcast %arg1 : vector<4xi64> to vector<4xf64>
+    %bitcast_f = llvm.bitcast %arg3 : vector<4xf32> to vector<4xi32>
+    %fpext = llvm.fpext %arg3 : vector<4xf32> to vector<4xf64>
+    %sitofp = llvm.sitofp %arg0 : vector<4xi32> to vector<4xf32>
+    %fptrunc = llvm.fptrunc %fpext : vector<4xf64> to vector<4xf32>
+    %uitofp = llvm.uitofp %arg0 : vector<4xi32> to vector<4xf32>
+    %fptosi = llvm.fptosi %arg3 : vector<4xf32> to vector<4xi32>
+    %fptoui = llvm.fptoui %arg3 : vector<4xf32> to vector<4xi64>
+    llvm.return %fptrunc : vector<4xf32>
+  }
+
+  // CHECK: define <4 x float> @"casts_vector"(<4 x i32> %".1", <4 x i64> %".2", <4 x ptr> %".3", <4 x float> %".4")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: {{.[0-9]+}}:
+  // CHECK-NEXT:   {{%.+}} = trunc <4 x i64> %".2" to <4 x i32>
+  // CHECK-NEXT:   {{%.+}} = zext <4 x i32> %".1" to <4 x i64>
+  // CHECK-NEXT:   {{%.+}} = sext <4 x i32> %".1" to <4 x i64>
+  // CHECK-NEXT:   {{%.+}} = ptrtoint <4 x ptr> %".3" to <4 x i64>
+  // CHECK-NEXT:   {{%.+}} = inttoptr <4 x i64> %".2" to <4 x ptr>
+  // CHECK-NEXT:   {{%.+}} = bitcast <4 x i64> %".2" to <4 x double>
+  // CHECK-NEXT:   {{%.+}} = bitcast <4 x float> %".4" to <4 x i32>
+  // CHECK-NEXT:   {{%.+}} = fpext <4 x float> %".4" to <4 x double>
+  // CHECK-NEXT:   {{%.+}} = sitofp <4 x i32> %".1" to <4 x float>
+  // CHECK-NEXT:   [[FPTRUNC:%.+]] = fptrunc <4 x double> {{%.+}} to <4 x float>
+  // CHECK-NEXT:   {{%.+}} = uitofp <4 x i32> %".1" to <4 x float>
+  // CHECK-NEXT:   {{%.+}} = fptosi <4 x float> %".4" to <4 x i32>
+  // CHECK-NEXT:   {{%.+}} = fptoui <4 x float> %".4" to <4 x i64>
+  // CHECK-NEXT:   ret <4 x float> [[FPTRUNC]]
   // CHECK-NEXT: }
 
   llvm.func @casts_with_flags(%arg0: i32, %arg1: i64) {
@@ -542,6 +589,10 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
     %zext_none = llvm.zext %arg0 : i32 to i64
     %zext_nneg = llvm.zext nneg %arg0 : i32 to i64
 
+    // llvm.UIToFPOp with nneg flag
+    %uitofp_none = llvm.uitofp %arg0 : i32 to f32
+    %uitofp_nneg = llvm.uitofp nneg %arg0 : i32 to f32
+
     llvm.return
   }
 
@@ -554,6 +605,8 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK-NEXT:   {{%.+}} = trunc {{(nsw nuw|nuw nsw)}} i64 %".2" to i32
   // CHECK-NEXT:   {{%.+}} = zext i32 %".1" to i64
   // CHECK-NEXT:   {{%.+}} = zext nneg i32 %".1" to i64
+  // CHECK-NEXT:   {{%.+}} = uitofp i32 %".1" to float
+  // CHECK-NEXT:   {{%.+}} = uitofp nneg i32 %".1" to float
 
   // void gep_constant(int (*ptr)[10]) {
   //   int* result = &ptr[1][2];
@@ -650,6 +703,8 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   llvm.func @fcmp_op(%arg0: f32, %arg1: f32) {
     %0 = llvm.fcmp "oeq" %arg0, %arg1 : f32
     %1 = llvm.fcmp "ult" %arg0, %arg1 : f32
+    %2 = llvm.fcmp "_false" %arg0, %arg1 : f32
+    %3 = llvm.fcmp "_true" %arg0, %arg1 : f32
     llvm.return
   }
 
@@ -658,6 +713,8 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK-NEXT: {{.[0-9]+}}:
   // CHECK-NEXT:   {{%.+}} = fcmp oeq float %".1", %".2"
   // CHECK-NEXT:   {{%.+}} = fcmp ult float %".1", %".2"
+  // CHECK-NEXT:   {{%.+}} = fcmp false float %".1", %".2"
+  // CHECK-NEXT:   {{%.+}} = fcmp true float %".1", %".2"
   // CHECK-NEXT:   ret void
   // CHECK-NEXT: }
 
@@ -730,7 +787,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"maxnum_op"(float %".1", float %".2")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.maxnum"(float %".1", float %".2")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.maxnum.f32"(float %".1", float %".2")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -742,8 +799,80 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"minnum_op"(float %".1", float %".2")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.minnum"(float %".1", float %".2")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.minnum.f32"(float %".1", float %".2")
   // CHECK-NEXT:   ret float %"[[RES]]"
+  // CHECK-NEXT: }
+
+  llvm.func @maximum_op(%arg0: f32, %arg1: f32) -> f32 {
+    %0 = llvm.intr.maximum(%arg0, %arg1) : (f32, f32) -> f32
+    llvm.return %0 : f32
+  }
+
+  // CHECK: define float @"maximum_op"(float %".1", float %".2")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.maximum.f32"(float %".1", float %".2")
+  // CHECK-NEXT:   ret float %"[[RES]]"
+  // CHECK-NEXT: }
+
+  llvm.func @minimum_op(%arg0: f64, %arg1: f64) -> f64 {
+    %0 = llvm.intr.minimum(%arg0, %arg1) : (f64, f64) -> f64
+    llvm.return %0 : f64
+  }
+
+  // CHECK: define double @"minimum_op"(double %".1", double %".2")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call double @"llvm.minimum.f64"(double %".1", double %".2")
+  // CHECK-NEXT:   ret double %"[[RES]]"
+  // CHECK-NEXT: }
+
+  llvm.func @smax_op(%arg0: i32, %arg1: i32) -> i32 {
+    %0 = llvm.intr.smax(%arg0, %arg1) : (i32, i32) -> i32
+    llvm.return %0 : i32
+  }
+
+  // CHECK: define i32 @"smax_op"(i32 %".1", i32 %".2")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call i32 @"llvm.smax.i32"(i32 %".1", i32 %".2")
+  // CHECK-NEXT:   ret i32 %"[[RES]]"
+  // CHECK-NEXT: }
+
+  llvm.func @smin_op(%arg0: i64, %arg1: i64) -> i64 {
+    %0 = llvm.intr.smin(%arg0, %arg1) : (i64, i64) -> i64
+    llvm.return %0 : i64
+  }
+
+  // CHECK: define i64 @"smin_op"(i64 %".1", i64 %".2")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call i64 @"llvm.smin.i64"(i64 %".1", i64 %".2")
+  // CHECK-NEXT:   ret i64 %"[[RES]]"
+  // CHECK-NEXT: }
+
+  llvm.func @umax_op(%arg0: i8, %arg1: i8) -> i8 {
+    %0 = llvm.intr.umax(%arg0, %arg1) : (i8, i8) -> i8
+    llvm.return %0 : i8
+  }
+
+  // CHECK: define i8 @"umax_op"(i8 %".1", i8 %".2")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call i8 @"llvm.umax.i8"(i8 %".1", i8 %".2")
+  // CHECK-NEXT:   ret i8 %"[[RES]]"
+  // CHECK-NEXT: }
+
+  llvm.func @umin_op(%arg0: vector<4xi32>, %arg1: vector<4xi32>) -> vector<4xi32> {
+    %0 = llvm.intr.umin(%arg0, %arg1) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+    llvm.return %0 : vector<4xi32>
+  }
+
+  // CHECK: define <4 x i32> @"umin_op"(<4 x i32> %".1", <4 x i32> %".2")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call <4 x i32> @"llvm.umin.v4i32"(<4 x i32> %".1", <4 x i32> %".2")
+  // CHECK-NEXT:   ret <4 x i32> %"[[RES]]"
   // CHECK-NEXT: }
 
   llvm.func @pow_op(%arg0: f32, %arg1: f32) -> f32 {
@@ -754,7 +883,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"pow_op"(float %".1", float %".2")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.pow"(float %".1", float %".2")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.pow.f32"(float %".1", float %".2")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -766,7 +895,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"fabs_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.fabs"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.fabs.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -778,7 +907,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"fceil_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.ceil"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.ceil.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -790,7 +919,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"fsqrt_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.sqrt"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.sqrt.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -802,7 +931,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"ffloor_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.floor"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.floor.f32"(float %".1")
   llvm.func @fexp2_op(%arg0: f32) -> f32 {
     %0 = llvm.intr.exp2(%arg0) : (f32) -> f32
     llvm.return %0 : f32
@@ -811,7 +940,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"fexp2_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.exp2"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.exp2.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -823,7 +952,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"flog_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.log"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.log.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -835,7 +964,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"exp_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.exp"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.exp.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -847,7 +976,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"fsin_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.sin"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.sin.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -859,7 +988,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"fcos_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.cos"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.cos.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -871,7 +1000,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"flog2_op"(float %".1")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.log2"(float %".1")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.log2.f32"(float %".1")
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
@@ -883,8 +1012,30 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define float @"copysign_op"(float %".1", float %".2")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.copysign"(float %".1", float %".2")
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.copysign.f32"(float %".1", float %".2")
   // CHECK-NEXT:   ret float %"[[RES]]"
+  // CHECK-NEXT: }
+
+  llvm.func @overloaded_intrinsics(%arg0: f32, %arg1: f64, %arg2: vector<4xf32>, %arg3: i32, %arg4: i64) {
+    %0 = llvm.intr.sqrt(%arg0) : (f32) -> f32
+    %1 = llvm.intr.sqrt(%arg1) : (f64) -> f64
+    %2 = llvm.intr.sqrt(%arg2) : (vector<4xf32>) -> vector<4xf32>
+    %3 = llvm.intr.sqrt(%0) : (f32) -> f32
+    %4 = llvm.intr.smax(%arg3, %arg3) : (i32, i32) -> i32
+    %5 = llvm.intr.smax(%arg4, %arg4) : (i64, i64) -> i64
+    llvm.return
+  }
+
+  // CHECK: define void @"overloaded_intrinsics"(float %".1", double %".2", <4 x float> %".3", i32 %".4", i64 %".5")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[SQRT_F32:.\d+]]" = call float @"llvm.sqrt.f32"(float %".1")
+  // CHECK-NEXT:   %"{{.\d+}}" = call double @"llvm.sqrt.f64"(double %".2")
+  // CHECK-NEXT:   %"{{.\d+}}" = call <4 x float> @"llvm.sqrt.v4f32"(<4 x float> %".3")
+  // CHECK-NEXT:   %"{{.\d+}}" = call float @"llvm.sqrt.f32"(float %"[[SQRT_F32]]")
+  // CHECK-NEXT:   %"{{.\d+}}" = call i32 @"llvm.smax.i32"(i32 %".4", i32 %".4")
+  // CHECK-NEXT:   %"{{.\d+}}" = call i64 @"llvm.smax.i64"(i64 %".5", i64 %".5")
+  // CHECK-NEXT:   ret void
   // CHECK-NEXT: }
 
   llvm.func @fneg_op(%arg0: f32) -> f32 {
@@ -954,7 +1105,7 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK: define void @"masked_store_op"(<4 x float> %".1", ptr %".2", <4 x i1> %".3")
   // CHECK-NEXT: {
   // CHECK-NEXT: [[ENTRY:.\d+]]:
-  // CHECK-NEXT:   call void @"llvm.masked.store"(<4 x float> %".1", ptr %".2", i32 16, <4 x i1> %".3")
+  // CHECK-NEXT:   call void @"llvm.masked.store.v4f32.p0"(<4 x float> %".1", ptr %".2", i32 16, <4 x i1> %".3")
   // CHECK-NEXT:   ret void
   // CHECK-NEXT: }
 

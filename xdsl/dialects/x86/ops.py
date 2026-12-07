@@ -57,6 +57,8 @@ from xdsl.dialects.builtin import (
     i64,
 )
 from xdsl.ir import (
+    Block,
+    OperandArg,
     Operation,
     OpResult,
     SSAValue,
@@ -68,11 +70,11 @@ from xdsl.irdl import (
     Successor,
     VarConstraint,
     VarOpResult,
-    attr_def,
-    base,
     irdl_op_definition,
+    irdl_to_attr_constraint,
     operand_def,
     opt_attr_def,
+    opt_operand_def,
     opt_prop_def,
     prop_def,
     result_def,
@@ -106,6 +108,7 @@ from .assembly import (
     print_type_pair,
 )
 from .registers import (
+    K0,
     RAX,
     RDX,
     RFLAGS,
@@ -132,6 +135,23 @@ si32: SI32 = IntegerType(32, Signedness.SIGNED)
 
 UI8: TypeAlias = IntegerType[Literal[8], Literal[Signedness.UNSIGNED]]
 ui8: UI8 = IntegerType(8, Signedness.UNSIGNED)
+
+
+def _verify_successor_args(operands: Sequence[SSAValue], successor: Block) -> None:
+    """
+    Check that the operands passed to a successor match its block arguments, in
+    number and in type.
+    """
+    if len(operands) != len(successor.args):
+        raise VerifyException(
+            f"Expected {len(successor.args)} successor operands to match the block "
+            f"arguments, got {len(operands)}"
+        )
+    for op_arg, block_arg in zip(operands, successor.args, strict=True):
+        if op_arg.type != block_arg.type:
+            raise VerifyException(
+                f"Block arg types must match {op_arg.type} {block_arg.type}"
+            )
 
 
 class X86AsmOperation(IRDLOperation, OneLineAssemblyPrintable, ABC):
@@ -212,20 +232,23 @@ class RS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     and one source register.
     """
 
-    register_in = operand_def(R1InvT)
-    register_out: OpResult[R1InvT] = result_def(R1InvT)
+    T: ClassVar = VarConstraint(
+        "T", irdl_to_attr_constraint(R1InvT, allow_type_var=True)
+    )
+
+    register_in = operand_def(T)
+    register_out: OpResult[R1InvT] = result_def(T)
 
     source = operand_def(R2InvT)
 
     assembly_format = (
-        "$register_in `,` $source attr-dict `:` "
-        "`(` type($register_in) `,` type($source) `)` `->` type($register_out)"
+        "$register_in `,` $source attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        register_in: Operation | SSAValue,
-        source: Operation | SSAValue,
+        register_in: OperandArg,
+        source: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         register_out: R1InvT | None = None,
@@ -262,13 +285,11 @@ class DS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     destination: OpResult[R1InvT] = result_def(R1InvT)
     source = operand_def(R2InvT)
 
-    assembly_format = (
-        "$source attr-dict `:` `(` type($source) `)` `->` type($destination)"
-    )
+    assembly_format = "$source attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        source: Operation | SSAValue,
+        source: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         destination: R1InvT,
@@ -300,14 +321,13 @@ class DSK_Operation(X86Instruction, ABC):
     z = opt_attr_def(UnitAttr)
 
     assembly_format = (
-        "$source `,` $mask_reg attr-dict `:` "
-        "`(` type($source) `,` type($mask_reg) `)` `->` type($destination)"
+        "$source `,` $mask_reg attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        source: Operation | SSAValue,
-        mask_reg: Operation | SSAValue,
+        source: OperandArg,
+        mask_reg: OperandArg,
         *,
         z: bool = False,
         comment: str | StringAttr | None = None,
@@ -343,7 +363,7 @@ class DK_Operation(X86Instruction, HasRegisterConstraints, ABC):
 
     def __init__(
         self,
-        source: Operation | SSAValue,
+        source: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         destination: GeneralRegisterType,
@@ -379,7 +399,7 @@ class KS_Operation(X86Instruction, HasRegisterConstraints, ABC):
 
     def __init__(
         self,
-        source: Operation | SSAValue,
+        source: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         destination: AVX512MaskRegisterType,
@@ -407,12 +427,14 @@ class R_Operation(X86Instruction, ABC, Generic[R1InvT]):
     A base class for x86 operations that have one register that is read and written to.
     """
 
-    register_in = operand_def(R1InvT)
-    register_out: OpResult[R1InvT] = result_def(R1InvT)
-
-    assembly_format = (
-        "$register_in attr-dict `:` `(` type($register_in) `)` `->` type($register_out)"
+    T: ClassVar = VarConstraint(
+        "T", irdl_to_attr_constraint(R1InvT, allow_type_var=True)
     )
+
+    register_in = operand_def(T)
+    register_out: OpResult[R1InvT] = result_def(T)
+
+    assembly_format = "$register_in attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
@@ -446,23 +468,24 @@ class RM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     memory access with an optional offset.
     """
 
-    register_in = operand_def(R1InvT)
-    register_out: OpResult[R1InvT] = result_def(R1InvT)
+    T: ClassVar = VarConstraint(
+        "T", irdl_to_attr_constraint(R1InvT, allow_type_var=True)
+    )
+
+    register_in = operand_def(T)
+    register_out: OpResult[R1InvT] = result_def(T)
 
     memory = operand_def(R2InvT)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
 
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "$register_in `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($register_in) `,` type($memory) `)` `->` type($register_out)"
-    )
+    assembly_format = "$register_in `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        register_in: Operation | SSAValue,
-        memory: Operation | SSAValue,
+        register_in: OperandArg,
+        memory: OperandArg,
         memory_offset: int | IntegerAttr[I64],
         *,
         comment: str | StringAttr | None = None,
@@ -478,8 +501,10 @@ class RM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
 
         super().__init__(
             operands=[register_in, memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[register_out],
@@ -509,11 +534,15 @@ class DM_OperationHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
 class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     """
     A base class for x86 operations that load from memory into a destination register.
+    The address is either a base register plus an offset, or a RIP-relative symbol
+    plus an offset. RIP is implicit and does not participate in register allocation.
     """
 
     destination: OpResult[R1InvT] = result_def(R1InvT)
-    memory = operand_def(R2InvT)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory = opt_operand_def(R2InvT)
+    memory_symbol = prop_def(StringAttr, default_value=StringAttr(""))
+    """An assembly symbol, or the empty string when using a base register."""
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
 
     traits = traits_def(
         DM_OperationHasCanonicalizationPatterns(),
@@ -521,15 +550,16 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     )
 
     assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "functional-type($memory, $destination)"
+        "` ` `[` ($memory^)? (`rip` `+` $memory_symbol^)? "
+        "(`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
-        memory_offset: int | IntegerAttr,
+        memory: OperandArg | None = None,
+        memory_offset: int | IntegerAttr = 0,
         *,
+        memory_symbol: str | StringAttr = "",
         comment: str | StringAttr | None = None,
         destination: R1InvT,
     ):
@@ -537,17 +567,34 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
             memory_offset = IntegerAttr(memory_offset, i64)
         if isinstance(comment, str):
             comment = StringAttr(comment)
+        if isinstance(memory_symbol, str):
+            memory_symbol = StringAttr(memory_symbol)
         super().__init__(
             operands=[memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+                "memory_symbol": memory_symbol,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[destination],
         )
 
+    def verify_(self) -> None:
+        if (self.memory is None) == (not self.memory_symbol.data):
+            raise VerifyException(
+                "Expected either a base register or a RIP-relative symbol"
+            )
+
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
-        memory_access = memory_access_str(self.memory, self.memory_offset)
+        if self.memory_symbol.data:
+            offset = self.memory_offset.value.data
+            suffix = f"{offset:+d}" if offset else ""
+            memory_access = f"[rip+{self.memory_symbol.data}{suffix}]"
+        else:
+            assert self.memory is not None
+            memory_access = memory_access_str(self.memory, self.memory_offset)
         destination = assembly_arg_str(reg(self.destination))
         return (destination, memory_access)
 
@@ -562,21 +609,18 @@ class DMK_Operation(X86Instruction, ABC, Generic[R1InvT]):
 
     destination = result_def(X86VectorRegisterType)
     memory = operand_def(R1InvT)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
     mask_reg = operand_def(AVX512MaskRegisterType)
     z = opt_attr_def(UnitAttr)
 
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "`[` $memory (`+` $memory_offset^)? `]` `,` $mask_reg attr-dict `:` "
-        "`(` type($memory) `,` type($mask_reg) `)` `->` type($destination)"
-    )
+    assembly_format = "`[` $memory (`+` $memory_offset^)? `]` `,` $mask_reg attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
-        mask_reg: Operation | SSAValue,
+        memory: OperandArg,
+        mask_reg: OperandArg,
         memory_offset: int | IntegerAttr,
         *,
         z: bool = False,
@@ -590,8 +634,10 @@ class DMK_Operation(X86Instruction, ABC, Generic[R1InvT]):
 
         super().__init__(
             operands=(memory, mask_reg),
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "z": UnitAttr() if z else None,
                 "comment": comment,
             },
@@ -612,10 +658,10 @@ class DI_Operation(X86Instruction, ABC, Generic[R1InvT]):
 
     # In the future, we should look into the legal bitwidths in the binary
     # representation.
-    immediate = attr_def(IntegerAttr[SI32])
+    immediate = prop_def(IntegerAttr[SI32])
     destination: OpResult[R1InvT] = result_def(R1InvT)
 
-    assembly_format = "$immediate attr-dict `:` `(` `)` `->` type($destination)"
+    assembly_format = "$immediate attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
@@ -630,8 +676,10 @@ class DI_Operation(X86Instruction, ABC, Generic[R1InvT]):
             comment = StringAttr(comment)
 
         super().__init__(
-            attributes={
+            properties={
                 "immediate": immediate,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[destination],
@@ -647,21 +695,24 @@ class RI_Operation(X86Instruction, ABC, Generic[R1InvT]):
     and an immediate value.
     """
 
-    register_in = operand_def(R1InvT)
-    register_out: OpResult[R1InvT] = result_def(R1InvT)
+    T: ClassVar = VarConstraint(
+        "T", irdl_to_attr_constraint(R1InvT, allow_type_var=True)
+    )
+
+    register_in = operand_def(T)
+    register_out: OpResult[R1InvT] = result_def(T)
 
     # In the future, we should look into the legal bitwidths in the binary
     # representation.
-    immediate = attr_def(IntegerAttr[SI32])
+    immediate = prop_def(IntegerAttr[SI32])
 
     assembly_format = (
-        "$register_in `,` $immediate attr-dict `:` "
-        "`(` type($register_in) `)` `->` type($register_out)"
+        "$register_in `,` $immediate attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        register_in: Operation | SSAValue,
+        register_in: OperandArg,
         immediate: int | IntegerAttr[SI32],
         *,
         comment: str | StringAttr | None = None,
@@ -677,8 +728,10 @@ class RI_Operation(X86Instruction, ABC, Generic[R1InvT]):
 
         super().__init__(
             operands=[register_in],
-            attributes={
+            properties={
                 "immediate": immediate,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[register_out],
@@ -708,7 +761,7 @@ class MS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     """
 
     memory = operand_def(R1InvT)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
     source = operand_def(R2InvT)
 
     traits = traits_def(
@@ -716,15 +769,12 @@ class MS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
         MemoryWriteEffect(),
     )
 
-    assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $source attr-dict `:` "
-        "`(` type($memory) `,` type($source) `)` `->` `(` `)`"
-    )
+    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $source attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
-        source: Operation | SSAValue,
+        memory: OperandArg,
+        source: OperandArg,
         memory_offset: int | IntegerAttr[I64],
         *,
         comment: str | StringAttr | None = None,
@@ -736,8 +786,10 @@ class MS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
 
         super().__init__(
             operands=[memory, source],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[],
@@ -750,10 +802,10 @@ class MS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
 
 class MSK_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     """
-    A base class for x86 AVX512 operations that have one destination register that is
-    written to, a memory operand (with optional offset), a source register, and a mask
-    register. The z attribute enables zero-masking, which sets the elements of the
-    destination register to zero where the mask is zero.
+    A base class for x86 AVX512 masked stores with a memory operand (with optional
+    offset), a source register, and a mask register.
+    Masked-off memory elements are unchanged.
+    Stores do not support zero-masking.
 
     Typical usage: [m+offset]{k} := s
     where [m+offset] is the memory location addressed by the base register and offset,
@@ -761,26 +813,24 @@ class MSK_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     """
 
     memory = operand_def(R1InvT)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
     source = operand_def(R2InvT)
     mask_reg = operand_def(AVX512MaskRegisterType)
-    z = opt_attr_def(UnitAttr)
 
     traits = traits_def(MemoryWriteEffect())
 
     assembly_format = (
         "`[` $memory (`+` $memory_offset^)? `]` `,` $source `,` $mask_reg attr-dict `:` "
-        "`(` type($memory) `,` type($source) `,` type($mask_reg) `)` `->` `(` `)`"
+        "functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
-        source: Operation | SSAValue,
-        mask_reg: Operation | SSAValue,
+        memory: OperandArg,
+        source: OperandArg,
+        mask_reg: OperandArg,
         memory_offset: int | IntegerAttr,
         *,
-        z: bool = False,
         comment: str | StringAttr | None = None,
     ):
         if isinstance(memory_offset, int):
@@ -790,16 +840,17 @@ class MSK_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
 
         super().__init__(
             operands=[memory, source, mask_reg],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
-                "z": UnitAttr() if z else None,
+            },
+            attributes={
                 "comment": comment,
             },
         )
 
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
         masked_mem = masked_memory_access_str(
-            self.memory, self.memory_offset, self.mask_reg, self.z
+            self.memory, self.memory_offset, self.mask_reg
         )
         return (masked_mem, reg(self.source))
 
@@ -813,19 +864,16 @@ class MI_Operation(X86Instruction, ABC, Generic[R1InvT]):
     memory = operand_def(R1InvT)
     # In the future, we should look into the legal bitwidths in the binary
     # representation.
-    memory_offset = attr_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
-    immediate = attr_def(IntegerAttr[SI32])
+    memory_offset = prop_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
+    immediate = prop_def(IntegerAttr[SI32])
 
     traits = traits_def(MemoryReadEffect(), MemoryWriteEffect())
 
-    assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $immediate attr-dict `:` "
-        "`(` type($memory) `)` `->` `(` `)`"
-    )
+    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $immediate attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
+        memory: OperandArg,
         memory_offset: int | IntegerAttr[SI64],
         immediate: int | IntegerAttr[SI32],
         *,
@@ -840,9 +888,11 @@ class MI_Operation(X86Instruction, ABC, Generic[R1InvT]):
 
         super().__init__(
             operands=[memory],
-            attributes={
+            properties={
                 "immediate": immediate,
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[],
@@ -864,16 +914,15 @@ class DSI_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     source = operand_def(R2InvT)
     # In the future, we should look into the legal bitwidths in the binary
     # representation.
-    immediate = attr_def(IntegerAttr[SI32])
+    immediate = prop_def(IntegerAttr[SI32])
 
     assembly_format = (
-        "$source `,` $immediate attr-dict `:` "
-        "`(` type($source) `)` `->` type($destination)"
+        "$source `,` $immediate attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        source: Operation | SSAValue,
+        source: OperandArg,
         immediate: int | IntegerAttr[SI32],
         *,
         comment: str | StringAttr | None = None,
@@ -886,8 +935,10 @@ class DSI_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
 
         super().__init__(
             operands=[source],
-            attributes={
+            properties={
                 "immediate": immediate,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[destination],
@@ -908,12 +959,12 @@ class DSI8_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     immediate = prop_def(IntegerAttr[UI8])
 
     assembly_format = (
-        "$source `,` $immediate attr-dict `:` functional-type($source, $destination)"
+        "$source `,` $immediate attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        source: Operation | SSAValue,
+        source: OperandArg,
         immediate: int | IntegerAttr[UI8],
         *,
         comment: str | StringAttr | None = None,
@@ -949,18 +1000,15 @@ class DMI_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     memory = operand_def(R2InvT)
     # In the future, we should look into the legal bitwidths in the binary
     # representation.
-    memory_offset = attr_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
-    immediate = attr_def(IntegerAttr[SI32])
+    memory_offset = prop_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
+    immediate = prop_def(IntegerAttr[SI32])
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $immediate attr-dict `:` "
-        "`(` type($memory) `)` `->` type($destination)"
-    )
+    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $immediate attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
+        memory: OperandArg,
         immediate: int | IntegerAttr[SI32],
         memory_offset: int | IntegerAttr[SI64],
         *,
@@ -976,9 +1024,11 @@ class DMI_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
 
         super().__init__(
             operands=[memory],
-            attributes={
+            properties={
                 "immediate": immediate,
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[destination],
@@ -997,17 +1047,14 @@ class M_Operation(X86Instruction, ABC, Generic[R1InvT]):
     """
 
     memory = operand_def(R1InvT)
-    memory_offset = attr_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
+    memory_offset = prop_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
     traits = traits_def(MemoryWriteEffect(), MemoryReadEffect())
 
-    assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($memory) `)` `->` `(` `)`"
-    )
+    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
+        memory: OperandArg,
         memory_offset: int | IntegerAttr[SI64],
         *,
         comment: str | StringAttr | None = None,
@@ -1019,8 +1066,10 @@ class M_Operation(X86Instruction, ABC, Generic[R1InvT]):
 
         super().__init__(
             operands=[memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[],
@@ -1052,7 +1101,7 @@ class ConditionalJumpOperation(X86Instruction, ABC):
 
     def __init__(
         self,
-        rflags: Operation | SSAValue,
+        rflags: OperandArg,
         then_values: Sequence[SSAValue],
         else_values: Sequence[SSAValue],
         then_block: Successor,
@@ -1081,17 +1130,8 @@ class ConditionalJumpOperation(X86Instruction, ABC):
 
         # Types of arguments must match arg types of blocks
 
-        for op_arg, block_arg in zip(self.then_values, self.then_block.args):
-            if op_arg.type != block_arg.type:
-                raise VerifyException(
-                    f"Block arg types must match {op_arg.type} {block_arg.type}"
-                )
-
-        for op_arg, block_arg in zip(self.else_values, self.else_block.args):
-            if op_arg.type != block_arg.type:
-                raise VerifyException(
-                    f"Block arg types must match {op_arg.type} {block_arg.type}"
-                )
+        _verify_successor_args(self.then_values, self.then_block)
+        _verify_successor_args(self.else_values, self.else_block)
 
         # The else block must be the one immediately following this one
 
@@ -1165,21 +1205,22 @@ class RSS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
     and two source registers.
     """
 
-    register_in = operand_def(R1InvT)
-    register_out: OpResult[R1InvT] = result_def(R1InvT)
+    T: ClassVar = VarConstraint(
+        "T", irdl_to_attr_constraint(R1InvT, allow_type_var=True)
+    )
+
+    register_in = operand_def(T)
+    register_out: OpResult[R1InvT] = result_def(T)
     source1 = operand_def(R2InvT)
     source2 = operand_def(R3InvT)
 
-    assembly_format = (
-        "$register_in `,` $source1 `,` $source2 attr-dict `:` "
-        "`(` type($register_in) `,` type($source1) `,` type($source2) `)` `->` type($register_out)"
-    )
+    assembly_format = "$register_in `,` $source1 `,` $source2 attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
         register_in: SSAValue[R1InvT],
-        source1: Operation | SSAValue,
-        source2: Operation | SSAValue,
+        source1: OperandArg,
+        source2: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         register_out: R1InvT | None = None,
@@ -1219,7 +1260,7 @@ class RSSK_Operation(X86Instruction, ABC):
     bit in the mask is zero.
     """
 
-    T: ClassVar[VarConstraint] = VarConstraint("T", base(X86VectorRegisterType))
+    T: ClassVar[VarConstraint] = VarConstraint.get("T", X86VectorRegisterType)
 
     register_in = operand_def(T)
     register_out = result_def(T)
@@ -1228,17 +1269,14 @@ class RSSK_Operation(X86Instruction, ABC):
     mask_reg = operand_def(AVX512MaskRegisterType)
     z = opt_attr_def(UnitAttr)
 
-    assembly_format = (
-        "$register_in `,` $source1 `,` $source2 `,` $mask_reg attr-dict `:` "
-        "`(` type($register_in) `,` type($source1) `,` type($source2) `,` type($mask_reg) `)` `->` type($register_out)"
-    )
+    assembly_format = "$register_in `,` $source1 `,` $source2 `,` $mask_reg attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
         register_in: SSAValue[R1InvT],
-        source1: Operation | SSAValue,
-        source2: Operation | SSAValue,
-        mask_reg: Operation | SSAValue,
+        source1: OperandArg,
+        source2: OperandArg,
+        mask_reg: OperandArg,
         *,
         z: bool = False,
         comment: str | StringAttr | None = None,
@@ -1282,8 +1320,7 @@ class DSS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
     source2 = operand_def(R3InvT)
 
     assembly_format = (
-        "$source1 `,` $source2 attr-dict `:` "
-        "`(` type($source1) `,` type($source2) `)` `->` type($destination)"
+        "$source1 `,` $source2 attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
@@ -1314,6 +1351,41 @@ class DSS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
         )
 
 
+class DSSK_Operation(X86Instruction, ABC):
+    """A destination, two vector sources, and a mask selection input."""
+
+    destination = result_def(X86VectorRegisterType)
+    source1 = operand_def(X86VectorRegisterType)
+    source2 = operand_def(X86VectorRegisterType)
+    mask_reg = operand_def(AVX512MaskRegisterType)
+
+    assembly_format = "$source1 `,` $source2 `,` $mask_reg attr-dict `:` functional-type(operands, results)"
+
+    def __init__(
+        self,
+        source1: OperandArg,
+        source2: OperandArg,
+        mask_reg: OperandArg,
+        *,
+        comment: str | StringAttr | None = None,
+        destination: X86VectorRegisterType,
+    ):
+        if isinstance(comment, str):
+            comment = StringAttr(comment)
+        super().__init__(
+            operands=[source1, source2, mask_reg],
+            attributes={"comment": comment},
+            result_types=[destination],
+        )
+
+    def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
+        return (
+            masked_source_str(self.destination, self.mask_reg, None),
+            reg(self.source1),
+            reg(self.source2),
+        )
+
+
 class DSM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
     """
     A base class for x86 operations that have one destination register, one source
@@ -1323,19 +1395,16 @@ class DSM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
     destination: OpResult[R1InvT] = result_def(R1InvT)
     source = operand_def(R2InvT)
     memory = operand_def(R3InvT)
-    memory_offset = attr_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
+    memory_offset = prop_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
 
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "$source `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($source) `,` type($memory) `)` `->` type($destination)"
-    )
+    assembly_format = "$source `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        source: Operation | SSAValue,
-        memory: Operation | SSAValue,
+        source: OperandArg,
+        memory: OperandArg,
         memory_offset: int | IntegerAttr[SI64],
         *,
         comment: str | StringAttr | None = None,
@@ -1348,8 +1417,10 @@ class DSM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
 
         super().__init__(
             operands=[source, memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[destination],
@@ -1360,65 +1431,6 @@ class DSM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
         return reg(self.destination), reg(self.source), memory_access
 
 
-class RSM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R4InvT]):
-    """
-    A base class for x86 operations that have one register that is read and written to,
-    one source register and one memory source operand.
-    """
-
-    register_in = operand_def(R1InvT)
-    register_out: OpResult[R1InvT] = result_def(R1InvT)
-    source1 = operand_def(R2InvT)
-    memory = operand_def(R4InvT)
-    memory_offset = attr_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
-
-    traits = traits_def(MemoryReadEffect())
-
-    assembly_format = (
-        "$register_in `,` $source1 `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($register_in) `,` type($source1) `,` type($memory) `)` "
-        "`->` type($register_out)"
-    )
-
-    def __init__(
-        self,
-        register_in: SSAValue[R1InvT],
-        source1: Operation | SSAValue,
-        memory: Operation | SSAValue,
-        memory_offset: int | IntegerAttr[SI64],
-        *,
-        comment: str | StringAttr | None = None,
-        register_out: R1InvT | None = None,
-    ):
-        if isinstance(memory_offset, int):
-            memory_offset = IntegerAttr(memory_offset, si64)
-        if isinstance(comment, str):
-            comment = StringAttr(comment)
-
-        if register_out is None:
-            register_out = register_in.type
-
-        super().__init__(
-            operands=[register_in, source1, memory],
-            attributes={
-                "memory_offset": memory_offset,
-                "comment": comment,
-            },
-            result_types=[register_out],
-        )
-
-    def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
-        memory_access = memory_access_str(self.memory, self.memory_offset)
-        src1 = reg(self.source1)
-        destination = reg(self.register_in)
-        return destination, src1, memory_access
-
-    def get_register_constraints(self) -> RegisterConstraints:
-        return RegisterConstraints(
-            (self.source1, self.memory), (), ((self.register_in, self.register_out),)
-        )
-
-
 class RSMB_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R4InvT]):
     """
     A base class for x86 operations that have one register that is read and written to,
@@ -1426,26 +1438,29 @@ class RSMB_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R4InvT]):
     set, the memory operand uses EVEX broadcast encoding.
     """
 
-    register_in = operand_def(R1InvT)
-    register_out: OpResult[R1InvT] = result_def(R1InvT)
+    T: ClassVar = VarConstraint(
+        "T", irdl_to_attr_constraint(R1InvT, allow_type_var=True)
+    )
+
+    register_in = operand_def(T)
+    register_out: OpResult[R1InvT] = result_def(T)
     source1 = operand_def(R2InvT)
     memory = operand_def(R4InvT)
-    memory_offset = attr_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
+    memory_offset = prop_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
     broadcast = opt_attr_def(UnitAttr)
 
     traits = traits_def(MemoryReadEffect())
 
     assembly_format = (
         "$register_in `,` $source1 `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($register_in) `,` type($source1) `,` type($memory) `)` "
-        "`->` type($register_out)"
+        "functional-type(operands, results)"
     )
 
     def __init__(
         self,
         register_in: SSAValue[R1InvT],
-        source1: Operation | SSAValue,
-        memory: Operation | SSAValue,
+        source1: OperandArg,
+        memory: OperandArg,
         memory_offset: int | IntegerAttr[SI64],
         *,
         broadcast: bool = False,
@@ -1462,8 +1477,10 @@ class RSMB_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R4InvT]):
 
         super().__init__(
             operands=[register_in, source1, memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "broadcast": UnitAttr() if broadcast else None,
                 "comment": comment,
             },
@@ -1516,17 +1533,14 @@ class DSSI_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
     destination: OpResult[R1InvT] = result_def(R1InvT)
     source0 = operand_def(R2InvT)
     source1 = operand_def(R3InvT)
-    immediate = attr_def(IntegerAttr[UI8])
+    immediate = prop_def(IntegerAttr[UI8])
 
-    assembly_format = (
-        "$source0 `,` $source1 `,` $immediate attr-dict "
-        "`:` `(` type($source0) `,` type($source1) `)` `->`  type($destination)"
-    )
+    assembly_format = "$source0 `,` $source1 `,` $immediate attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        source0: Operation | SSAValue,
-        source1: Operation | SSAValue,
+        source0: OperandArg,
+        source1: OperandArg,
         immediate: int | IntegerAttr[UI8],
         *,
         comment: str | StringAttr | None = None,
@@ -1539,8 +1553,10 @@ class DSSI_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
 
         super().__init__(
             operands=[source0, source1],
-            attributes={
+            properties={
                 "immediate": immediate,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[destination],
@@ -1748,14 +1764,13 @@ class S_PushOp(X86Instruction):
     source = operand_def(GeneralRegisterType)
 
     assembly_format = (
-        "$rsp_in `,` $source attr-dict `:` "
-        "`(` type($rsp_in) `,` type($source) `)` `->` type($rsp_out)"
+        "$rsp_in `,` $source attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        rsp_in: Operation | SSAValue,
-        source: Operation | SSAValue,
+        rsp_in: OperandArg,
+        source: OperandArg,
         *,
         comment: str | StringAttr | None = None,
     ):
@@ -1788,14 +1803,11 @@ class D_PopOp(X86Instruction):
     rsp_out = result_def(RSP)
     destination: OpResult[GeneralRegisterType] = result_def(GeneralRegisterType)
 
-    assembly_format = (
-        "$rsp_in attr-dict `:` "
-        "`(` type($rsp_in) `)` `->` `(` type($rsp_out) `,` type($destination) `)`"
-    )
+    assembly_format = "$rsp_in attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        rsp_in: Operation | SSAValue,
+        rsp_in: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         destination: X86RegisterType,
@@ -1889,17 +1901,13 @@ class S_IDivOp(X86Instruction):
     rdx_output = result_def(RDX)
     rax_output = result_def(RAX)
 
-    assembly_format = (
-        "$source `,` $rdx_input `,` $rax_input attr-dict `:` "
-        "`(` type($source) `,` type($rdx_input) `,` type($rax_input) `)` "
-        "`->` `(` type($rdx_output) `,` type($rax_output) `)`"
-    )
+    assembly_format = "$source `,` $rdx_input `,` $rax_input attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        source: Operation | SSAValue,
-        rdx_input: Operation | SSAValue,
-        rax_input: Operation | SSAValue,
+        source: OperandArg,
+        rdx_input: OperandArg,
+        rax_input: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         rdx_output: GeneralRegisterType,
@@ -1941,15 +1949,13 @@ class S_ImulOp(X86Instruction):
     rax_output = result_def(RAX)
 
     assembly_format = (
-        "$source `,` $rax_input attr-dict `:` "
-        "`(` type($source) `,` type($rax_input) `)` "
-        "`->` `(` type($rdx_output) `,` type($rax_output) `)`"
+        "$source `,` $rax_input attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        source: Operation | SSAValue,
-        rax_input: Operation | SSAValue,
+        source: OperandArg,
+        rax_input: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         rdx_output: GeneralRegisterType,
@@ -2371,19 +2377,16 @@ class M_PushOp(X86Instruction):
     rsp_out = result_def(RSP)
 
     memory = operand_def(X86RegisterType)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
 
     traits = traits_def(MemoryWriteEffect())
 
-    assembly_format = (
-        "$rsp_in `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($rsp_in) `,` type($memory) `)` `->` type($rsp_out)"
-    )
+    assembly_format = "$rsp_in `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        rsp_in: Operation | SSAValue,
-        memory: Operation | SSAValue,
+        rsp_in: OperandArg,
+        memory: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         memory_offset: int | IntegerAttr,
@@ -2396,8 +2399,10 @@ class M_PushOp(X86Instruction):
 
         super().__init__(
             operands=[rsp_in, memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[rsp_out],
@@ -2422,20 +2427,17 @@ class M_PopOp(X86Instruction):
 
     rsp_in = operand_def(RSP)
     memory = operand_def(GeneralRegisterType)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
     rsp_out = result_def(RSP)
 
     traits = traits_def(MemoryWriteEffect())
 
-    assembly_format = (
-        "$rsp_in `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($rsp_in) `,` type($memory) `)` `->` type($rsp_out)"
-    )
+    assembly_format = "$rsp_in `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        rsp_in: Operation | SSAValue,
-        memory: Operation | SSAValue,
+        rsp_in: OperandArg,
+        memory: OperandArg,
         *,
         comment: str | StringAttr | None = None,
         memory_offset: int | IntegerAttr,
@@ -2448,8 +2450,10 @@ class M_PopOp(X86Instruction):
 
         super().__init__(
             operands=[rsp_in, memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[rsp_out],
@@ -2523,7 +2527,7 @@ class M_IDivOp(X86Instruction):
     name = "x86.m.idiv"
 
     memory = operand_def(X86RegisterType)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
     rdx_in = operand_def(RDX)
     rdx_out = result_def(RDX)
     rax_in = operand_def(RAX)
@@ -2533,15 +2537,14 @@ class M_IDivOp(X86Instruction):
 
     assembly_format = (
         "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $rdx_in `,` $rax_in attr-dict `:` "
-        "`(` type($memory) `,` type($rdx_in) `,` type($rax_in) `)` "
-        "`->` `(` type($rdx_out) `,` type($rax_out) `)`"
+        "functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
-        rdx_in: Operation | SSAValue,
-        rax_in: Operation | SSAValue,
+        memory: OperandArg,
+        rdx_in: OperandArg,
+        rax_in: OperandArg,
         memory_offset: int | IntegerAttr,
         *,
         comment: str | StringAttr | None = None,
@@ -2555,8 +2558,10 @@ class M_IDivOp(X86Instruction):
 
         super().__init__(
             operands=[memory, rdx_in, rax_in],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[rdx_out, rax_out],
@@ -2579,7 +2584,7 @@ class M_ImulOp(X86Instruction):
     name = "x86.m.imul"
 
     memory = operand_def(GeneralRegisterType)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
 
     rdx_out = result_def(RDX)
     rax_in = operand_def(RAX)
@@ -2587,16 +2592,12 @@ class M_ImulOp(X86Instruction):
 
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $rax_in attr-dict `:` "
-        "`(` type($memory) `,` type($rax_in) `)` "
-        "`->` `(` type($rdx_out) `,` type($rax_out) `)`"
-    )
+    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $rax_in attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
-        rax_in: Operation | SSAValue,
+        memory: OperandArg,
+        rax_in: OperandArg,
         memory_offset: int | IntegerAttr,
         *,
         comment: str | StringAttr | None = None,
@@ -2610,8 +2611,10 @@ class M_ImulOp(X86Instruction):
 
         super().__init__(
             operands=[memory, rax_in],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[rdx_out, rax_out],
@@ -2630,7 +2633,7 @@ class LabelOp(X86AsmOperation, X86HasRegisterConstraints):
     """
 
     name = "x86.label"
-    label = attr_def(StringAttr)
+    label = prop_def(StringAttr)
     comment = opt_attr_def(StringAttr)
 
     assembly_format = "$label attr-dict"
@@ -2647,8 +2650,10 @@ class LabelOp(X86AsmOperation, X86HasRegisterConstraints):
             comment = StringAttr(comment)
 
         super().__init__(
-            attributes={
+            properties={
                 "label": label,
+            },
+            attributes={
                 "comment": comment,
             },
         )
@@ -2666,8 +2671,8 @@ class DirectiveOp(X86AsmOperation, X86HasRegisterConstraints):
 
     name = "x86.directive"
 
-    directive = attr_def(StringAttr)
-    value = attr_def(StringAttr)
+    directive = prop_def(StringAttr)
+    value = prop_def(StringAttr)
 
     assembly_format = "$directive $value attr-dict"
 
@@ -2682,7 +2687,7 @@ class DirectiveOp(X86AsmOperation, X86HasRegisterConstraints):
             value = StringAttr(value)
 
         super().__init__(
-            attributes={
+            properties={
                 "directive": directive,
                 "value": value,
             },
@@ -2690,7 +2695,7 @@ class DirectiveOp(X86AsmOperation, X86HasRegisterConstraints):
 
     def assembly_line(self) -> str | None:
         if self.value.data:
-            arg_str = assembly_arg_str(self.value.data)
+            arg_str = assembly_arg_str(self.value)
         else:
             arg_str = ""
 
@@ -2736,11 +2741,7 @@ class C_JmpOp(X86Instruction):
     def verify_(self) -> None:
         # Types of arguments must match arg types of blocks
 
-        for op_arg, block_arg in zip(self.block_values, self.successor.args):
-            if op_arg.type != block_arg.type:
-                raise VerifyException(
-                    f"Block arg types must match {op_arg.type} {block_arg.type}"
-                )
+        _verify_successor_args(self.block_values, self.successor)
 
         if not isinstance(self.successor.first_op, LabelOp):
             raise VerifyException(
@@ -2820,11 +2821,7 @@ class FallthroughOp(X86AsmOperation, X86HasRegisterConstraints):
     def verify_(self) -> None:
         # Types of arguments must match arg types of blocks
 
-        for op_arg, block_arg in zip(self.block_values, self.successor.args):
-            if op_arg.type != block_arg.type:
-                raise VerifyException(
-                    f"Block arg types must match {op_arg.type} {block_arg.type}"
-                )
+        _verify_successor_args(self.block_values, self.successor)
 
         if (parent := self.parent) is not None:
             if parent.next_block is not self.successor:
@@ -2875,14 +2872,13 @@ class SS_CmpOp(X86Instruction):
     result = result_def(RFLAGS)
 
     assembly_format = (
-        "$source1 `,` $source2 attr-dict `:` "
-        "`(` type($source1) `,` type($source2) `)` `->` type($result)"
+        "$source1 `,` $source2 attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        source1: Operation | SSAValue,
-        source2: Operation | SSAValue,
+        source1: OperandArg,
+        source2: OperandArg,
         *,
         comment: str | StringAttr | None = None,
     ):
@@ -2914,21 +2910,18 @@ class SM_CmpOp(X86Instruction):
 
     source = operand_def(GeneralRegisterType)
     memory = operand_def(GeneralRegisterType)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
 
     result = result_def(RFLAGS)
 
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "$source `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` "
-        "`(` type($source) `,` type($memory) `)` `->` type($result)"
-    )
+    assembly_format = "$source `,` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        source: Operation | SSAValue,
-        memory: Operation | SSAValue,
+        source: OperandArg,
+        memory: OperandArg,
         memory_offset: int | IntegerAttr,
         *,
         comment: str | StringAttr | None = None,
@@ -2940,8 +2933,10 @@ class SM_CmpOp(X86Instruction):
 
         super().__init__(
             operands=[source, memory],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[RFLAGS],
@@ -2964,17 +2959,17 @@ class SI_CmpOp(X86Instruction):
     name = "x86.si.cmp"
 
     source = operand_def(GeneralRegisterType)
-    immediate = attr_def(IntegerAttr[SI32])
+    immediate = prop_def(IntegerAttr[SI32])
 
     result = result_def(RFLAGS)
 
     assembly_format = (
-        "$source `,` $immediate attr-dict `:` `(` type($source) `)` `->` type($result)"
+        "$source `,` $immediate attr-dict `:` functional-type(operands, results)"
     )
 
     def __init__(
         self,
-        source: Operation | SSAValue,
+        source: OperandArg,
         immediate: int | IntegerAttr[SI32],
         *,
         comment: str | StringAttr | None = None,
@@ -2986,8 +2981,10 @@ class SI_CmpOp(X86Instruction):
 
         super().__init__(
             operands=[source],
-            attributes={
+            properties={
                 "immediate": immediate,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[RFLAGS],
@@ -3009,22 +3006,19 @@ class MS_CmpOp(X86Instruction):
     name = "x86.ms.cmp"
 
     memory = operand_def(GeneralRegisterType)
-    memory_offset = attr_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
+    memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
     source = operand_def(GeneralRegisterType)
 
     result = result_def(RFLAGS)
 
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $source attr-dict `:` "
-        "`(` type($memory) `,` type($source) `)` `->` type($result)"
-    )
+    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $source attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
-        source: Operation | SSAValue,
+        memory: OperandArg,
+        source: OperandArg,
         memory_offset: int | IntegerAttr,
         *,
         comment: str | StringAttr | None = None,
@@ -3036,8 +3030,10 @@ class MS_CmpOp(X86Instruction):
 
         super().__init__(
             operands=[memory, source],
-            attributes={
+            properties={
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[RFLAGS],
@@ -3060,21 +3056,18 @@ class MI_CmpOp(X86Instruction):
     name = "x86.mi.cmp"
 
     memory = operand_def(GeneralRegisterType)
-    memory_offset = attr_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
-    immediate = attr_def(IntegerAttr[SI32])
+    memory_offset = prop_def(IntegerAttr[SI64], default_value=IntegerAttr(0, si64))
+    immediate = prop_def(IntegerAttr[SI32])
 
     result = result_def(RFLAGS)
 
     traits = traits_def(MemoryReadEffect())
 
-    assembly_format = (
-        "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $immediate attr-dict `:`"
-        "type($memory) `->` type($result)"
-    )
+    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` `,` $immediate attr-dict `:` functional-type(operands, results)"
 
     def __init__(
         self,
-        memory: Operation | SSAValue,
+        memory: OperandArg,
         memory_offset: int | IntegerAttr[SI64],
         immediate: int | IntegerAttr[SI32],
         *,
@@ -3089,9 +3082,11 @@ class MI_CmpOp(X86Instruction):
 
         super().__init__(
             operands=[memory],
-            attributes={
+            properties={
                 "immediate": immediate,
                 "memory_offset": memory_offset,
+            },
+            attributes={
                 "comment": comment,
             },
             result_types=[RFLAGS],
@@ -3478,6 +3473,40 @@ class RSM_Vfmadd231pdOp(
 
 
 @irdl_op_definition
+class RSS_Vfmadd213psOp(
+    RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compute r * s1 + s2 for each FP32 element with a single rounding.
+    The destination is also an input and is tied to the result register.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vfmadd132ps:vfmadd213ps:vfmadd231ps).
+    """
+
+    name = "x86.rss.vfmadd213ps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.register_in, self.source1, self.source2)
+
+
+@irdl_op_definition
+class RSS_Vfnmadd231psOp(
+    RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compute -(s1 * s2) + r for each FP32 element with a single rounding.
+    The destination is also an input and is tied to the result register.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vfnmadd132ps:vfnmadd213ps:vfnmadd231ps).
+    """
+
+    name = "x86.rss.vfnmadd231ps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.register_in, self.source1, self.source2)
+
+
+@irdl_op_definition
 class RSS_Vfmadd231psOp(
     RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
 ):
@@ -3583,6 +3612,119 @@ class DSM_VaddsdOp(
 
 
 @irdl_op_definition
+class DSS_VsubpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Subtract packed FP32 elements in s2 from s1.
+
+    See external [documentation](https://www.felixcloutier.com/x86/subps).
+    """
+
+    name = "x86.dss.vsubps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VmulpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Multiply packed FP32 elements in s1 and s2.
+
+    See external [documentation](https://www.felixcloutier.com/x86/mulps).
+    """
+
+    name = "x86.dss.vmulps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VscalefpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Scale each FP32 element of s1 by 2 raised to floor(s2).
+
+    See external [documentation](https://www.felixcloutier.com/x86/vscalefps).
+    """
+
+    name = "x86.dss.vscalefps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VminpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Select the smaller FP32 element; select s2 for unordered or equal-zero inputs.
+
+    See external [documentation](https://www.felixcloutier.com/x86/minps).
+    """
+
+    name = "x86.dss.vminps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VmaxpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Select the larger FP32 element; select s2 for unordered or equal-zero inputs.
+
+    See external [documentation](https://www.felixcloutier.com/x86/maxps).
+    """
+
+    name = "x86.dss.vmaxps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VpadddOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Add packed 32-bit integers, retaining the low 32 bits of each sum.
+
+    See external [documentation](https://www.felixcloutier.com/x86/paddb:paddw:paddd:paddq).
+    """
+
+    name = "x86.dss.vpaddd"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSSK_VblendmpsOp(DSSK_Operation):
+    """
+    Select packed FP32 elements from source1 for clear mask bits and source2 for set
+    mask bits. The destination is fully overwritten; the mask is a selection input.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vblendmpd:vblendmps).
+    """
+
+    name = "x86.dssk.vblendmps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+        if self.mask_reg.type == K0:
+            raise VerifyException("k0 cannot be used as a blend mask")
+
+
+@irdl_op_definition
 class DSS_VaddpsOp(
     DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
 ):
@@ -3648,6 +3790,34 @@ class DSS_VxorpsOp(
     """
 
     name = "x86.dss.vxorps"
+
+
+@irdl_op_definition
+class DS_Vmovdqu64Op(DS_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Copy packed 64-bit integers from s to d.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movdqu:vmovdqu8:vmovdqu16:vmovdqu32:vmovdqu64).
+    """
+
+    name = "x86.ds.vmovdqu64"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+
+
+@irdl_op_definition
+class DS_Vcvtps2dqOp(DS_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Convert packed FP32 values to signed 32-bit integers using MXCSR rounding.
+
+    See external [documentation](https://www.felixcloutier.com/x86/cvtps2dq).
+    """
+
+    name = "x86.ds.vcvtps2dq"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
 
 
 @irdl_op_definition
@@ -3773,6 +3943,30 @@ class DM_VmovupdOp(DM_Operation[X86VectorRegisterType, GeneralRegisterType]):
     """
 
     name = "x86.dm.vmovupd"
+
+
+@irdl_op_definition
+class DM_VmovsdOp(DM_Operation[SSERegisterType, GeneralRegisterType]):
+    """
+    Load a scalar FP64 value into the low 64 bits of an XMM register and clear
+    the remaining bits of the vector destination.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movsd).
+    """
+
+    name = "x86.dm.vmovsd"
+
+
+@irdl_op_definition
+class DM_VmovssOp(DM_Operation[SSERegisterType, GeneralRegisterType]):
+    """
+    Load a scalar FP32 value into the low 32 bits of an XMM register and clear
+    the remaining bits of the vector destination.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movss).
+    """
+
+    name = "x86.dm.vmovss"
 
 
 @irdl_op_definition
@@ -3948,7 +4142,7 @@ class DK_KMovBOp(DK_Operation):
         if isinstance(dest.index, NoneAttr):
             raise ValueError("Unallocated register in assembly printing")
         dest_32 = Reg32Type.from_index(dest.index.data)
-        return dest_32.register_name.data, reg(self.source)
+        return dest_32.register_name, reg(self.source)
 
 
 @irdl_op_definition
@@ -3969,7 +4163,7 @@ class KS_KMovBOp(KS_Operation):
         if isinstance(source.index, NoneAttr):
             raise ValueError("Unallocated register in assembly printing")
         source_32 = Reg32Type.from_index(source.index.data)
-        return reg(self.destination), source_32.register_name.data
+        return reg(self.destination), source_32.register_name
 
 
 @irdl_op_definition
@@ -3989,7 +4183,7 @@ class DK_KMovWOp(DK_Operation):
         if isinstance(dest.index, NoneAttr):
             raise ValueError("Unallocated register in assembly printing")
         dest_32 = Reg32Type.from_index(dest.index.data)
-        return dest_32.register_name.data, reg(self.source)
+        return dest_32.register_name, reg(self.source)
 
 
 @irdl_op_definition
@@ -4010,7 +4204,7 @@ class KS_KMovWOp(KS_Operation):
         if isinstance(source.index, NoneAttr):
             raise ValueError("Unallocated register in assembly printing")
         source_32 = Reg32Type.from_index(source.index.data)
-        return reg(self.destination), source_32.register_name.data
+        return reg(self.destination), source_32.register_name
 
 
 @irdl_op_definition
@@ -4030,7 +4224,7 @@ class DK_KMovDOp(DK_Operation):
         if isinstance(dest.index, NoneAttr):
             raise ValueError("Unallocated register in assembly printing")
         dest_32 = Reg32Type.from_index(dest.index.data)
-        return dest_32.register_name.data, reg(self.source)
+        return dest_32.register_name, reg(self.source)
 
 
 @irdl_op_definition
@@ -4051,7 +4245,7 @@ class KS_KMovDOp(KS_Operation):
         if isinstance(source.index, NoneAttr):
             raise ValueError("Unallocated register in assembly printing")
         source_32 = Reg32Type.from_index(source.index.data)
-        return reg(self.destination), source_32.register_name.data
+        return reg(self.destination), source_32.register_name
 
 
 @irdl_op_definition
@@ -4077,6 +4271,65 @@ class KS_KMovQOp(KS_Operation):
 
 
 @irdl_op_definition
+class DSI_VrndscalepsOp(DSI8_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Round packed FP32 elements to a number of fractional bits given by imm8[7:4].
+    Bits 1:0 select rounding, bit 2 selects MXCSR rounding instead, and bit 3
+    suppresses precision exceptions. The optional SAE modifier suppresses all
+    floating-point exceptions and is only available with ZMM registers.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vrndscaleps).
+    """
+
+    name = "x86.dsi.vrndscaleps"
+
+    sae = opt_attr_def(UnitAttr)
+
+    def __init__(
+        self,
+        source: OperandArg,
+        immediate: int | IntegerAttr[UI8],
+        *,
+        sae: bool = False,
+        comment: str | StringAttr | None = None,
+        destination: X86VectorRegisterType,
+    ):
+        super().__init__(source, immediate, comment=comment, destination=destination)
+        if sae:
+            self.sae = UnitAttr()
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+        if self.sae is not None and not isinstance(
+            self.source.type, AVX512RegisterType
+        ):
+            raise VerifyException("SAE requires ZMM registers")
+
+    def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
+        return (
+            reg(self.destination),
+            reg(self.source),
+            "{sae}" if self.sae is not None else None,
+            self.immediate,
+        )
+
+
+@irdl_op_definition
+class DSI_VpslldOp(DSI8_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Shift each packed 32-bit integer left by imm8, filling with zeros.
+    Counts greater than 31 produce zero.
+
+    See external [documentation](https://www.felixcloutier.com/x86/psllw:pslld:psllq).
+    """
+
+    name = "x86.dsi.vpslld"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+
+
+@irdl_op_definition
 class DSI_Vextractf64x4Op(DSI8_Operation[AVX2RegisterType, AVX512RegisterType]):
     """
     Extract 256 bits of packed double-precision floating-point elements from a ZMM
@@ -4098,6 +4351,49 @@ class DSI_Vextractf128Op(DSI8_Operation[SSERegisterType, AVX2RegisterType]):
     """
 
     name = "x86.dsi.vextractf128"
+
+
+@irdl_op_definition
+class DSSI_VcmppsOp(
+    DSSI_Operation[AVX512MaskRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compare packed FP32 elements using the predicate in imm8[4:0].
+    Write one bit per comparison to the mask destination and clear its upper bits.
+    Bits 7:5 of the immediate are reserved and must be zero.
+
+    See external [documentation](https://www.felixcloutier.com/x86/cmpps).
+    """
+
+    name = "x86.dssi.vcmpps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.source0, self.source1)
+        if self.immediate.value.data > 31:
+            raise VerifyException(
+                "Expected a comparison predicate in the range [0, 31]"
+            )
+
+
+@irdl_op_definition
+class DSSI_Vinsertf32x4Op(
+    DSSI_Operation[
+        AVX2RegisterType | AVX512RegisterType,
+        AVX2RegisterType | AVX512RegisterType,
+        SSERegisterType,
+    ]
+):
+    """
+    Copy s0, replacing a 128-bit lane with the FP32 elements from the XMM source s1.
+    The lane is imm8[0] for YMM and imm8[1:0] for ZMM; other bits are ignored.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vinsertf128:vinsertf32x4:vinsertf64x2:vinsertf32x8:vinsertf64x4).
+    """
+
+    name = "x86.dssi.vinsertf32x4"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source0)
 
 
 @irdl_op_definition
@@ -4170,7 +4466,7 @@ class ParallelMovOp(X86HasRegisterConstraints):
     outputs: VarOpResult[X86RegisterType] = var_result_def(X86RegisterType)
     free_registers = opt_prop_def(ArrayAttr[X86RegisterType])
 
-    assembly_format = "$inputs attr-dict `:` functional-type($inputs, $outputs)"
+    assembly_format = "$inputs attr-dict `:` functional-type(operands, results)"
     irdl_options = (ParsePropInAttrDict(),)
 
     traits = traits_def(RegisterAllocatedMemoryEffect())

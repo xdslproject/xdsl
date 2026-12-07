@@ -22,16 +22,16 @@ def test_default_reserved_registers():
 def test_push_infinite_register():
     register_stack = X86RegisterStack(allow_infinite=True)
 
-    infinite0 = x86.AVX2RegisterType.infinite_register(0)
+    infinite0 = x86.registers.AVX2RegisterType.infinite_register(0)
     register_stack.push(infinite0)
-    assert register_stack.pop(x86.AVX2RegisterType) == infinite0
+    assert register_stack.pop(x86.registers.AVX2RegisterType) == infinite0
 
 
 def test_push_register():
     register_stack = X86RegisterStack.get()
 
     register_stack.push(x86.registers.YMM0)
-    assert register_stack.pop(x86.AVX2RegisterType) == x86.registers.YMM0
+    assert register_stack.pop(x86.registers.AVX2RegisterType) == x86.registers.YMM0
 
     register_stack.push(x86.registers.RAX)
     assert register_stack.pop(x86.registers.Reg64Type) == x86.registers.RAX
@@ -80,32 +80,61 @@ def test_default_stack_stops_at_the_vex_boundary():
     register_stack = X86RegisterStack.get()
 
     for _ in range(16):
-        register_stack.pop(x86.AVX2RegisterType)
+        register_stack.pop(x86.registers.AVX2RegisterType)
 
     with pytest.raises(OutOfRegisters):
-        register_stack.pop(x86.AVX2RegisterType)
+        register_stack.pop(x86.registers.AVX2RegisterType)
 
 
 @pytest.mark.parametrize(
-    "arch, expected",
-    [(UNKNOWN, 16), (AVX2, 16), (AVX512, 32)],
+    "arch, register_type, indices",
+    [
+        (UNKNOWN, x86.registers.AVX2RegisterType, range(16)),
+        (AVX2, x86.registers.AVX2RegisterType, range(16)),
+        (AVX512, x86.registers.AVX2RegisterType, range(32)),
+        (UNKNOWN, x86.registers.AVX512MaskRegisterType, range(0)),
+        (AVX2, x86.registers.AVX512MaskRegisterType, range(0)),
+        (AVX512, x86.registers.AVX512MaskRegisterType, range(1, 8)),
+    ],
 )
-def test_vector_registers_available_per_arch(arch: X86Arch, expected: int):
-    """AVX-512 is the only target that can name the upper half of the bank."""
+def test_registers_available_per_arch(
+    arch: X86Arch, register_type: type[x86.registers.X86RegisterType], indices: range
+):
+    """Only AVX-512 has mask registers and the upper half of the vector bank."""
     register_stack = X86RegisterStack.get_for_arch(arch)
 
-    for _ in range(expected):
-        register_stack.pop(x86.AVX2RegisterType)
+    for index in indices:
+        assert register_stack.pop(register_type) == register_type.from_index(index)
 
     with pytest.raises(OutOfRegisters):
-        register_stack.pop(x86.AVX2RegisterType)
+        register_stack.pop(register_type)
 
 
 @pytest.mark.parametrize("arch", [UNKNOWN, AVX2, AVX512])
 def test_general_purpose_registers_do_not_vary_by_arch(arch: X86Arch):
-    """Only the vector half of the set is target dependent."""
+    """General-purpose registers are available on every target."""
     assert [
         reg
         for reg in arch.default_allocatable_registers()
         if isinstance(reg, x86.registers.Reg64Type)
     ] == list(x86.registers.Reg64Type.allocatable_registers())
+
+
+def test_mask_register_pool_is_independent():
+    stack = X86RegisterStack.get_for_arch(AVX512)
+    for register in x86.registers.K[1:]:
+        assert stack.pop(x86.registers.AVX512MaskRegisterType) == register
+
+    with pytest.raises(OutOfRegisters):
+        stack.pop(x86.registers.AVX512MaskRegisterType)
+
+    # Freeing an explicitly assigned k0 must not make it allocatable.
+    stack.push(x86.registers.K0)
+    with pytest.raises(OutOfRegisters):
+        stack.pop(x86.registers.AVX512MaskRegisterType)
+
+    assert stack.pop(x86.registers.AVX2RegisterType) == x86.registers.YMM0
+    assert stack.pop(x86.registers.Reg64Type) == x86.registers.RAX
+
+    stack.push(x86.registers.K3)
+    assert stack.pop(x86.registers.AVX512MaskRegisterType) == x86.registers.K3

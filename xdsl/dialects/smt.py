@@ -25,7 +25,6 @@ from xdsl.irdl import (
     RangeOf,
     RangeVarConstraint,
     VarConstraint,
-    base,
     irdl_attr_definition,
     irdl_op_definition,
     irdl_to_attr_constraint,
@@ -254,7 +253,7 @@ class ApplyFuncOp(IRDLOperation):
 
     result = result_def(RANGE)
 
-    assembly_format = "$func `(` $args `)` attr-dict `:` type($func)"
+    assembly_format = "$func `(` $args `)` attr-dict `:` qualified(type($func))"
 
     def __init__(self, func: SSAValue[FuncType], *args: SSAValue):
         super().__init__(
@@ -266,7 +265,7 @@ class ApplyFuncOp(IRDLOperation):
 class ConstantBoolOp(IRDLOperation, HasFolderInterface):
     """
     This operation represents a constant boolean value. The semantics are
-    equivalent to the ‘true’ and ‘false’ keywords in the Core theory of the
+    equivalent to the `true` and `false` keywords in the Core theory of the
     SMT-LIB Standard 2.7.
     """
 
@@ -295,7 +294,7 @@ class ConstantBoolOp(IRDLOperation, HasFolderInterface):
 class NotOp(IRDLOperation):
     """
     This operation performs a boolean negation. The semantics are equivalent
-    to the ’not’ operator in the Core theory of the SMT-LIB Standard 2.7.
+    to the `not` operator in the Core theory of the SMT-LIB Standard 2.7.
     """
 
     name = "smt.not"
@@ -317,7 +316,7 @@ class VariadicBoolOp(IRDLOperation):
     requires at least two.
     """
 
-    inputs = var_operand_def(RangeOf(base(BoolType)).of_length(AtLeast(2)))
+    inputs = var_operand_def(RangeOf.get(BoolType).of_length(AtLeast(2)))
     result = result_def(BoolType())
 
     traits = traits_def(Pure())
@@ -332,7 +331,7 @@ class VariadicBoolOp(IRDLOperation):
 class AndOp(VariadicBoolOp):
     """
     This operation performs a boolean conjunction. The semantics are equivalent
-    to the ‘and’ operator in the Core theory of the SMT-LIB Standard 2.7.
+    to the `and` operator in the Core theory of the SMT-LIB Standard 2.7.
 
     It supports a variadic number of operands, but requires at least two.
     """
@@ -344,7 +343,7 @@ class AndOp(VariadicBoolOp):
 class OrOp(VariadicBoolOp):
     """
     This operation performs a boolean disjunction. The semantics are equivalent
-    to the ‘or’ operator in the Core theory of the SMT-LIB Standard 2.7.
+    to the `or` operator in the Core theory of the SMT-LIB Standard 2.7.
 
     It supports a variadic number of operands, but requires at least two.
     """
@@ -356,7 +355,7 @@ class OrOp(VariadicBoolOp):
 class XOrOp(VariadicBoolOp):
     """
     This operation performs a boolean exclusive or. The semantics are equivalent
-    to the ‘xor’ operator in the Core theory of the SMT-LIB Standard 2.7.
+    to the `xor` operator in the Core theory of the SMT-LIB Standard 2.7.
 
     It supports a variadic number of operands, but requires at least two.
     """
@@ -607,12 +606,12 @@ class AssertOp(IRDLOperation):
 class BvConstantOp(IRDLOperation, HasFolderInterface):
     """
     This operation produces an SSA value equal to the bitvector constant specified
-    by the ‘value’ attribute.
+    by the `value` attribute.
     """
 
     name = "smt.bv.constant"
 
-    T: ClassVar = VarConstraint("T", base(BitVectorType))
+    T: ClassVar = VarConstraint.get("T", BitVectorType)
 
     value = prop_def(BitVectorAttr.constr(T))
     result = result_def(T)
@@ -650,12 +649,12 @@ class UnaryBVOp(IRDLOperation, ABC):
     It has one operand and one result of the same bitvector type.
     """
 
-    T: ClassVar = VarConstraint("T", base(BitVectorType))
+    T: ClassVar = VarConstraint.get("T", BitVectorType)
 
     input = operand_def(T)
     result = result_def(T)
 
-    assembly_format = "$input attr-dict `:` type($result)"
+    assembly_format = "$input attr-dict `:` qualified(type($result))"
 
     traits = traits_def(Pure())
 
@@ -689,13 +688,13 @@ class BinaryBVOp(IRDLOperation, ABC):
     It has two operands and one result of the same bitvector type.
     """
 
-    T: ClassVar = VarConstraint("T", base(BitVectorType))
+    T: ClassVar = VarConstraint.get("T", BitVectorType)
 
     lhs = operand_def(T)
     rhs = operand_def(T)
     result = result_def(T)
 
-    assembly_format = "$lhs `,` $rhs attr-dict `:` type($result)"
+    assembly_format = "$lhs `,` $rhs attr-dict `:` qualified(type($result))"
 
     traits = traits_def(Pure())
 

@@ -19,6 +19,7 @@ from xdsl.ir import (
     Block,
     Data,
     Dialect,
+    OperandArg,
     Operation,
     Region,
     SSAValue,
@@ -47,6 +48,8 @@ from xdsl.traits import (
     MemoryReadEffect,
     MemoryWriteEffect,
     Pure,
+    RegionBranchPoint,
+    RegionSuccessor,
     SymbolOpInterface,
 )
 
@@ -72,7 +75,7 @@ class TestOp(IRDLOperation):
 
     def __init__(
         self,
-        operands: Sequence[SSAValue | Operation] = (),
+        operands: Sequence[OperandArg] = (),
         result_types: Sequence[Attribute] = (),
         attributes: Mapping[str, Attribute | None] | None = None,
         properties: Mapping[str, Attribute | None] | None = None,
@@ -113,7 +116,7 @@ class TestTermOp(IRDLOperation):
 
     def __init__(
         self,
-        operands: Sequence[SSAValue | Operation] = (),
+        operands: Sequence[OperandArg] = (),
         result_types: Sequence[Attribute] = (),
         attributes: Mapping[str, Attribute | None] | None = None,
         properties: Mapping[str, Attribute | None] | None = None,
@@ -156,7 +159,7 @@ class TestPureOp(IRDLOperation):
 
     def __init__(
         self,
-        operands: Sequence[SSAValue | Operation] = (),
+        operands: Sequence[OperandArg] = (),
         result_types: Sequence[Attribute] = (),
         attributes: Mapping[str, Attribute | None] | None = None,
         properties: Mapping[str, Attribute | None] | None = None,
@@ -199,7 +202,7 @@ class TestReadOp(IRDLOperation):
 
     def __init__(
         self,
-        operands: Sequence[SSAValue | Operation] = (),
+        operands: Sequence[OperandArg] = (),
         result_types: Sequence[Attribute] = (),
         attributes: Mapping[str, Attribute | None] | None = None,
         properties: Mapping[str, Attribute | None] | None = None,
@@ -242,7 +245,7 @@ class TestWriteOp(IRDLOperation):
 
     def __init__(
         self,
-        operands: Sequence[SSAValue | Operation] = (),
+        operands: Sequence[OperandArg] = (),
         result_types: Sequence[Attribute] = (),
         attributes: Mapping[str, Attribute | None] | None = None,
         properties: Mapping[str, Attribute | None] | None = None,
@@ -323,7 +326,7 @@ class TestSymbolOp(IRDLOperation):
 
     def __init__(
         self,
-        operands: Sequence[SSAValue | Operation] = (),
+        operands: Sequence[OperandArg] = (),
         result_types: Sequence[Attribute] = (),
         attributes: Mapping[str, Attribute | None] | None = None,
         properties: Mapping[str, Attribute | None] | None = None,
@@ -384,6 +387,15 @@ class TestRegionBranchOp(IRDLOperation, RegionBranchOpInterface):
     res = var_result_def()
     ops = var_operand_def()
     regs = var_region_def()
+
+    def successor_regions(self, point: RegionBranchPoint) -> Sequence[RegionSuccessor]:
+        """
+        Enters the first region, if any. Every region branches back to the parent
+        operation.
+        """
+        if point.is_parent() and self.regions:
+            return [RegionSuccessor(self.regions[0])]
+        return [RegionSuccessor(self)]
 
 
 @irdl_op_definition

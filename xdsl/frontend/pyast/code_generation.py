@@ -1,54 +1,33 @@
 import ast
 import itertools
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import cast
 
 import xdsl.dialects.builtin as builtin
 import xdsl.dialects.cf as cf
-import xdsl.dialects.func as func
+import xdsl.dialects.py as py
 import xdsl.dialects.symref as symref
 from xdsl.frontend.pyast.utils.exceptions import (
     CodeGenerationException,
 )
 from xdsl.frontend.pyast.utils.op_inserter import OpInserter
-from xdsl.frontend.pyast.utils.type_conversion import TypeConverter
-from xdsl.ir import Attribute, Block, Operation, Region, SSAValue, TypeAttribute
-from xdsl.utils.lexer import Location
-
-FunctionDefinitionConstructor = Callable[
-    [str, builtin.FunctionType, Region, Location], Operation
-]
-"""Wrap a function region containing argument bindings, before visiting statements."""
-
-ReturnConstructor = Callable[[Sequence[SSAValue], Location], Operation | None]
-"""Construct a return operation, or return None when no terminator is needed."""
-
-
-def build_func(
-    name: str, signature: builtin.FunctionType, body: Region, location: Location
-) -> func.FuncOp:
-    return func.FuncOp(name, signature, body)
-
-
-def build_return(values: Sequence[SSAValue], location: Location) -> func.ReturnOp:
-    return func.ReturnOp(*values)
+from xdsl.ir import Attribute, Block, Operation, Region, SSAValue
 
 
 @dataclass(init=False)
 class CodeGenerationVisitor(ast.NodeVisitor):
-    """Visitor that generates xDSL from the Python AST."""
-
-    type_converter: TypeConverter
-    """Used for type conversion during code generation."""
+    """
+    Visitor that generates the `py` dialect from the Python AST, with source locations
+    for the errors found when lowering it.
+    """
 
     inserter: OpInserter
     """Used for inserting newly generated operations to the right block."""
 
-    symbol_table: dict[str, Attribute] | None = field(default=None)
+    symbol_table: set[str] | None = field(default=None)
     """
-    Maps local variable names to their xDSL types. A single dictionary is sufficient
-    because inner functions and global variables are not allowed (yet).
+    The names of the local variables. A single set is sufficient because inner
+    functions and global variables are not allowed (yet).
     """
 
     last_return: ast.Return | None = field(default=None)
@@ -57,24 +36,8 @@ class CodeGenerationVisitor(ast.NodeVisitor):
     file: str | None
     """Path of the file containing the program being processed."""
 
-    function_definition_constructor: FunctionDefinitionConstructor
-    """Construct an enclosing operation before visiting the function statements."""
-
-    return_constructor: ReturnConstructor
-    """Construct return operations, optionally omitting the terminator."""
-
-    def __init__(
-        self,
-        type_converter: TypeConverter,
-        module: builtin.ModuleOp,
-        file: str | None,
-        function_definition_constructor: FunctionDefinitionConstructor = build_func,
-        return_constructor: ReturnConstructor = build_return,
-    ) -> None:
-        self.type_converter = type_converter
+    def __init__(self, module: builtin.ModuleOp, file: str | None) -> None:
         self.file = file
-        self.function_definition_constructor = function_definition_constructor
-        self.return_constructor = return_constructor
 
         assert len(module.body.blocks) == 1
         self.inserter = OpInserter(module.body.block)
@@ -91,17 +54,6 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         """Insert an operation generated from `node`."""
         op.location = self.location(node)
         self.inserter.insert_op(op)
-
-    def get_symbol(self, node: ast.Name) -> Attribute:
-        assert self.symbol_table is not None
-        if node.id not in self.symbol_table:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Symbol '{node.id}' is not defined.",
-            )
-        return self.symbol_table[node.id]
 
     def visit(self, node: ast.AST) -> None:
         super().visit(node)
@@ -146,112 +98,53 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         self.insert_op(cf.AssertOp(self.inserter.get_operand(), msg), node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                "Only assignment to a single variable is supported.",
-            )
+        match node.targets:
+            case [ast.Name(id=name)]:
+                value = self.visit_single_value(node.value)
+                self._assign(name, value, node)
+                return
+            case [ast.Tuple(elts=elements)] if all(
+                isinstance(element, ast.Name) for element in elements
+            ):
+                names = [cast(ast.Name, element).id for element in elements]
+            case _:
+                raise CodeGenerationException(
+                    self.file,
+                    node.lineno,
+                    node.col_offset,
+                    "Only assignment to a variable or a tuple of variables is "
+                    "supported.",
+                )
+
         value = self.visit_single_value(node.value)
-        name = node.targets[0].id
+        unpack = py.PyUnpackOp(value, [py.PyObjectType()] * len(names))
+        self.insert_op(unpack, node)
+        # The values are assigned here, rather than left for an expression.
+        del self.inserter.stack[len(self.inserter.stack) - len(names) :]
+        for name, element in zip(names, unpack.res, strict=True):
+            self._assign(name, element, node)
+
+    def _assign(self, name: str, value: SSAValue, node: ast.Assign) -> None:
         assert self.symbol_table is not None
         if name not in self.symbol_table:
-            self.symbol_table[name] = value.type
+            self.symbol_table.add(name)
             self.insert_op(symref.DeclareOp(name), node)
-        elif self.symbol_table[name] != value.type:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Cannot change the type of variable '{name}'.",
-            )
         self.insert_op(symref.UpdateOp(name, value), node)
 
     def visit_BinOp(self, node: ast.BinOp) -> None:
-        op_name: str = node.op.__class__.__qualname__
-
-        # Table with mappings of Python AST operator to Python methods.
-        python_AST_operator_to_python_overload = {
-            "Add": "__add__",
-            "Sub": "__sub__",
-            "Mult": "__mul__",
-            "Div": "__truediv__",
-            "FloorDiv": "__floordiv__",
-            "Mod": "__mod__",
-            "Pow": "__pow__",
-            "LShift": "__lshift__",
-            "RShift": "__rshift__",
-            "BitOr": "__or__",
-            "BitXor": "__xor__",
-            "BitAnd": "__and__",
-            "MatMult": "__matmul__",
-        }
-
-        if op_name not in python_AST_operator_to_python_overload:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Unexpected binary operation {op_name}.",
-            )
-
-        # Check that the types of the operands are the same.
-        # This is a (temporary?) restriction over Python for implementation simplicity.
-        # This also means that we do not need to support reflected operations
-        # (__radd__, __rsub__, etc.) which only exist for operations between different types.
         self.visit(node.right)
         rhs = self.inserter.get_operand()
         self.visit(node.left)
         lhs = self.inserter.get_operand()
-        if lhs.type != rhs.type:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Expected the same types for binary operation '{op_name}', "
-                f"but got {lhs.type} and {rhs.type}.",
-            )
-
-        ir_type = cast(TypeAttribute, lhs.type)
-        source_type = self.type_converter.type_registry.get_annotation(ir_type)
-        if source_type is None:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"IR type '{ir_type}' is not registered with a source type.",
-            )
-
-        method_name = python_AST_operator_to_python_overload[op_name]
-        function_name = f"{source_type.__qualname__}.{method_name}"
-        op = self.type_converter.function_registry.resolve_operation(
-            module_name=source_type.__module__,
-            method_name=function_name,
-            args=(lhs, rhs),
-        )
-        if op is not None:
-            self.insert_op(op, node)
-            return
-
-        overload_name = python_AST_operator_to_python_overload[op_name]
-        raise CodeGenerationException(
-            self.file,
-            node.lineno,
-            node.col_offset,
-            f"Binary operation '{op_name}' "
-            f"is not supported by type '{source_type.__qualname__}' "
-            f"which does not overload '{overload_name}'.",
-        )
+        op_name = py.Operator(node.op.__class__.__qualname__.lower())
+        self.insert_op(py.PyBinOp(op_name, lhs, rhs), node)
 
     def visit_Call(self, node: ast.Call) -> None:
         match node.func:
             case ast.Name():
-                source_kind = "function"
-                source, source_name = self._call_source_function(node)
-            case ast.Attribute():
-                source_kind = "classmethod"
-                source, source_name = self._call_source_classmethod(node)
+                callee = node.func.id
+            case ast.Attribute(value=ast.Name(id=class_name), attr=method_name):
+                callee = f"{class_name}.{method_name}"
             case _:
                 raise CodeGenerationException(
                     self.file,
@@ -260,17 +153,8 @@ class CodeGenerationVisitor(ast.NodeVisitor):
                     "Unsupported call expression.",
                 )
 
-        ir_op = self.type_converter.function_registry.get_operation_constructor(source)
-        if ir_op is None:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"{source_kind.capitalize()} '{source_name}' is not registered.",
-            )
-
         args = [self.visit_single_value(arg) for arg in node.args]
-        kwargs: dict[str, SSAValue] = {}
+        keywords: list[str] = []
         for keyword in node.keywords:
             if keyword.arg is None:
                 raise CodeGenerationException(
@@ -279,53 +163,10 @@ class CodeGenerationVisitor(ast.NodeVisitor):
                     node.col_offset,
                     "Unpacking keyword arguments is not supported.",
                 )
-            kwargs[keyword.arg] = self.visit_single_value(keyword.value)
+            keywords.append(keyword.arg)
+            args.append(self.visit_single_value(keyword.value))
 
-        self.insert_op(ir_op(*args, **kwargs), node)
-
-    # Get called function for a call expression.
-    def _call_source_function(self, node: ast.Call) -> tuple[Callable[..., Any], str]:
-        assert isinstance(node.func, ast.Name)
-
-        func_name = node.func.id
-        func = self.type_converter.globals.get(func_name, None)
-        if func is None:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Function '{func_name}' is not defined in scope.",
-            )
-        return func, func_name
-
-    # Get called classmethod for a call expression.
-    def _call_source_classmethod(
-        self, node: ast.Call
-    ) -> tuple[Callable[..., Any], str]:
-        assert isinstance(node.func, ast.Attribute)
-        assert isinstance(node.func.value, ast.Name)
-
-        class_name = node.func.value.id
-        method_name = node.func.attr
-        classmethod_name = f"{class_name}.{method_name}"
-
-        source_class = self.type_converter.globals.get(class_name, None)
-        if source_class is None:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Class '{class_name}' is not defined in scope.",
-            )
-        classmethod_ = getattr(source_class, method_name, None)
-        if classmethod_ is None:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Method '{method_name}' is not defined on class '{class_name}'.",
-            )
-        return classmethod_, classmethod_name
+        self.insert_op(py.PyCallOp(callee, args, keywords), node)
 
     def visit_Compare(self, node: ast.Compare) -> None:
         # Allow a single comparison only.
@@ -339,89 +180,15 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         comp = node.comparators[0]
         op_name: str = node.ops[0].__class__.__qualname__
 
-        # Table with mappings of Python AST cmpop to Python method.
-        python_AST_cmpop_to_python_overload = {
-            "Eq": "__eq__",
-            "Gt": "__gt__",
-            "GtE": "__ge__",
-            "Lt": "__lt__",
-            "LtE": "__le__",
-            "NotEq": "__ne__",
-            "In": "__contains__",
-            "NotIn": "__contains__",
-        }
-
-        # Table with currently unsupported Python AST cmpops.
-        # The "is" and "is not" operators are (currently) not supported,
-        # since the frontend does not consider/preserve object identity.
-        # Finally, "not in" does not directly correspond to a special method
-        # and is instead simply implemented as the negation of __contains__
-        # which the current mapping framework cannot handle.
-        unsupported_python_AST_cmpop = {"Is", "IsNot", "NotIn"}
-
-        if op_name in unsupported_python_AST_cmpop:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Unsupported comparison operation '{op_name}'.",
-            )
-
-        # Check that the types of the operands are the same.
-        # This is a (temporary?) restriction over Python for implementation simplicity.
-        # This also means that we do not need to consider swapping arguments
-        # (__eq__ and __ne__ are their own reflection, __lt__ <-> __gt__  and __le__ <-> __ge__).
         self.visit(comp)
         rhs = self.inserter.get_operand()
         self.visit(node.left)
         lhs = self.inserter.get_operand()
-        if lhs.type != rhs.type:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"Expected the same types for comparison operator '{op_name}',"
-                f" but got {lhs.type} and {rhs.type}.",
-            )
-
-        ir_type = cast(TypeAttribute, lhs.type)
-        source_type = self.type_converter.type_registry.get_annotation(ir_type)
-        if source_type is None:
-            raise CodeGenerationException(
-                self.file,
-                node.lineno,
-                node.col_offset,
-                f"IR type '{ir_type}' is not registered with a source type.",
-            )
-
-        method_name = python_AST_cmpop_to_python_overload[op_name]
-        function_name = f"{source_type.__qualname__}.{method_name}"
-        op = self.type_converter.function_registry.resolve_operation(
-            module_name=source_type.__module__,
-            method_name=function_name,
-            args=(lhs, rhs),
-        )
-        if op is not None:
-            self.insert_op(op, node)
-            return
-
-        python_op = python_AST_cmpop_to_python_overload[op_name]
-        raise CodeGenerationException(
-            self.file,
-            node.lineno,
-            node.col_offset,
-            f"Comparison operation '{op_name}' "
-            f"is not supported by type '{ir_type.name}' "
-            f"which does not overload '{python_op}'.",
-        )
+        self.insert_op(py.PyCompareOp(py.CmpOp(op_name.lower()), lhs, rhs), node)
 
     def visit_Constant(self, node: ast.Constant) -> None:
-        if (
-            literal_op := self.type_converter.literal_registry.resolve_operation(
-                node.value
-            )
-        ) is not None:
-            self.insert_op(literal_op, node)
+        if node.value is None or isinstance(node.value, int | float | str):
+            self.insert_op(py.PyConstOp.from_value(node.value), node)
             return
 
         raise CodeGenerationException(
@@ -449,11 +216,12 @@ class CodeGenerationVisitor(ast.NodeVisitor):
                 node.col_offset,
                 f"Cannot have an inner function '{node.name}' inside another function.",
             )
-        self.symbol_table = dict()
+        self.symbol_table = set()
         self.last_return = None
 
-        # Then, convert types in the function signature.
-        argument_types: list[Attribute] = []
+        # Then, keep the annotations in the function signature, to be resolved when
+        # lowering.
+        annotated_types: list[Attribute] = []
         for arg in node.args.args:
             if arg.annotation is None:
                 raise CodeGenerationException(
@@ -462,17 +230,7 @@ class CodeGenerationVisitor(ast.NodeVisitor):
                     arg.col_offset,
                     "Function arguments must be type hinted",
                 )
-            xdsl_type = self.type_converter.type_registry.resolve_attribute(
-                ast.unparse(arg.annotation), self.type_converter.globals
-            )
-            if xdsl_type is None:
-                raise CodeGenerationException(
-                    self.file,
-                    arg.lineno,
-                    arg.col_offset,
-                    f"Unsupported function argument type: '{ast.unparse(arg.annotation)}'",
-                )
-            argument_types.append(xdsl_type)
+            annotated_types.append(py.PyObjectType(ast.unparse(arg.annotation)))
 
         returns = node.returns
         if returns is None:
@@ -482,22 +240,15 @@ class CodeGenerationVisitor(ast.NodeVisitor):
                 node.col_offset,
                 "Function return type must be annotated.",
             )
-        return_types: list[Attribute] = []
-        if not (isinstance(returns, ast.Constant) and returns.value is None):
-            xdsl_type = self.type_converter.type_registry.resolve_attribute(
-                ast.unparse(returns), self.type_converter.globals
-            )
-            if xdsl_type is None:
-                raise CodeGenerationException(
-                    self.file,
-                    node.lineno,
-                    node.col_offset,
-                    f"Unsupported function return type: '{ast.unparse(returns)}'",
-                )
-            return_types.append(xdsl_type)
-
-        entry_block = Block(arg_types=argument_types)
-        body = Region(entry_block)
+        function_op = py.PyFuncOp(
+            node.name,
+            builtin.FunctionType.from_lists(
+                annotated_types, [py.PyObjectType(ast.unparse(returns))]
+            ),
+            Region(Block(arg_types=annotated_types)),
+        )
+        self.insert_op(function_op, node)
+        entry_block = function_op.body.block
         parent_block = self.inserter.insertion_point
         self.inserter.set_insertion_point_from_block(entry_block)
 
@@ -505,17 +256,13 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         for arg, value in zip(node.args.args, entry_block.args, strict=True):
             symbol_name = str(arg.arg)
             value.name_hint = symbol_name
-            self.symbol_table[symbol_name] = value.type
+            value.location = self.location(arg)
+            self.symbol_table.add(symbol_name)
             self.insert_op(symref.DeclareOp(symbol_name), arg)
-            self.insert_op(symref.UpdateOp(symbol_name, value), arg)
-
-        function_op = self.function_definition_constructor(
-            node.name,
-            builtin.FunctionType.from_lists(argument_types, return_types),
-            body,
-            Location(self.file or "<unknown>", node.lineno, node.col_offset + 1),
-        )
-        parent_block.add_op(function_op)
+            # In the body, arguments are plain objects whatever their annotation.
+            plain = py.PyCastOp(value, py.PyObjectType())
+            self.insert_op(plain, arg)
+            self.insert_op(symref.UpdateOp(symbol_name, plain.res), arg)
 
         # Parse function body.
         has_docstring = ast.get_docstring(node, clean=False) is not None
@@ -541,7 +288,19 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         self.inserter.set_insertion_point_from_block(parent_block)
 
     def visit_Name(self, node: ast.Name) -> None:
-        self.insert_op(symref.FetchOp(node.id, self.get_symbol(node)), node)
+        assert self.symbol_table is not None
+        if node.id not in self.symbol_table:
+            raise CodeGenerationException(
+                self.file,
+                node.lineno,
+                node.col_offset,
+                f"Symbol '{node.id}' is not defined.",
+            )
+        self.insert_op(symref.FetchOp(node.id, py.PyObjectType()), node)
+
+    def visit_Tuple(self, node: ast.Tuple) -> None:
+        elements = [self.visit_single_value(element) for element in node.elts]
+        self.insert_op(py.PyBuildTupleOp(elements), node)
 
     def visit_Pass(self, node: ast.Pass) -> None:
         pass
@@ -558,14 +317,20 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         self.last_return = node
 
         value = node.value
-        if value is None or (isinstance(value, ast.Constant) and value.value is None):
-            operands = ()
+        if value is None:
+            # A bare return returns None, which is constructed first, as in bytecode.
+            none = py.PyConstOp.from_value(None)
+            self.insert_op(none, node)
+            result = none.res
         else:
             # TODO: Support multiple return values if we allow multiple assignments.
-            operands = (self.visit_single_value(value),)
-        op = self.return_constructor(
-            operands,
-            Location(self.file or "<unknown>", node.lineno, node.col_offset + 1),
-        )
-        if op is not None:
-            self.inserter.insert_op(op)
+            result = self.visit_single_value(value)
+
+        # The returned value has the function's annotated result type.
+        function_op = self.inserter.insertion_point.parent_op()
+        assert isinstance(function_op, py.PyFuncOp)
+        (result_type,) = function_op.function_type.outputs.data
+        assert isinstance(result_type, py.PyObjectType)
+        typed = py.PyCastOp(result, result_type)
+        self.insert_op(typed, node)
+        self.insert_op(py.PyReturnOp(typed.res), node)

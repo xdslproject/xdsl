@@ -8,8 +8,7 @@ from dataclasses import dataclass
 from xdsl.context import Context
 from xdsl.dialects.arith import AddiOp, ConstantOp
 from xdsl.dialects.builtin import IntAttr, IntegerAttr, ModuleOp
-from xdsl.ir import ErasedSSAValue, Operation, OpResult
-from xdsl.irdl import SSAValues
+from xdsl.ir import ErasedSSAValue, Operation, OpResult, SSAValues
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
     PatternRewriter,
@@ -242,6 +241,8 @@ class TestSpecialisedConstantFoldingPass(ModulePass):
 
                         if prev_use is None:
                             operand.first_use = next_use
+                        use._prev_use = None  # pyright: ignore[reportPrivateUsage]
+                        use._next_use = None  # pyright: ignore[reportPrivateUsage]
                     ## This application has no regions, so no recursive drops
 
                     for result in old_op.results:
@@ -250,7 +251,7 @@ class TestSpecialisedConstantFoldingPass(ModulePass):
                         ## Newly constructed `ErasedSSAValue`s have no uses, so can
                         ## elide copying its uses
                         # carry over name if possible
-                        if replace_value.name_hint is None:
+                        if not replace_value.name_hint:
                             replace_value.name_hint = result.name_hint
                     rewriter_has_done_action = True
 

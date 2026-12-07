@@ -8,11 +8,9 @@ from xdsl.dialects import arith, math
 from xdsl.dialects.builtin import (
     AffineMapAttr,
     AnyFloat,
-    AnyTensorType,
     ArrayAttr,
     DenseArrayBase,
     IndexType,
-    IndexTypeConstr,
     IntegerAttr,
     IntegerType,
     MemRefType,
@@ -36,7 +34,6 @@ from xdsl.irdl import (
     IRDLOperation,
     ParsePropInAttrDict,
     SameVariadicOperandSize,
-    base,
     irdl_op_definition,
     operand_def,
     opt_prop_def,
@@ -49,12 +46,13 @@ from xdsl.irdl import (
 )
 from xdsl.parser import Parser
 from xdsl.printer import Printer
-from xdsl.traits import HasParent, IsTerminator
+from xdsl.traits import HasParent, IsTerminator, Pure
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
 from .abstract_ops import (
     ConvOperation,
+    DestinationStyleOperation,
     ElementwiseOperation,
     LinalgStructuredOperation,
     NamedOperation,
@@ -291,7 +289,7 @@ class GenericOp(LinalgStructuredOperation):
 class YieldOp(AbstractYieldOperation[Attribute]):
     name = "linalg.yield"
 
-    traits = traits_def(IsTerminator())
+    traits = traits_def(IsTerminator(), Pure())
 
 
 @irdl_op_definition
@@ -300,9 +298,9 @@ class IndexOp(IRDLOperation):
 
     dim = prop_def(IntegerAttr[i64])
 
-    result = result_def(IndexTypeConstr)
+    result = result_def(IndexType)
 
-    traits = traits_def(HasParent(GenericOp))
+    traits = traits_def(HasParent(GenericOp), Pure())
 
     assembly_format = "$dim attr-dict `:` type($result)"
 
@@ -851,9 +849,9 @@ class TransposeOp(LinalgStructuredOperation):
 
     name = "linalg.transpose"
 
-    inputs = var_operand_def(base(MemRefType) | base(AnyTensorType))
-    outputs = var_operand_def(base(MemRefType) | base(AnyTensorType))
-    res = var_result_def(AnyTensorType)
+    inputs = var_operand_def(MemRefType | TensorType)
+    outputs = var_operand_def(MemRefType | TensorType)
+    res = var_result_def(TensorType)
 
     body = region_def("single_block")
 
@@ -1020,7 +1018,7 @@ class MatmulOp(NamedOperation):
     ):
         if res is None:
             result_types = tuple(
-                cast(AnyTensorType, output_type)
+                cast(TensorType, output_type)
                 for output in outputs
                 if isinstance(output_type := output.type, TensorType)
             )
@@ -1105,7 +1103,7 @@ class QuantizedMatmulOp(NamedOperation):
     ):
         if res is None:
             result_types = tuple(
-                cast(AnyTensorType, output_type)
+                cast(TensorType, output_type)
                 for output in outputs
                 if isinstance(output_type := output.type, TensorType)
             )
@@ -1361,7 +1359,7 @@ class Conv2DNhwgcGfhwcOp(ConvOperation):
 
 
 @irdl_op_definition
-class BroadcastOp(IRDLOperation):
+class BroadcastOp(DestinationStyleOperation):
     """
     Static broadcast operator
 
@@ -1370,13 +1368,19 @@ class BroadcastOp(IRDLOperation):
 
     name = "linalg.broadcast"
 
-    input = operand_def(base(MemRefType) | base(AnyTensorType))
-    init = operand_def(base(MemRefType) | base(AnyTensorType))
-    result = var_result_def(AnyTensorType)
+    input = operand_def(MemRefType | TensorType)
+    init = operand_def(MemRefType | TensorType)
+    result = var_result_def(TensorType)
 
     hidden_region = region_def("single_block")
 
     dimensions = prop_def(DenseArrayBase.constr(i64))
+
+    def dps_inputs(self) -> Sequence[SSAValue]:
+        return (self.input,)
+
+    def dps_inits(self) -> Sequence[SSAValue]:
+        return (self.init,)
 
     def __init__(
         self,
@@ -1488,16 +1492,22 @@ class BroadcastOp(IRDLOperation):
 
 
 @irdl_op_definition
-class ReduceOp(IRDLOperation):
+class ReduceOp(DestinationStyleOperation):
     name = "linalg.reduce"
 
-    input = operand_def(base(MemRefType) | base(AnyTensorType))
-    init = operand_def(base(MemRefType) | base(AnyTensorType))
-    result = var_result_def(AnyTensorType)
+    input = operand_def(MemRefType | TensorType)
+    init = operand_def(MemRefType | TensorType)
+    result = var_result_def(TensorType)
 
     region: Region = region_def("single_block")
 
     dimensions = prop_def(DenseArrayBase.constr(i64))
+
+    def dps_inputs(self) -> Sequence[SSAValue]:
+        return (self.input,)
+
+    def dps_inits(self) -> Sequence[SSAValue]:
+        return (self.init,)
 
     def __init__(
         self,

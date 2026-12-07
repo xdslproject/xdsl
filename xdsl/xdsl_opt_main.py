@@ -81,6 +81,15 @@ class xDSLOptMain(CommandLineTool):
                 f"(choose from {', '.join(self.available_targets)})"
             )
 
+        # Validate frontend spec
+        if self.args.frontend:
+            frontend_spec = parse_spec(self.args.frontend)
+            if frontend_spec.name not in self.available_frontends:
+                arg_parser.error(
+                    f"argument -f/--frontend: invalid choice: '{frontend_spec.name}' "
+                    f"(choose from {', '.join(self.available_frontends)})"
+                )
+
         self.ctx.allow_unregistered = self.args.allow_unregistered_dialect
 
         if self.args.disable_verify:
@@ -117,10 +126,9 @@ class xDSLOptMain(CommandLineTool):
                 except DiagnosticException as e:
                     if self.args.verify_diagnostics:
                         print(e)
-                        # __notes__ only in Python 3.11 and above
-                        if hasattr(e, "__notes__"):
-                            for e in getattr(e, "__notes__"):
-                                print(e)
+                        # Provide a default as the field is set on first note addition
+                        for note in getattr(e, "__notes__", ()):
+                            print(note)
                     else:
                         raise
                 finally:
@@ -335,8 +343,6 @@ class xDSLOptMain(CommandLineTool):
                 for chunk, off in zip(chunks_bytes, chunks_off, strict=True)
             ]
             f.close()
-        if self.args.frontend:
-            file_extension = self.args.frontend
 
         if file_extension not in self.available_frontends:
             for chunk, _ in chunks:
