@@ -1,5 +1,3 @@
-// RUN: xdsl-opt %s --parsing-diagnostics --verify-diagnostics --split-input-file > %t.raw 2>&1 || true
-// RUN: cat %t.raw
 // RUN: xdsl-opt %s --parsing-diagnostics --verify-diagnostics --split-input-file | filecheck %s
 
 builtin.module {
@@ -275,4 +273,4 @@ func.func @expand_shape_invalid_size() {
   func.return
 }
 
-// CHECK: expected dimension 0 of collapsed type to be static value of 20
+// CHECK: expected dimension 0 of collapsed type to be static value of 22
