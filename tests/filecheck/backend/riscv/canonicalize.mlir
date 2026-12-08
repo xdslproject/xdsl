@@ -108,6 +108,9 @@ builtin.module {
   %andi_zero = riscv.andi %i3, 0 : (!riscv.reg) -> !riscv.reg<a0>
   "test.op"(%andi_zero) : (!riscv.reg<a0>) -> ()
 
+  %andi_neg_one = riscv.andi %i2, -1 : (!riscv.reg) -> !riscv.reg<a0>
+  "test.op"(%andi_neg_one) : (!riscv.reg<a0>) -> ()
+
   %sll_imm = rv32.slli %c2, 3 : (!riscv.reg) -> !riscv.reg<a0>
   "test.op"(%sll_imm) : (!riscv.reg<a0>) -> ()
   
@@ -337,6 +340,9 @@ builtin.module {
 // CHECK-NEXT:   %andi_zero = rv32.get_register : !riscv.reg<zero>
 // CHECK-NEXT:   %andi_zero_1 = riscv.mv %andi_zero : (!riscv.reg<zero>) -> !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%andi_zero_1) : (!riscv.reg<a0>) -> ()
+
+// CHECK-NEXT:   %andi_neg_one = riscv.mv %i2 : (!riscv.reg) -> !riscv.reg<a0>
+// CHECK-NEXT:   "test.op"(%andi_neg_one) : (!riscv.reg<a0>) -> ()
 
 // CHECK-NEXT:   %sll_imm = rv32.li 16 : !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%sll_imm) : (!riscv.reg<a0>) -> ()

@@ -259,6 +259,20 @@ class AndiZero(RewritePattern):
             rewriter.replace(op, rv32.LiOp(0, rd=rd))
 
 
+class AndiNegOne(RewritePattern):
+    """
+    x & -1 -> x
+    """
+
+    @op_type_rewrite_pattern
+    def match_and_rewrite(
+        self, op: riscv.ops.AndiOp, rewriter: PatternRewriter
+    ) -> None:
+        if isinstance(op.immediate, IntegerAttr) and op.immediate.value.data == -1:
+            rd = op.rd.type
+            rewriter.replace(op, riscv.ops.MVOp(op.rs1, rd=rd))
+
+
 class OriImmediate(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: riscv.ops.OriOp, rewriter: PatternRewriter) -> None:
