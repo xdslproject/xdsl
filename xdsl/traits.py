@@ -283,8 +283,10 @@ class IsolatedFromAbove(OpTrait):
             region = regions.pop()
             # Check every block of the region
             for block in region.blocks:
+                self._verify_users_inside(op, block.args)
                 # Check every operation of the block
                 for child_op in block.ops:
+                    self._verify_users_inside(op, child_op.results)
                     # Check every operand of the operation
                     for operand in child_op.operands:
                         # The operand must not be defined out of the IsolatedFromAbove op.
@@ -299,6 +301,24 @@ class IsolatedFromAbove(OpTrait):
                     # too; in which case it will check itself.
                     if not child_op.has_trait(IsolatedFromAbove):
                         regions += child_op.regions
+
+    @staticmethod
+    def _verify_users_inside(op: Operation, values: Sequence[SSAValue]) -> None:
+        """
+        Check that every user of a value defined inside `op` is also inside `op`.
+        An operation that was dropped without being erased, for example one that was
+        never inserted into a block, still uses the value and is reached by later
+        rewrites of it.
+        """
+        for value in values:
+            for use in value.uses:
+                user = use.operation
+                if not op.is_ancestor(user) or user is op:
+                    raise VerifyException(
+                        f"Operation using value defined in an IsolatedFromAbove "
+                        f"operation from outside of it: {user.name} uses a value "
+                        f"defined in {op.name}"
+                    )
 
 
 class SymbolUserOpInterface(OpTrait, abc.ABC):
