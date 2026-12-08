@@ -13,9 +13,11 @@ from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     I32,
+    AnyFloat,
     ArrayAttr,
     Builtin,
     CallSiteLoc,
+    DenseIntOrFPElementsAttr,
     DictionaryAttr,
     FileLineColLoc,
     FloatAttr,
@@ -29,9 +31,13 @@ from xdsl.dialects.builtin import (
     NoneAttr,
     StringAttr,
     SymbolRefAttr,
+    TensorType,
     UnknownLoc,
     bf16,
     f4E2M1FN,
+    f16,
+    f32,
+    f64,
     i32,
     i64,
 )
@@ -1282,6 +1288,66 @@ def test_parse_hex_float_out_of_range(text: str):
     with pytest.raises(
         ParseError, match="Hexadecimal float constant out of range for type"
     ):
+        parser.parse_attribute()
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        (
+            "dense<0x7FC00000> : tensor<2xf32>",
+            DenseIntOrFPElementsAttr.from_list(
+                TensorType(f32, [2]), [float("nan"), float("nan")]
+            ),
+        ),
+        (
+            "dense<[1.0, 0x7F800000, 0xFF800000]> : tensor<3xf32>",
+            DenseIntOrFPElementsAttr.from_list(
+                TensorType(f32, [3]), [1.0, float("inf"), float("-inf")]
+            ),
+        ),
+        (
+            "dense<[0x3FF0000000000000, 2.0]> : tensor<2xf64>",
+            DenseIntOrFPElementsAttr.from_list(TensorType(f64, [2]), [1.0, 2.0]),
+        ),
+        (
+            "dense<[0x3C00, 0x7C00]> : tensor<2xf16>",
+            DenseIntOrFPElementsAttr.from_list(
+                TensorType(f16, [2]), [1.0, float("inf")]
+            ),
+        ),
+    ],
+)
+def test_parse_dense_hex_float(text: str, expected: DenseIntOrFPElementsAttr):
+    """Hexadecimal elements of a float dense literal are bit patterns, as in MLIR."""
+    assert Parser(Context(), text).parse_attribute() == expected
+
+
+@pytest.mark.parametrize("element_type", [f16, f32, f64])
+def test_dense_float_special_values_roundtrip(element_type: AnyFloat):
+    attr = DenseIntOrFPElementsAttr.from_list(
+        TensorType(element_type, [4]),
+        [1.0, float("nan"), float("inf"), float("-inf")],
+    )
+    assert Parser(Context(), str(attr)).parse_attribute() == attr
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        (
+            "dense<[-0x3F800000]> : tensor<1xf32>",
+            "Hexadecimal float literal should not have a leading minus",
+        ),
+        (
+            "dense<[1.0, 0x100000000]> : tensor<2xf32>",
+            "Hexadecimal float constant out of range for type",
+        ),
+    ],
+)
+def test_parse_dense_hex_float_invalid(text: str, message: str):
+    parser = Parser(Context(), text)
+    with pytest.raises(ParseError, match=message):
         parser.parse_attribute()
 
 
