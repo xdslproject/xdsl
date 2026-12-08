@@ -1,6 +1,8 @@
 // RUN: xdsl-opt %s -p "distribute-stencil{strategy=2d-grid slices=1,2}" | filecheck %s
 
-// A combine along an unsliced dimension is not affected by distribution.
+// A combine along an unsliced dimension is not affected by distribution: the
+// store shrinks to the local core on the sliced dimension 1, while dimension 0
+// stays global, so the combine's index 2 still means the same row on every rank.
 func.func @combine_unsliced_dim(%a: !stencil.field<[0,8]x[0,8]xf64>, %b: !stencil.field<[0,8]x[0,8]xf64>) {
   %t = stencil.load %a : !stencil.field<[0,8]x[0,8]xf64> -> !stencil.temp<?x?xf64>
   %lo = stencil.apply(%x = %t : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
