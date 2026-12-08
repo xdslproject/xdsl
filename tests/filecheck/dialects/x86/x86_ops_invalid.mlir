@@ -138,7 +138,7 @@ x86.parallel_mov %0, %1 : (!x86.reg64<r10>, !x86.reg64<r11>) -> (!x86.reg64<r12>
     x86.c.jmp ^then(%arg : !x86.reg64)
 }) : () -> ()
 
-// CHECK: Operation does not verify: branch has 0 operands for successor #0, but target block has 1
+// CHECK: Operation does not verify: Expected 1 successor operands to match the block arguments, got 0
 
 // -----
 
@@ -151,7 +151,7 @@ x86.parallel_mov %0, %1 : (!x86.reg64<r10>, !x86.reg64<r11>) -> (!x86.reg64<r12>
     x86.c.jmp ^fallthrough()
 }) : () -> ()
 
-// CHECK: Operation does not verify: branch has 1 operands for successor #0, but target block has 0
+// CHECK: Operation does not verify: Expected 0 successor operands to match the block arguments, got 1
 
 // -----
 
@@ -167,7 +167,7 @@ x86.parallel_mov %0, %1 : (!x86.reg64<r10>, !x86.reg64<r11>) -> (!x86.reg64<r12>
     x86.c.jmp ^then(%arg : !x86.reg64)
 }) : () -> ()
 
-// CHECK: Operation does not verify: branch has 0 operands for successor #1, but target block has 1
+// CHECK: Operation does not verify: Expected 1 successor operands to match the block arguments, got 0
 
 // -----
 
