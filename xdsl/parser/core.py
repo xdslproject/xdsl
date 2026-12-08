@@ -193,8 +193,8 @@ class Parser(AttrParser):
         if name not in self.blocks:
             self.forward_block_references[name].append(block_name)
             block = Block()
-            if not Block.is_default_name(name):
-                block.name_hint = name  # setter verifies validity
+            if hint := Block.extract_name_hint(name):
+                block.name_hint = hint
             self.blocks[name] = (block, None)
         return self.blocks[name][0]
 
@@ -259,9 +259,9 @@ class Parser(AttrParser):
                 )
             self.forward_block_references.pop(name)
 
-        # Numeric identifiers and default block names do not become hints.
-        if not Block.is_default_name(name):
-            block.name_hint = name  # setter verifies validity
+        # Resolve references by the full identifier, but retain only its base hint.
+        if hint := Block.extract_name_hint(name):
+            block.name_hint = hint
 
         self._parse_optional_block_arg_list(block)
         self.parse_punctuation(":")
@@ -501,9 +501,9 @@ class Parser(AttrParser):
                     )
                 value.replace_all_uses_with(result)
 
-        if SSAValue.is_valid_name(name):
+        if hint := SSAValue.extract_name_hint(name):
             for val in values:
-                val.name_hint = name
+                val.name_hint = hint
 
     @dataclass
     class UnresolvedArgument:
@@ -1019,8 +1019,8 @@ class Parser(AttrParser):
         if name not in self.blocks:
             self.forward_block_references[name].append(block_token.span)
             block = Block()
-            if not Block.is_default_name(name):
-                block.name_hint = name  # setter verifies validity
+            if hint := Block.extract_name_hint(name):
+                block.name_hint = hint
             self.blocks[name] = (block, None)
         return self.blocks[name][0]
 
