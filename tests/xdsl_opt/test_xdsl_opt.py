@@ -12,10 +12,10 @@ from typing import IO
 import pytest
 
 from xdsl.context import Context
-from xdsl.dialects import builtin, get_all_dialects
+from xdsl.dialects import builtin, get_all_dialects, test
 from xdsl.passes import ModulePass
 from xdsl.transforms import get_all_passes
-from xdsl.utils.exceptions import DiagnosticException, ParseError
+from xdsl.utils.exceptions import DiagnosticException, ParseError, VerifyException
 from xdsl.xdsl_opt_main import xDSLOptMain
 
 
@@ -214,6 +214,32 @@ def test_operation_deletion():
         expected = file.read()
 
     assert f.getvalue().strip() == expected.strip()
+
+
+def test_user_outside_module():
+    filename_in = "tests/xdsl_opt/empty_program.mlir"
+
+    class xDSLOptMainPass(xDSLOptMain):
+        def register_all_passes(self):
+            class DetachedUserPass(ModulePass):
+                name = "detached-user"
+
+                def apply(self, ctx: Context, op: builtin.ModuleOp):
+                    producer = test.TestOp(result_types=(builtin.i32,))
+                    op.body.block.add_op(producer)
+                    test.TestOp(producer.results)
+
+            self.register_pass("detached-user", lambda: DetachedUserPass)
+
+    opt = xDSLOptMainPass(args=[filename_in, "-p", "detached-user"])
+
+    with pytest.raises(
+        VerifyException,
+        match=re.escape(
+            "test.op uses a value defined by test.op, but is not in the module"
+        ),
+    ):
+        opt.run()
 
 
 def test_print_between_passes():
