@@ -106,57 +106,8 @@
 // SHAPE-NEXT:      func.return
 // SHAPE-NEXT:    }
 
-  func.func @stencil_init_index(%91: !stencil.field<[0,64]x[0,64]x[0,64]xindex>) {
-    %92 = stencil.apply() -> (!stencil.temp<[0,64]x[0,64]x[0,64]xindex>) {
-      %x = stencil.index 0 <[0, 0, 0]>
-      %y = stencil.index 1 <[0, 0, 0]>
-      %z = stencil.index 2 <[0, 0, 0]>
-      %xy = arith.addi %x, %y : index
-      %xyz = arith.addi %xy, %z : index
-      stencil.return %xyz : index
-    }
-    stencil.store %92 to %91(<[0, 0, 0], [64, 64, 64]>) : !stencil.temp<[0,64]x[0,64]x[0,64]xindex> to !stencil.field<[0,64]x[0,64]x[0,64]xindex>
-    func.return
-  }
-
-// SHAPE:         func.func @stencil_init_index(%0: !stencil.field<[0,64]x[0,64]x[0,64]xindex>) {
-// SHAPE-NEXT:      %1 = stencil.apply() -> (!stencil.temp<[0,64]x[0,64]x[0,64]xindex>) {
-// SHAPE-NEXT:        %x = stencil.index 0 <[0, 0, 0]>
-// SHAPE-NEXT:        %y = stencil.index 1 <[0, 0, 0]>
-// SHAPE-NEXT:        %z = stencil.index 2 <[0, 0, 0]>
-// SHAPE-NEXT:        %xy = arith.addi %x, %y : index
-// SHAPE-NEXT:        %xyz = arith.addi %xy, %z : index
-// SHAPE-NEXT:        stencil.return %xyz : index
-// SHAPE-NEXT:      }
-// SHAPE-NEXT:      stencil.store %1 to %0(<[0, 0, 0], [32, 32, 32]>) : !stencil.temp<[0,64]x[0,64]x[0,64]xindex> to !stencil.field<[0,64]x[0,64]x[0,64]xindex>
-// SHAPE-NEXT:      func.return
-// SHAPE-NEXT:    }
-
-  func.func @stencil_init_index_offset(%93: !stencil.field<[0,64]x[0,64]x[0,64]xindex>) {
-    %94 = stencil.apply() -> (!stencil.temp<[0,64]x[0,64]x[0,64]xindex>) {
-      %x = stencil.index 0 <[1, 1, 1]>
-      %y = stencil.index 1 <[-1, -1, -1]>
-      %z = stencil.index 2 <[0, 0, 0]>
-      %xy = arith.addi %x, %y : index
-      %xyz = arith.addi %xy, %z : index
-      stencil.return %xyz : index
-    }
-    stencil.store %94 to %93(<[0, 0, 0], [64, 64, 64]>) : !stencil.temp<[0,64]x[0,64]x[0,64]xindex> to !stencil.field<[0,64]x[0,64]x[0,64]xindex>
-    func.return
-  }
-
-// SHAPE:         func.func @stencil_init_index_offset(%0: !stencil.field<[0,64]x[0,64]x[0,64]xindex>) {
-// SHAPE-NEXT:      %1 = stencil.apply() -> (!stencil.temp<[0,64]x[0,64]x[0,64]xindex>) {
-// SHAPE-NEXT:        %x = stencil.index 0 <[1, 1, 1]>
-// SHAPE-NEXT:        %y = stencil.index 1 <[-1, -1, -1]>
-// SHAPE-NEXT:        %z = stencil.index 2 <[0, 0, 0]>
-// SHAPE-NEXT:        %xy = arith.addi %x, %y : index
-// SHAPE-NEXT:        %xyz = arith.addi %xy, %z : index
-// SHAPE-NEXT:        stencil.return %xyz : index
-// SHAPE-NEXT:      }
-// SHAPE-NEXT:      stencil.store %1 to %0(<[0, 0, 0], [32, 32, 32]>) : !stencil.temp<[0,64]x[0,64]x[0,64]xindex> to !stencil.field<[0,64]x[0,64]x[0,64]xindex>
-// SHAPE-NEXT:      func.return
-// SHAPE-NEXT:    }
+  // stencil.index on a sliced dimension is rejected; the unsliced and
+  // restricted cases live in distribute-stencil-index-*.mlir.
 
 func.func @store_result_lowering(%arg0: f64) -> (!stencil.temp<[0,7]x[0,7]x[0,7]xf64>, !stencil.temp<[0,7]x[0,7]x[0,7]xf64>) {
     %95, %96 = stencil.apply(%arg1 = %arg0 : f64) -> (!stencil.temp<[0,7]x[0,7]x[0,7]xf64>, !stencil.temp<[0,7]x[0,7]x[0,7]xf64>) {
