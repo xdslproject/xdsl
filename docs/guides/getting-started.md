@@ -60,7 +60,7 @@ Here are some examples of first PRs from existing contributors:
 The first step is finding a missing optimisation pattern.
 You're welcome to come up with your own, or do one of the following:
 
-- `andi %x, -1` to `mv %x` (x & -1 = x)
+- `ori %x, -1` to `li -1` (x | -1 = -1)
 - `div 0, %x` to `li 0` (%x != 0)
 
 The patterns are defined in

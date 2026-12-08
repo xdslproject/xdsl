@@ -826,6 +826,14 @@ class ExtractOp(IRDLOperation):
     assembly_format = "$tensor `[` $indices `]` attr-dict `:` type($tensor)"
     traits = traits_def(Pure())
 
+    def verify_(self) -> None:
+        tensor_type = cast(TensorType[Attribute], self.tensor.type)
+        if (rank := tensor_type.get_num_dims()) != len(self.indices):
+            raise VerifyException(
+                f"number of indices ({len(self.indices)}) does not match "
+                f"the tensor rank ({rank})"
+            )
+
     def __init__(
         self,
         tensor: SSAValue,
@@ -860,6 +868,14 @@ class InsertOp(IRDLOperation):
     result = result_def(TENSOR)
     assembly_format = "$scalar `into` $dest `[` $indices `]` attr-dict `:` type($dest)"
     traits = traits_def(Pure())
+
+    def verify_(self) -> None:
+        dest_type = cast(TensorType[Attribute], self.dest.type)
+        if (rank := dest_type.get_num_dims()) != len(self.indices):
+            raise VerifyException(
+                f"number of indices ({len(self.indices)}) does not match "
+                f"the tensor rank ({rank})"
+            )
 
     def __init__(
         self,

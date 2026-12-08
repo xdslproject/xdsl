@@ -68,7 +68,6 @@ def _try_remove_cast_chain(
         # check that either there is a trivial cycle we can remove
         # because types are homogeneous (e.g. {A -> B, B -> A})
         # otherwise it means the cast is not unifiable with its uses
-        assert len(cast.results) == len(op.inputs)
         has_trivial_cycle = cast.result_types == op.inputs.types
         if is_live and not has_trivial_cycle:
             if warn_on_failure:

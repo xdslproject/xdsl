@@ -23,6 +23,7 @@ from xdsl.dialects.builtin import (
     MemRefLayoutAttr,
     MemRefType,
     NoneAttr,
+    ShapedType,
     StridedLayoutAttr,
     StringAttr,
     SymbolNameConstraint,
@@ -40,6 +41,7 @@ from xdsl.dialects.utils import (
 )
 from xdsl.dialects.utils.reshape_ops_utils import (
     ContiguousArrayOfIntArray,
+    verify_reshape_like_types,
 )
 from xdsl.ir import Attribute, Dialect, OperandArg, SSAValue
 from xdsl.irdl import (
@@ -472,6 +474,13 @@ class AtomicRMWOp(IRDLOperation):
 
     traits = traits_def(MemoryWriteEffect(), MemoryReadEffect())
 
+    def verify_(self) -> None:
+        memref_type = cast(MemRefType, self.memref.type)
+        if memref_type.get_num_dims() != len(self.indices):
+            raise VerifyException(
+                "expects the number of subscripts to be equal to memref rank"
+            )
+
 
 @irdl_op_definition
 class DeallocOp(IRDLOperation):
@@ -617,6 +626,15 @@ class CollapseShapeOp(AlterShapeOperation):
         "$src $reassociation attr-dict `:` type($src) `into` type($result)"
     )
 
+    def verify_(self) -> None:
+        assert isinstance(self.src.type, ShapedType)
+        assert isinstance(self.result.type, ShapedType)
+        verify_reshape_like_types(
+            collapsed_type=self.result.type,
+            expanded_type=self.src.type,
+            reassociation=self.reassociation,
+        )
+
 
 @irdl_op_definition
 class ExpandShapeOp(AlterShapeOperation):
@@ -638,6 +656,15 @@ class ExpandShapeOp(AlterShapeOperation):
     )
 
     custom_directives = (DynamicIndexList,)
+
+    def verify_(self) -> None:
+        assert isinstance(self.src.type, ShapedType)
+        assert isinstance(self.result.type, ShapedType)
+        verify_reshape_like_types(
+            collapsed_type=self.src.type,
+            expanded_type=self.result.type,
+            reassociation=self.reassociation,
+        )
 
 
 @irdl_op_definition

@@ -211,3 +211,27 @@ builtin.module {
 %s, %d, %i = "test.op"() : () -> (tensor<4x4xf32>, tensor<8x16xf32>, index)
 // CHECK: The number of dynamic positions passed as values (1) does not match the number of dynamic position markers (0) in the stride arguments.
 %res = "tensor.insert_slice"(%s, %d, %i) <{static_offsets = array<i64: 0, 0>, static_sizes = array<i64: 4, 4>, static_strides = array<i64: 1, 1>, operandSegmentSizes = array<i32: 1, 1, 0, 0, 1>}> : (tensor<4x4xf32>, tensor<8x16xf32>, index) -> tensor<8x16xf32>
+
+// -----
+
+%t, %i = "test.op"() : () -> (tensor<4x4xf32>, index)
+// CHECK: number of indices (1) does not match the tensor rank (2)
+%res = "tensor.extract"(%t, %i) : (tensor<4x4xf32>, index) -> f32
+
+// -----
+
+%t, %i = "test.op"() : () -> (tensor<4xf32>, index)
+// CHECK: number of indices (2) does not match the tensor rank (1)
+%res = "tensor.extract"(%t, %i, %i) : (tensor<4xf32>, index, index) -> f32
+
+// -----
+
+%t, %f, %i = "test.op"() : () -> (tensor<4x4xf32>, f32, index)
+// CHECK: number of indices (1) does not match the tensor rank (2)
+%res = "tensor.insert"(%f, %t, %i) : (f32, tensor<4x4xf32>, index) -> tensor<4x4xf32>
+
+// -----
+
+%t, %f, %i = "test.op"() : () -> (tensor<4xf32>, f32, index)
+// CHECK: number of indices (2) does not match the tensor rank (1)
+%res = "tensor.insert"(%f, %t, %i, %i) : (f32, tensor<4xf32>, index, index) -> tensor<4xf32>

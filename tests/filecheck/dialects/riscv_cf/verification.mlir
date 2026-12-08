@@ -25,7 +25,7 @@
     riscv_cf.j ^then(%2 : !riscv.reg<a2>, %3 : !riscv.reg<a3>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Block arg types must match !riscv.reg<a2> !riscv.reg<a3>
+// CHECK: Operation does not verify: type mismatch for bb argument #1 of successor #1
 
 // -----
 
@@ -40,7 +40,7 @@
     riscv_cf.j ^then(%2 : !riscv.reg<a2>, %3 : !riscv.reg<a3>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Block arg types must match !riscv.reg<a3> !riscv.reg<a2>
+// CHECK: Operation does not verify: type mismatch for bb argument #0 of successor #0
 
 // -----
 
@@ -67,7 +67,7 @@
     riscv_cf.j ^bb0(%2: !riscv.reg<a2>, %3: !riscv.reg<a3>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Block arg types must match !riscv.reg<a0> !riscv.reg<a2>
+// CHECK: Operation does not verify: type mismatch for bb argument #0 of successor #0
 
 // -----
 
@@ -94,7 +94,7 @@
     riscv_cf.j ^bb0(%0 : !riscv.reg<a0>, %1 : !riscv.reg<a1>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Block arg types must match !riscv.reg<a1> !riscv.reg<a0>
+// CHECK: Operation does not verify: type mismatch for bb argument #0 of successor #0
 
 // -----
 
@@ -137,7 +137,7 @@
     riscv_cf.j ^then(%1 : !riscv.reg<a2>, %2 : !riscv.reg<a3>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Block arg types must match !riscv.reg<a3> !riscv.reg<a2>
+// CHECK: Operation does not verify: type mismatch for bb argument #0 of successor #0
 
 // -----
 
@@ -153,7 +153,7 @@
     riscv_cf.j ^then(%1 : !riscv.reg<a2>, %2 : !riscv.reg<a3>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Block arg types must match !riscv.reg<a0> !riscv.reg<a2>
+// CHECK: Operation does not verify: type mismatch for bb argument #0 of successor #1
 
 // -----
 
@@ -182,7 +182,7 @@
     riscv_cf.j ^bb0(%0 : !riscv.reg<a0>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Expected 0 successor operands to match the block arguments, got 1
+// CHECK: Operation does not verify: branch has 1 operands for successor #0, but target block has 0
 
 // -----
 
@@ -195,7 +195,7 @@
     riscv_cf.j ^bb0(%0 : !riscv.reg<a0>, %0 : !riscv.reg<a0>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Expected 2 successor operands to match the block arguments, got 1
+// CHECK: Operation does not verify: branch has 1 operands for successor #0, but target block has 2
 
 // -----
 
@@ -210,7 +210,7 @@
     riscv_cf.j ^then(%2 : !riscv.reg<a2>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Expected 1 successor operands to match the block arguments, got 2
+// CHECK: Operation does not verify: branch has 2 operands for successor #1, but target block has 1
 
 // -----
 
@@ -226,4 +226,4 @@
     riscv_cf.j ^then(%1 : !riscv.reg<a2>)
 }) : () -> ()
 
-// CHECK: Operation does not verify: Expected 1 successor operands to match the block arguments, got 0
+// CHECK: Operation does not verify: branch has 0 operands for successor #0, but target block has 1
