@@ -22,6 +22,22 @@ from xdsl.pattern_rewriter import (
 )
 
 
+def _affine_mod_ops(lhs: SSAValue, rhs: SSAValue) -> tuple[list[Operation], SSAValue]:
+    """
+    Returns the operations computing `lhs mod rhs` with the semantics of affine
+    maps, where the result is always in `[0, rhs)` for a positive `rhs`.
+
+    `arith.remsi` takes the sign of the dividend, so a negative remainder is
+    shifted back into range by adding `rhs`, as MLIR's `lower-affine` does.
+    """
+    remainder = arith.RemSIOp(lhs, rhs)
+    zero = arith.ConstantOp(builtin.IntegerAttr.from_index_int_value(0))
+    is_negative = arith.CmpiOp(remainder, zero, "slt")
+    corrected = arith.AddiOp(remainder, rhs)
+    result = arith.SelectOp(is_negative, corrected, remainder)
+    return [remainder, zero, is_negative, corrected, result], result.result
+
+
 def affine_expr_ops(
     expr: AffineExpr,
     dims: Sequence[SSAValue],
@@ -51,7 +67,8 @@ def affine_expr_ops(
                 case AffineBinaryOpKind.Mul:
                     op = arith.MuliOp(lhs_val, rhs_val)
                 case AffineBinaryOpKind.Mod:
-                    op = arith.RemSIOp(lhs_val, rhs_val)
+                    mod_ops, mod_val = _affine_mod_ops(lhs_val, rhs_val)
+                    return [*lhs_ops, *rhs_ops, *mod_ops], mod_val
                 case AffineBinaryOpKind.FloorDiv:
                     op = arith.FloorDivSIOp(lhs_val, rhs_val)
                 case AffineBinaryOpKind.CeilDiv:
