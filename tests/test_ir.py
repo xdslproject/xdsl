@@ -19,6 +19,7 @@ from xdsl.dialects.builtin import (
 )
 from xdsl.dialects.cf import Cf
 from xdsl.dialects.func import Func
+from xdsl.dialects.scf import Scf
 from xdsl.ir import (
     Block,
     ErasedSSAValue,
@@ -1594,3 +1595,47 @@ def test_deprecated_enum_attribute_imports_are_available():
 
     assert EnumAttribute is NewEnumAttribute
     assert EnumType is NewEnumType
+
+
+def test_is_structurally_equivalent_result_types():
+    val = create_ssa_value(i32)
+    op32 = test.TestOp.create(operands=[val], result_types=[i32])
+    op32prime = test.TestOp.create(operands=[val], result_types=[i32])
+    op64 = test.TestOp.create(operands=[val], result_types=[i64])
+    assert op32.is_structurally_equivalent(op32prime)
+    assert not op32.is_structurally_equivalent(op64)
+    assert not op64.is_structurally_equivalent(op32)
+
+
+def test_is_structurally_equivalent_nested_result_types():
+    """
+    Regions whose ops only differ in their result types are not equivalent, even
+    when the values they yield have the same type.
+    """
+    program = """
+"builtin.module"() ({
+^bb0(%c: i1, %i: index):
+  %a = "scf.if"(%c) ({
+    %t = "arith.index_cast"(%i) : (index) -> i32
+    %e = "arith.index_cast"(%t) : (i32) -> index
+    "scf.yield"(%e) : (index) -> ()
+  }, {
+    "scf.yield"(%i) : (index) -> ()
+  }) : (i1) -> index
+  %b = "scf.if"(%c) ({
+    %t = "arith.index_cast"(%i) : (index) -> i8
+    %e = "arith.index_cast"(%t) : (i8) -> index
+    "scf.yield"(%e) : (index) -> ()
+  }, {
+    "scf.yield"(%i) : (index) -> ()
+  }) : (i1) -> index
+}) : () -> ()
+"""
+    ctx = Context()
+    ctx.load_dialect(Builtin)
+    ctx.load_dialect(Arith)
+    ctx.load_dialect(Scf)
+    module = Parser(ctx, program).parse_op()
+    if_a, if_b = module.regions[0].block.ops
+    assert not if_a.regions[0].is_structurally_equivalent(if_b.regions[0])
+    assert not if_a.is_structurally_equivalent(if_b)
