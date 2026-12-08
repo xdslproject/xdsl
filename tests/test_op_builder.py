@@ -193,29 +193,43 @@ def test_builder_listener_block_created():
     assert created_blocks == [b1, b2, b3, b4]
 
 
-def test_builder_name_hint_listener():
-    block = Block()
-    b = Builder(InsertPoint.at_start(block))
-    assert b.name_hint == ""
-    assert b.insert(TestOp((), result_types=(i32,))).results[0].name_hint == ""
+def test_builder_name_hint():
+    builder = Builder(InsertPoint.at_start(Block()))
+    assert builder.name_hint == ""
+    builder.name_hint = "named"
+    assert builder.name_hint == "named"
+    builder.name_hint = "other"
+    assert builder.name_hint == "other"
+    builder.name_hint = ""
+    assert builder.name_hint == ""
 
-    b.name_hint = "hello"
-    # No name hint
-    assert b.insert(TestOp((), result_types=(i32,))).results[0].name_hint == "hello"
 
-    # With name hint
-    op = TestOp((), result_types=(i32,))
-    op.results[0].name_hint = "world"
-    assert b.insert(op).results[0].name_hint == "world"
-
+@pytest.mark.parametrize("name", ["1", "named_1"])
+def test_invalid_builder_name_hint_preserves_previous(name: str):
+    builder = Builder(InsertPoint.at_start(Block()))
+    builder.name_hint = "previous"
     with pytest.raises(
-        ValueError, match=re.escape("Invalid SSAValue name format `1`.")
+        ValueError, match=re.escape(f"Invalid SSAValue name hint `{name}`.")
     ):
-        b.name_hint = "1"
+        builder.name_hint = name
+    assert builder.name_hint == "previous"
 
-    b.name_hint = ""
-    assert b.name_hint == ""
-    assert b.insert(TestOp(result_types=[i32])).results[0].name_hint == ""
+
+@pytest.mark.parametrize("name", ["", "named"])
+def test_builder_name_hint_propagation(name: str):
+    builder = Builder(InsertPoint.at_start(Block()))
+    builder.name_hint = name
+    op = TestOp(result_types=[i32, i32, i32])
+    op.results[1].name_hint = "existing"
+    builder.insert(op)
+    assert tuple(result.name_hint for result in op.results) == (name, "existing", name)
+
+
+def test_builder_clear_name_hint_stops_propagation():
+    builder = Builder(InsertPoint.at_start(Block()))
+    builder.name_hint = "named"
+    builder.name_hint = ""
+    assert builder.insert(TestOp(result_types=[i32])).results[0].name_hint == ""
 
 
 def test_none_builder_name_hint_deprecated():

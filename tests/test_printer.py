@@ -439,7 +439,7 @@ def test_print_clashing_names():
 def test_print_empty_block_name_hint():
     first = Block()
     second = Block()
-    first.name_hint = "_0"
+    first.name_hint = ""
     stream = StringIO()
     printer = Printer(stream=stream)
 
@@ -659,14 +659,20 @@ def test_print_block_name_collisions():
 
 
 @pytest.mark.parametrize(
-    "hints",
+    "hints, expected",
     [
-        pytest.param(("bb1", "", ""), id="hint-before-default"),
-        pytest.param(("", "bb0", ""), id="default-before-hint"),
+        pytest.param(
+            ("entry", "", ""), ("entry", "bb1", "bb2"), id="hint-before-default"
+        ),
+        pytest.param(
+            ("", "entry", ""), ("bb0", "entry", "bb2"), id="default-before-hint"
+        ),
     ],
 )
-def test_print_default_block_name_collisions(hints: tuple[str, str, str]):
-    """Avoid collisions between explicit hints and default block names."""
+def test_print_hinted_and_default_block_names(
+    hints: tuple[str, str, str], expected: tuple[str, str, str]
+):
+    """Mix hinted and default names, preserving them on subsequent prints."""
     blocks = [Block() for _ in hints]
     for block, hint in zip(blocks, hints):
         block.name_hint = hint
@@ -674,7 +680,7 @@ def test_print_default_block_name_collisions(hints: tuple[str, str, str]):
     region = Region(blocks)
     printer = Printer(stream=StringIO())
     names = tuple(printer.print_block_name(block) for block in region.blocks)
-    assert len(set(names)) == len(region.blocks)
+    assert names == expected
     assert tuple(printer.print_block_name(block) for block in region.blocks) == names
 
 
@@ -1285,7 +1291,7 @@ def test_get_printed_name():
     first = create_ssa_value(i32)
     second = create_ssa_value(i32)
     named = create_ssa_value(i32)
-    first.name_hint = "_0"
+    first.name_hint = ""
     named.name_hint = "named"
     stream = StringIO()
     printer = Printer(stream=stream)
