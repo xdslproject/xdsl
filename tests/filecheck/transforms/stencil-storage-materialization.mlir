@@ -129,6 +129,39 @@ builtin.module{
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
 
+  // Only the second result is buffered, the first one is stored.
+
+  func.func @partial_buffer(%in: !stencil.field<[-4,68]xf64>, %midout: !stencil.field<[-4,68]xf64>, %out: !stencil.field<[-4,68]xf64>) {
+    %int = stencil.load %in : !stencil.field<[-4,68]xf64> -> !stencil.temp<?xf64>
+    %stored, %buffered = stencil.apply(%inb = %int : !stencil.temp<?xf64>) -> (!stencil.temp<?xf64>, !stencil.temp<?xf64>) {
+      %v = stencil.access %inb[-1] : !stencil.temp<?xf64>
+      stencil.return %v, %v : f64, f64
+    }
+    %outt = stencil.apply(%midb = %buffered : !stencil.temp<?xf64>) -> (!stencil.temp<?xf64>) {
+      %v = stencil.access %midb[-1] : !stencil.temp<?xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %stored to %midout(<[0], [68]>) : !stencil.temp<?xf64> to !stencil.field<[-4,68]xf64>
+    stencil.store %outt to %out(<[0], [68]>) : !stencil.temp<?xf64> to !stencil.field<[-4,68]xf64>
+    func.return
+  }
+
+// CHECK:         func.func @partial_buffer(%in: !stencil.field<[-4,68]xf64>, %midout: !stencil.field<[-4,68]xf64>, %out: !stencil.field<[-4,68]xf64>) {
+// CHECK-NEXT:      %int = stencil.load %in : !stencil.field<[-4,68]xf64> -> !stencil.temp<?xf64>
+// CHECK-NEXT:      %stored, %buffered = stencil.apply(%inb = %int : !stencil.temp<?xf64>) -> (!stencil.temp<?xf64>, !stencil.temp<?xf64>) {
+// CHECK-NEXT:        %v = stencil.access %inb[-1] : !stencil.temp<?xf64>
+// CHECK-NEXT:        stencil.return %v, %v : f64, f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %buffered_1 = stencil.buffer %buffered : !stencil.temp<?xf64> -> !stencil.temp<?xf64>
+// CHECK-NEXT:      %outt = stencil.apply(%midb = %buffered_1 : !stencil.temp<?xf64>) -> (!stencil.temp<?xf64>) {
+// CHECK-NEXT:        %v = stencil.access %midb[-1] : !stencil.temp<?xf64>
+// CHECK-NEXT:        stencil.return %v : f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      stencil.store %stored to %midout(<[0], [68]>) : !stencil.temp<?xf64> to !stencil.field<[-4,68]xf64>
+// CHECK-NEXT:      stencil.store %outt to %out(<[0], [68]>) : !stencil.temp<?xf64> to !stencil.field<[-4,68]xf64>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
+
 }
 
 // CHECK-NEXT: }
