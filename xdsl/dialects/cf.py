@@ -12,7 +12,6 @@ from xdsl.dialects.builtin import (
     VectorType,
     i32,
 )
-from xdsl.interfaces import BranchOpInterface
 from xdsl.ir import Attribute, Block, Dialect, OperandArg, SSAValue
 from xdsl.irdl import (
     AttrSizedOperandSegments,
@@ -43,15 +42,24 @@ from xdsl.irdl.declarative_assembly_format import (
 from xdsl.parser import Parser, UnresolvedOperand
 from xdsl.pattern_rewriter import RewritePattern
 from xdsl.printer import Printer
-from xdsl.traits import (
-    BranchOpTrait,
-    HasCanonicalizationPatternsTrait,
-    IsTerminator,
-    Pure,
-    SuccessorOperands,
-)
+from xdsl.traits import HasCanonicalizationPatternsTrait, IsTerminator, Pure
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
+
+
+def verify_successor_args(
+    operands: Sequence[SSAValue], successor: Block, index: int
+) -> None:
+    if len(operands) != len(successor.args):
+        raise VerifyException(
+            f"branch has {len(operands)} operands for successor #{index}, but "
+            f"target block has {len(successor.args)}"
+        )
+    for i, (operand, arg) in enumerate(zip(operands, successor.args, strict=True)):
+        if operand.type != arg.type:
+            raise VerifyException(
+                f"type mismatch for bb argument #{i} of successor #{index}"
+            )
 
 
 class AssertHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -96,7 +104,7 @@ class BranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class BranchOp(IRDLOperation, BranchOpInterface):
+class BranchOp(IRDLOperation):
     """Branch operation"""
 
     name = "cf.br"
@@ -111,8 +119,8 @@ class BranchOp(IRDLOperation, BranchOpInterface):
 
     assembly_format = "$successor (`(` $arguments^ `:` type($arguments) `)`)? attr-dict"
 
-    def get_successor_operands(self, index: int) -> SuccessorOperands:
-        return SuccessorOperands(self.arguments)
+    def verify_(self) -> None:
+        verify_successor_args(self.arguments, self.successor, 0)
 
 
 class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -134,7 +142,7 @@ class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatterns
 
 
 @irdl_op_definition
-class ConditionalBranchOp(IRDLOperation, BranchOpInterface):
+class ConditionalBranchOp(IRDLOperation):
     """Conditional branch operation"""
 
     name = "cf.cond_br"
@@ -171,8 +179,9 @@ class ConditionalBranchOp(IRDLOperation, BranchOpInterface):
     attr-dict
     """
 
-    def get_successor_operands(self, index: int) -> SuccessorOperands:
-        return SuccessorOperands((self.then_arguments, self.else_arguments)[index])
+    def verify_(self) -> None:
+        verify_successor_args(self.then_arguments, self.then_block, 0)
+        verify_successor_args(self.else_arguments, self.else_block, 1)
 
 
 class SwitchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -335,9 +344,6 @@ class SwitchOpCases(CustomDirective):
 class SwitchOp(IRDLOperation):
     """Switch operation"""
 
-    # TODO: implement BranchOpInterface once irdl supports variadic of variadic operands:
-    # https://github.com/xdslproject/xdsl/issues/6890.
-
     name = "cf.switch"
 
     case_values = opt_prop_def(DenseIntElementsAttr)
@@ -418,9 +424,7 @@ class SwitchOp(IRDLOperation):
         return tuple(cases)
 
     def verify_(self) -> None:
-        BranchOpTrait.verify_branch_successor_operands(
-            self, 0, SuccessorOperands(self.default_operands)
-        )
+        verify_successor_args(self.default_operands, self.default_block, 0)
 
         if not self.case_values:
             if not self.case_blocks:
@@ -451,10 +455,10 @@ class SwitchOp(IRDLOperation):
                 f"number of case operand segments should match number of case blocks ({len(self.case_blocks)})"
             )
 
-        for index, operands in enumerate(self.case_operand, start=1):
-            BranchOpTrait.verify_branch_successor_operands(
-                self, index, SuccessorOperands(operands)
-            )
+        for i, (operands, block) in enumerate(
+            zip(self.case_operand, self.case_blocks, strict=True), start=1
+        ):
+            verify_successor_args(operands, block, i)
 
 
 Cf = Dialect(
