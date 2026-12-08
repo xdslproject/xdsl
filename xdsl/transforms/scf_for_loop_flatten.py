@@ -10,6 +10,7 @@ from xdsl.pattern_rewriter import (
     op_type_rewrite_pattern,
 )
 from xdsl.transforms.canonicalization_patterns.utils import const_evaluate_operand
+from xdsl.utils.comparisons import signed_lower_bound, signed_upper_bound
 
 #  This pass flattens pairs nested loops into a single loop.
 #
@@ -68,6 +69,11 @@ class FlattenNestedLoopsPattern(RewritePattern):
             ):
                 return
         elif inner_loop.iter_args:
+            return
+
+        if inner_loop.lb.type != op.lb.type:
+            # The fused loop keeps the outer bounds and the inner induction variable,
+            # so both loops must iterate over the same type
             return
 
         if (inner_lb := const_evaluate_operand(inner_loop.lb)) is None:
@@ -131,9 +137,17 @@ class FlattenNestedLoopsPattern(RewritePattern):
                 return
 
             factor = inner_span // inner_step
-            factor_op = arith.ConstantOp(
-                builtin.IntegerAttr(factor, builtin.IndexType())
-            )
+            ub_type = op.ub.type
+            assert isinstance(ub_type, builtin.IntegerType | builtin.IndexType)
+            if isinstance(ub_type, builtin.IntegerType) and not (
+                signed_lower_bound(ub_type.bitwidth)
+                <= outer_ub * factor
+                < signed_upper_bound(ub_type.bitwidth)
+            ):
+                # scf.for compares its bounds as signed integers, so the flattened
+                # upper bound must not wrap around in the bound type
+                return
+            factor_op = arith.ConstantOp(builtin.IntegerAttr(factor, ub_type))
             new_ub_op = arith.MuliOp(op.ub, factor_op.result)
             rewriter.insert((factor_op, new_ub_op))
             new_ub = new_ub_op.result
