@@ -76,8 +76,12 @@ def insert_affine_map_ops(
         indices = list(dims)
     else:
         indices: list[SSAValue] = []
+        operands = [*dims, *symbols]
+        num_dims = map.data.num_dims
         for expr in map.data.results:
-            new_ops, val = affine_expr_ops(expr, dims, [])
+            new_ops, val = affine_expr_ops(
+                expr, operands[:num_dims], operands[num_dims:]
+            )
             ops.extend(new_ops)
             indices.append(val)
 
@@ -113,9 +117,19 @@ class LowerAffineFor(RewritePattern):
         ub_map = op.upperBoundMap.data
         assert len(lb_map.results) == 1, "Affine for lower_bound must have one result"
         assert len(ub_map.results) == 1, "Affine for upper_bound must have one result"
-        lb_ops, lb_val = affine_expr_ops(lb_map.results[0], [], [])
+        lb_operands = op.lowerBoundOperands
+        lb_ops, lb_val = affine_expr_ops(
+            lb_map.results[0],
+            lb_operands[: lb_map.num_dims],
+            lb_operands[lb_map.num_dims :],
+        )
         rewriter.insert(lb_ops)
-        ub_ops, ub_val = affine_expr_ops(ub_map.results[0], [], [])
+        ub_operands = op.upperBoundOperands
+        ub_ops, ub_val = affine_expr_ops(
+            ub_map.results[0],
+            ub_operands[: ub_map.num_dims],
+            ub_operands[ub_map.num_dims :],
+        )
         rewriter.insert(ub_ops)
         step_op = arith.ConstantOp(op.step)
         rewriter.insert(step_op)
