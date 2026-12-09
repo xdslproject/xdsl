@@ -1,11 +1,8 @@
 import pytest
 
-from xdsl.dialects import arith, func
-from xdsl.dialects.builtin import IndexType, IntegerAttr, ModuleOp
-from xdsl.interpreter import Interpreter
-from xdsl.interpreters.arith import ArithFunctions
-from xdsl.interpreters.func import FuncFunctions
-from xdsl.ir import Block, Operation, Region, SSAValue
+from xdsl.dialects import arith
+from xdsl.dialects.builtin import IndexType, IntegerAttr
+from xdsl.ir import IRNode, Operation, SSAValue
 from xdsl.ir.affine import AffineBinaryOpExpr, AffineBinaryOpKind, AffineExpr
 from xdsl.transforms.lower_affine import affine_expr_ops
 from xdsl.utils.test_value import create_ssa_value
@@ -61,6 +58,24 @@ from xdsl.utils.test_value import create_ssa_value
         ),
         (
             AffineBinaryOpExpr(
+                AffineBinaryOpKind.Mod, AffineExpr.dimension(0), AffineExpr.dimension(1)
+            ),
+            [
+                value2 := create_ssa_value(IndexType()),
+                value3 := create_ssa_value(IndexType()),
+            ],
+            [],
+            [
+                rem := arith.RemSIOp(value2, value3),
+                zero := arith.ConstantOp(IntegerAttr.from_index_int_value(0)),
+                is_neg := arith.CmpiOp(rem, zero, "slt"),
+                corrected := arith.AddiOp(rem, value3),
+                arith.SelectOp(is_neg, corrected, rem),
+            ],
+            None,
+        ),
+        (
+            AffineBinaryOpExpr(
                 AffineBinaryOpKind.FloorDiv,
                 AffineExpr.dimension(0),
                 AffineExpr.dimension(1),
@@ -98,32 +113,11 @@ def test_affine_map_constant_ops(
 ):
     expr_ops, expr_val = affine_expr_ops(expr, dims, symbols)
     assert len(ops) == len(expr_ops)
+    # Shared, so that the results of earlier ops map to each other
+    context: dict[IRNode | SSAValue, IRNode | SSAValue] = {}
     for op, expr_op in zip(ops, expr_ops):
-        assert op.is_structurally_equivalent(expr_op)
+        assert op.is_structurally_equivalent(expr_op, context)
     if val is None:
         assert expr_val is SSAValue.get(expr_ops[-1])
     else:
         assert val is expr_val
-
-
-@pytest.mark.parametrize("lhs", [-9, -8, -5, -4, -1, 0, 1, 3, 4, 7, 9])
-@pytest.mark.parametrize("rhs", [1, 3, 4])
-def test_affine_mod_is_non_negative(lhs: int, rhs: int):
-    """
-    `mod` in affine maps always returns a value in `[0, rhs)`, unlike
-    `arith.remsi`, which takes the sign of the dividend.
-    """
-    expr = AffineExpr.dimension(0) % rhs
-    block = Block(arg_types=[IndexType()])
-    expr_ops, expr_val = affine_expr_ops(expr, [block.args[0]], [])
-    block.add_ops([*expr_ops, func.ReturnOp(expr_val)])
-    function = func.FuncOp("mod", ((IndexType(),), (IndexType(),)), Region(block))
-    module = ModuleOp([function])
-    module.verify()
-
-    interpreter = Interpreter(module)
-    interpreter.register_implementations(ArithFunctions())
-    interpreter.register_implementations(FuncFunctions())
-    lhs_attr = IntegerAttr.from_index_int_value(lhs)
-    (result,) = interpreter.call_op("mod", (lhs_attr,))
-    assert result.value.data == lhs % rhs
