@@ -2,7 +2,7 @@ from typing import cast
 
 from xdsl.dialects import stencil
 from xdsl.dialects.builtin import DenseArrayBase, i32
-from xdsl.ir import SSAValue, SSAValues
+from xdsl.ir import SSAValue
 from xdsl.pattern_rewriter import (
     PatternRewriter,
     RewritePattern,
@@ -94,7 +94,7 @@ class ApplyUnusedResults(RewritePattern):
 
         # The unused results have no uses, so the apply can drop them in place. The
         # remaining results keep their uses and are renumbered.
-        op.results = SSAValues(r for r in op.results if r.uses)
+        op.set_results(r for r in op.results if r.uses)
         for index, result in enumerate(op.results):
             result.index = index
         rewriter.notify_op_modified(op)
