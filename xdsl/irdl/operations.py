@@ -10,12 +10,15 @@ from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
+    Final,
     Generic,
     Literal,
     NoReturn,
     Self,
     TypeAlias,
     cast,
+    get_origin,
+    get_type_hints,
     overload,
 )
 
@@ -803,8 +806,8 @@ def lazy_traits_def(future_traits: Callable[[], tuple[OpTrait, ...]]):
 _OPERATION_DICT_KEYS = {key for cls in ir.Operation.mro()[:-1] for key in cls.__dict__}
 _FINAL_OPERATION_FIELDS = frozenset(
     name
-    for name, annotation in ir.Operation.__annotations__.items()
-    if str(annotation).startswith("Final[")
+    for name, annotation in get_type_hints(ir.Operation).items()
+    if name in ir.Operation.__annotations__ and get_origin(annotation) is Final
 )
 """Operation fields declared `Final`, which an operation definition cannot redefine."""
 
