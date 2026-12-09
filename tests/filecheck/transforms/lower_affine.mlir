@@ -57,6 +57,19 @@
 // CHECK-NEXT:    "test.op"(%apply_res_4) : (index) -> ()
 "test.op"(%apply_res) : (index) -> ()
 
+// CHECK-NEXT:    %mod_dim = "test.op"() : () -> index
+// CHECK-NEXT:    %mod_res = arith.constant 4 : index
+// CHECK-NEXT:    %mod_res_1 = arith.remsi %mod_dim, %mod_res : index
+// CHECK-NEXT:    %mod_res_2 = arith.constant 0 : index
+// CHECK-NEXT:    %mod_res_3 = arith.cmpi slt, %mod_res_1, %mod_res_2 : index
+// CHECK-NEXT:    %mod_res_4 = arith.addi %mod_res_1, %mod_res : index
+// CHECK-NEXT:    %mod_res_5 = arith.select %mod_res_3, %mod_res_4, %mod_res_1 : index
+%mod_dim = "test.op"() : () -> index
+%mod_res = affine.apply affine_map<(d0) -> (d0 mod 4)> (%mod_dim)
+
+// CHECK-NEXT:    "test.op"(%mod_res_5) : (index) -> ()
+"test.op"(%mod_res) : (index) -> ()
+
 // CHECK-NEXT:  }
 
 // CHECK-NOT: "affine.
