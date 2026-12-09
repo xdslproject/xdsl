@@ -20,6 +20,7 @@ from xdsl.pattern_rewriter import (
     RewritePattern,
     op_type_rewrite_pattern,
 )
+from xdsl.utils.exceptions import DiagnosticException
 
 
 def _affine_mod_ops(lhs: SSAValue, rhs: SSAValue) -> tuple[list[Operation], SSAValue]:
@@ -58,6 +59,15 @@ def affine_expr_ops(
         case AffineSymExpr():
             return [], symbols[expr.position]
         case AffineBinaryOpExpr():
+            if (
+                expr.kind == AffineBinaryOpKind.Mod
+                and isinstance(expr.rhs, AffineConstantExpr)
+                and expr.rhs.value <= 0
+            ):
+                # As in MLIR, the lowering is only defined for a positive divisor
+                raise DiagnosticException(
+                    f"modulo by non-positive value is not supported: {expr}"
+                )
             lhs_ops, lhs_val = affine_expr_ops(expr.lhs, dims, symbols)
             rhs_ops, rhs_val = affine_expr_ops(expr.rhs, dims, symbols)
 

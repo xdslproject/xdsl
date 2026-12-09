@@ -8,6 +8,7 @@ from xdsl.interpreters.func import FuncFunctions
 from xdsl.ir import Block, Operation, Region, SSAValue
 from xdsl.ir.affine import AffineBinaryOpExpr, AffineBinaryOpKind, AffineExpr
 from xdsl.transforms.lower_affine import affine_expr_ops
+from xdsl.utils.exceptions import DiagnosticException
 from xdsl.utils.test_value import create_ssa_value
 
 
@@ -127,3 +128,12 @@ def test_affine_mod_is_non_negative(lhs: int, rhs: int):
     lhs_attr = IntegerAttr.from_index_int_value(lhs)
     (result,) = interpreter.call_op("mod", (lhs_attr,))
     assert result.value.data == lhs % rhs
+
+
+@pytest.mark.parametrize("rhs", [0, -1, -4])
+def test_affine_mod_by_non_positive_constant_is_rejected(rhs: int):
+    expr = AffineExpr.dimension(0) % rhs
+    with pytest.raises(
+        DiagnosticException, match="modulo by non-positive value is not supported"
+    ):
+        affine_expr_ops(expr, [create_ssa_value(IndexType())], [])
