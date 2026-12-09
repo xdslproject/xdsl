@@ -10,7 +10,6 @@ from xdsl.ir.affine import (
     AffineConstantExpr,
     AffineDimExpr,
     AffineExpr,
-    AffineMap,
     AffineSymExpr,
 )
 from xdsl.passes import ModulePass
@@ -63,17 +62,6 @@ def affine_expr_ops(
             raise ValueError(f"Unexpected affine expr: {expr}")
 
 
-def _single_result_ops(
-    map: AffineMap, expr: AffineExpr, operands: Sequence[SSAValue]
-) -> tuple[list[Operation], SSAValue]:
-    """
-    Returns the operations that evaluate `expr`, a result of `map`, where `operands`
-    are the map operands: the dimension operands followed by the symbol operands.
-    """
-    assert len(operands) == map.num_dims + map.num_symbols
-    return affine_expr_ops(expr, operands[: map.num_dims], operands[map.num_dims :])
-
-
 def insert_affine_map_ops(
     map: AffineMapAttr | None,
     dims: Sequence[SSAValue],
@@ -88,8 +76,12 @@ def insert_affine_map_ops(
         indices = list(dims)
     else:
         indices: list[SSAValue] = []
+        operands = [*dims, *symbols]
+        num_dims = map.data.num_dims
         for expr in map.data.results:
-            new_ops, val = _single_result_ops(map.data, expr, [*dims, *symbols])
+            new_ops, val = affine_expr_ops(
+                expr, operands[:num_dims], operands[num_dims:]
+            )
             ops.extend(new_ops)
             indices.append(val)
 
@@ -125,12 +117,18 @@ class LowerAffineFor(RewritePattern):
         ub_map = op.upperBoundMap.data
         assert len(lb_map.results) == 1, "Affine for lower_bound must have one result"
         assert len(ub_map.results) == 1, "Affine for upper_bound must have one result"
-        lb_ops, lb_val = _single_result_ops(
-            lb_map, lb_map.results[0], op.lowerBoundOperands
+        lb_operands = op.lowerBoundOperands
+        lb_ops, lb_val = affine_expr_ops(
+            lb_map.results[0],
+            lb_operands[: lb_map.num_dims],
+            lb_operands[lb_map.num_dims :],
         )
         rewriter.insert(lb_ops)
-        ub_ops, ub_val = _single_result_ops(
-            ub_map, ub_map.results[0], op.upperBoundOperands
+        ub_operands = op.upperBoundOperands
+        ub_ops, ub_val = affine_expr_ops(
+            ub_map.results[0],
+            ub_operands[: ub_map.num_dims],
+            ub_operands[ub_map.num_dims :],
         )
         rewriter.insert(ub_ops)
         step_op = arith.ConstantOp(op.step)
