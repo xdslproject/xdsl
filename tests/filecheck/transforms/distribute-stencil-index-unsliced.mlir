@@ -1,20 +1,23 @@
 // RUN: xdsl-opt %s -p "distribute-stencil{strategy=2d-grid slices=1,2}" | filecheck %s
 
-// An index along an unsliced dimension keeps its meaning: dimension 0 is not
-// sliced here, and the store still shrinks on the sliced dimension 1.
-func.func @k(%a: !stencil.field<[-1,9]x[-1,9]xf64>, %b: !stencil.field<[-1,9]x[-1,9]xf64>) {
-  %t = stencil.load %a : !stencil.field<[-1,9]x[-1,9]xf64> -> !stencil.temp<?x?xf64>
-  %r = stencil.apply(%x = %t : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
-    %c = stencil.access %x[0, 0] : !stencil.temp<?x?xf64>
+// Dimension 0 is not sliced, so stencil.index 0 still means the same row on
+// every rank.
+func.func @index_on_unsliced_dim(%out: !stencil.field<[0,8]x[0,8]xindex>) {
+  %r = stencil.apply() -> (!stencil.temp<?x?xindex>) {
     %i = stencil.index 0 <[0, 0]>
-    %ii = arith.index_cast %i : index to i64
-    %f = arith.sitofp %ii : i64 to f64
-    %v = arith.addf %c, %f : f64
-    stencil.return %v : f64
+    stencil.return %i : index
   }
-  stencil.store %r to %b(<[0, 0], [8, 8]>) : !stencil.temp<?x?xf64> to !stencil.field<[-1,9]x[-1,9]xf64>
+  stencil.store %r to %out(<[0, 0], [8, 8]>) : !stencil.temp<?x?xindex> to !stencil.field<[0,8]x[0,8]xindex>
   func.return
 }
 
-// CHECK: stencil.index 0
-// CHECK: stencil.store %{{.*}} to %{{.*}}(<[0, 0], [8, 4]>)
+// CHECK:      builtin.module {
+// CHECK-NEXT:   func.func @index_on_unsliced_dim(%out: !stencil.field<[0,8]x[0,8]xindex>) {
+// CHECK-NEXT:     %r = stencil.apply() -> (!stencil.temp<?x?xindex>) {
+// CHECK-NEXT:       %i = stencil.index 0 <[0, 0]>
+// CHECK-NEXT:       stencil.return %i : index
+// CHECK-NEXT:     }
+// CHECK-NEXT:     stencil.store %r to %out(<[0, 0], [8, 4]>) : !stencil.temp<?x?xindex> to !stencil.field<[0,8]x[0,8]xindex>
+// CHECK-NEXT:     func.return
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
