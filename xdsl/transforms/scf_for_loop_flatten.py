@@ -137,8 +137,8 @@ class FlattenNestedLoopsPattern(RewritePattern):
                 return
 
             factor = inner_span // inner_step
-            ub_type = op.ub.type
-            assert isinstance(ub_type, builtin.IntegerType | builtin.IndexType)
+            assert isinstance(op.ub.type, builtin.IntegerType | builtin.IndexType)
+            ub_type = cast(builtin.IntegerType | builtin.IndexType, op.ub.type)
             if isinstance(ub_type, builtin.IntegerType) and not (
                 signed_lower_bound(ub_type.bitwidth)
                 <= outer_ub * factor
@@ -147,7 +147,7 @@ class FlattenNestedLoopsPattern(RewritePattern):
                 # scf.for compares its bounds as signed integers, so the flattened
                 # upper bound must not wrap around in the bound type
                 return
-            factor_op = arith.ConstantOp(builtin.IntegerAttr(factor, ub_type))
+            factor_op = arith.ConstantOp.from_int_and_width(factor, ub_type)
             new_ub_op = arith.MuliOp(op.ub, factor_op.result)
             rewriter.insert((factor_op, new_ub_op))
             new_ub = new_ub_op.result
