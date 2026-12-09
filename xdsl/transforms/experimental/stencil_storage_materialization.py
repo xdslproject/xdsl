@@ -39,7 +39,7 @@ class ApplyOpMaterialization(RewritePattern):
                 buffers.append(buffer)
                 new_res.append(buffer.res)
             else:
-                new_res.append(out)
+                new_res.append(clone.results[i])
         if buffers:
             rewriter.replace(op, [clone, *buffers], new_res)
         else:
