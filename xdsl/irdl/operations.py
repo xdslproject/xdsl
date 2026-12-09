@@ -801,12 +801,12 @@ def lazy_traits_def(future_traits: Callable[[], tuple[OpTrait, ...]]):
 
 # Exclude `object`
 _OPERATION_DICT_KEYS = {key for cls in ir.Operation.mro()[:-1] for key in cls.__dict__}
-_FINAL_OPERATION_FIELDS = frozenset({"results", "properties", "attributes", "regions"})
-"""
-The fields `Operation` declares `Final`. pyright rejects a class body that redefines
-them; `OpDef.from_pyrdl` rejects the same names for classes pyright does not check,
-such as classes built with `type(...)`.
-"""
+_FINAL_OPERATION_FIELDS = frozenset(
+    name
+    for name, annotation in ir.Operation.__annotations__.items()
+    if str(annotation).startswith("Final[")
+)
+"""Operation fields declared `Final`, which an operation definition cannot redefine."""
 
 
 @dataclass(kw_only=True)

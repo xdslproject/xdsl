@@ -21,7 +21,6 @@ from xdsl.dialects.test import TestTermOp, TestType
 from xdsl.ir import (
     Attribute,
     Block,
-    Operation,
     OpResult,
     Region,
     SSAValue,
@@ -172,7 +171,10 @@ def test_reserved_result_field():
         {"name": "test.reserved_result_field", "results": result_def(i32)},
     )
     with pytest.raises(
-        PyRDLOpDefinitionError, match="overrides a reserved field of Operation"
+        PyRDLOpDefinitionError,
+        match=re.escape(
+            "ReservedResultFieldTestOp.results overrides a reserved field of Operation"
+        ),
     ):
         irdl_op_definition(op)
 
@@ -1357,7 +1359,10 @@ def test_reserved_region_field():
         {"name": "test.reserved_region_field", "regions": region_def()},
     )
     with pytest.raises(
-        PyRDLOpDefinitionError, match="overrides a reserved field of Operation"
+        PyRDLOpDefinitionError,
+        match=re.escape(
+            "ReservedRegionFieldTestOp.regions overrides a reserved field of Operation"
+        ),
     ):
         irdl_op_definition(op)
 
@@ -1370,27 +1375,30 @@ def test_reserved_field_with_any_value():
         {"name": "test.reserved_attributes_field", "attributes": {}},
     )
     with pytest.raises(
-        PyRDLOpDefinitionError, match="overrides a reserved field of Operation"
+        PyRDLOpDefinitionError,
+        match=re.escape(
+            "ReservedAttributesFieldTestOp.attributes overrides a reserved field of"
+            " Operation"
+        ),
     ):
         irdl_op_definition(op)
 
 
 @pytest.mark.parametrize(
-    "field_name",
-    sorted(
-        name
-        for name, annotation in Operation.__annotations__.items()
-        if str(annotation).startswith("Final[")
-    ),
+    "field_name", ["results", "properties", "attributes", "regions"]
 )
-def test_every_final_operation_field_is_reserved(field_name: str):
-    """The runtime check covers every field pyright protects with `Final`."""
+def test_final_operation_field_is_reserved(field_name: str):
+    """Each `Final` field of Operation is rejected as an op definition field."""
     op = type(
         "ReservedFinalFieldTestOp",
         (IRDLOperation,),
         {"name": "test.reserved_final_field", field_name: None},
     )
     with pytest.raises(
-        PyRDLOpDefinitionError, match="overrides a reserved field of Operation"
+        PyRDLOpDefinitionError,
+        match=re.escape(
+            f"ReservedFinalFieldTestOp.{field_name} overrides a reserved field of"
+            " Operation"
+        ),
     ):
         irdl_op_definition(op)
