@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from functools import cache
 from types import FunctionType
 from typing import (
     TYPE_CHECKING,
@@ -804,12 +805,25 @@ def lazy_traits_def(future_traits: Callable[[], tuple[OpTrait, ...]]):
 
 # Exclude `object`
 _OPERATION_DICT_KEYS = {key for cls in ir.Operation.mro()[:-1] for key in cls.__dict__}
-_FINAL_OPERATION_FIELDS = frozenset(
-    name
-    for name, annotation in get_type_hints(ir.Operation).items()
-    if name in ir.Operation.__annotations__ and get_origin(annotation) is Final
-)
-"""Operation fields declared `Final`, which an operation definition cannot redefine."""
+
+
+@cache
+def _final_operation_fields() -> frozenset[str]:
+    """
+    Operation fields declared `Final`, which an operation definition cannot redefine.
+
+    `LocationAttr` is imported here because `xdsl.ir` only imports it for type
+    checking, to avoid a circular import.
+    """
+    from xdsl.dialects.builtin import LocationAttr
+
+    return frozenset(
+        name
+        for name, hint in get_type_hints(
+            ir.Operation, localns={"LocationAttr": LocationAttr}
+        ).items()
+        if get_origin(hint) is Final
+    )
 
 
 @dataclass(kw_only=True)
@@ -905,7 +919,7 @@ class OpDef:
                     raise wrong_field_exception(field_name)
 
             for field_name in clsdict:
-                if field_name in _FINAL_OPERATION_FIELDS:
+                if field_name in _final_operation_fields():
                     raise PyRDLOpDefinitionError(
                         f"{pyrdl_def.__name__}.{field_name} overrides a reserved"
                         " field of Operation"
