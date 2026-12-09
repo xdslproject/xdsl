@@ -640,3 +640,37 @@ func.func public @pooling_nchw_sum_d1_s2_3x3(
 // CHECK-NEXT:      blt t2, t3, scf_body_{{\d}}_for
 // CHECK-NEXT:  scf_body_end_{{\d}}_for:
 // CHECK-NEXT:      ret
+
+// An f64 scalar already fills a stream register: keep 32 writes without packing.
+func.func public @dfill(%value: f64, %out: memref<4x8xf64>) {
+  linalg.generic {
+    indexing_maps = [
+      affine_map<(d0, d1) -> ()>,
+      affine_map<(d0, d1) -> (d0, d1)>
+    ],
+    iterator_types = ["parallel", "parallel"]
+  } ins(%value : f64) outs(%out : memref<4x8xf64>) {
+  ^bb0(%in: f64, %unused: f64):
+    linalg.yield %in : f64
+  }
+  func.return
+}
+
+// CHECK-NEXT:  # Regalloc stats: {"preallocated_float": ["fa0", "ft0"], "preallocated_int": ["a0", "zero"], "excluded_float": ["ft0", "ft1", "ft2"], "excluded_int": [], "allocated_float": ["fa0", "ft0", "ft3"], "allocated_int": ["a0", "t0", "t1", "zero"]}
+// CHECK-NEXT:  .globl dfill
+// CHECK-NEXT:  .p2align 2
+// CHECK-NEXT:  dfill:
+// CHECK-NEXT:      fmv.d ft3, fa0
+// CHECK-NEXT:      mv t0, a0
+// CHECK-NEXT:      li t1, 31
+// CHECK-NEXT:      scfgwi t1, 64                                # dm 0 dim 0 bound
+// CHECK-NEXT:      li t1, 8
+// CHECK-NEXT:      scfgwi t1, 192                               # dm 0 dim 0 stride
+// CHECK-NEXT:      scfgwi zero, 32                              # dm 0 repeat
+// CHECK-NEXT:      scfgwi t0, 896                               # dm 0 dim 0 destination
+// CHECK-NEXT:      csrrsi zero, 1984, 1                         # SSR enable
+// CHECK-NEXT:      li t0, 31
+// CHECK-NEXT:      frep.o t0, 1, 0, 0
+// CHECK-NEXT:      fmv.d ft0, ft3
+// CHECK-NEXT:      csrrci zero, 1984, 1                         # SSR disable
+// CHECK-NEXT:      ret
