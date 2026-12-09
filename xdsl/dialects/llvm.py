@@ -2001,6 +2001,28 @@ UNNAMED_ADDR_KEY_BY_KEYWORD: dict[str, int] = {
 """Reverse mapping from keyword string to integer key."""
 
 
+def _parse_llvm_visibility(parser: Parser) -> IntegerAttr[IntegerType]:
+    """Parse an optional `hidden` / `protected` keyword; no keyword is default (0)."""
+    if parser.parse_optional_keyword("hidden"):
+        return IntegerAttr(1, 64)
+    elif parser.parse_optional_keyword("protected"):
+        return IntegerAttr(2, 64)
+    return IntegerAttr(0, 64)
+
+
+def _print_llvm_visibility(printer: Printer, visibility: int):
+    """Print the keyword for a non-default visibility; default prints nothing."""
+    match visibility:
+        case 0:
+            pass
+        case 1:
+            printer.print_string(" hidden")
+        case 2:
+            printer.print_string(" protected")
+        case _:
+            raise AssertionError("Invalid visibility value")
+
+
 @irdl_op_definition
 class GlobalOp(IRDLOperation):
     name = "llvm.mlir.global"
@@ -2037,6 +2059,7 @@ class GlobalOp(IRDLOperation):
         unnamed_addr: int | None = None,
         section: str | StringAttr | None = None,
         body: Region | None = None,
+        visibility: int | None = None,
     ):
         if isinstance(sym_name, str):
             sym_name = StringAttr(sym_name)
@@ -2060,6 +2083,9 @@ class GlobalOp(IRDLOperation):
         if thread_local_ is not None and thread_local_:
             props["thread_local_"] = UnitAttr()
 
+        if visibility is not None:
+            props["visibility_"] = IntegerAttr(visibility, 64)
+
         if value is not None:
             props["value"] = value
 
@@ -2082,6 +2108,8 @@ class GlobalOp(IRDLOperation):
     def print(self, printer: Printer) -> None:
         printer.print_string(" ")
         printer.print_string(self.linkage.linkage.data)
+        if self.visibility_ is not None:
+            _print_llvm_visibility(printer, self.visibility_.value.data)
         if self.thread_local_ is not None:
             printer.print_string(" thread_local")
         if self.unnamed_addr is not None and (
@@ -2106,6 +2134,7 @@ class GlobalOp(IRDLOperation):
                 "thread_local_",
                 "unnamed_addr",
                 "value",
+                "visibility_",
             ),
         )
         printer.print_string(" : ")
@@ -2117,6 +2146,7 @@ class GlobalOp(IRDLOperation):
     @classmethod
     def parse(cls, parser: Parser) -> GlobalOp:
         linkage = parser.parse_optional_keyword_in(_LINKAGE_OPTIONS) or "external"
+        visibility = _parse_llvm_visibility(parser).value.data
         thread_local_ = parser.parse_optional_keyword("thread_local") is not None
         unnamed_addr_kw = parser.parse_optional_keyword_in(
             UNNAMED_ADDR_KEYWORD_BY_KEY.values()
@@ -2161,6 +2191,7 @@ class GlobalOp(IRDLOperation):
             unnamed_addr=unnamed_addr_val,
             section=section,
             body=parser.parse_optional_region(),
+            visibility=visibility or None,
         )
         op.attributes.update(attrs)
         return op
@@ -2388,14 +2419,6 @@ class FuncOp(IRDLOperation):
         return CallingConventionAttr("ccc")
 
     @staticmethod
-    def _parse_llvm_visibility(parser: Parser) -> IntegerAttr[IntegerType]:
-        if parser.parse_optional_keyword("hidden"):
-            return IntegerAttr(1, 64)
-        elif parser.parse_optional_keyword("protected"):
-            return IntegerAttr(2, 64)
-        return IntegerAttr(0, 64)
-
-    @staticmethod
     def _parse_llvm_unnamed_addr(parser: Parser) -> IntegerAttr[IntegerType]:
         if parser.parse_optional_keyword("local_unnamed_addr"):
             return IntegerAttr(1, 64)
@@ -2435,7 +2458,7 @@ class FuncOp(IRDLOperation):
     def parse(cls, parser: Parser) -> FuncOp:
         linkage = cls._parse_linkage(parser)
         cconv = cls._parse_cconv(parser)
-        visibility = cls._parse_llvm_visibility(parser)
+        visibility = _parse_llvm_visibility(parser)
         llvm_unnamed_addr = cls._parse_llvm_unnamed_addr(parser)
         (
             name,
@@ -2464,18 +2487,6 @@ class FuncOp(IRDLOperation):
             other_props=other_props,
             extra_attrs=dict(extra_attrs.data) if extra_attrs else None,
         )
-
-    @staticmethod
-    def _print_llvm_visibility(printer: Printer, visibility: int):
-        match visibility:
-            case 0:
-                pass
-            case 1:
-                printer.print_string(" hidden")
-            case 2:
-                printer.print_string(" protected")
-            case _:
-                raise AssertionError("Invalid visibility value")
 
     @staticmethod
     def _print_llvm_unnamed_addr(printer: Printer, unnamed_addr: int | None):
@@ -2508,7 +2519,7 @@ class FuncOp(IRDLOperation):
             printer.print_string(" ")
             printer.print_string(self.CConv.convention.data)
 
-        self._print_llvm_visibility(printer, self.visibility_.value.data)
+        _print_llvm_visibility(printer, self.visibility_.value.data)
 
         unnamed_addr_val = self.unnamed_addr.value.data if self.unnamed_addr else None
         self._print_llvm_unnamed_addr(printer, unnamed_addr_val)

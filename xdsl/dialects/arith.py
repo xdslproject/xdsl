@@ -807,6 +807,25 @@ class ComparisonOperation(IRDLOperation):
                 f"provided {operand1.type} and {operand2.type}"
             )
 
+    @staticmethod
+    def infer_result_type(operand_type: Attribute) -> Attribute:
+        if isinstance(operand_type, VectorType):
+            return VectorType(
+                IntegerType(1), operand_type.shape, operand_type.scalable_dims
+            )
+        if isinstance(operand_type, TensorType):
+            return TensorType(IntegerType(1), operand_type.shape, operand_type.encoding)
+        return IntegerType(1)
+
+    def verify_(self):
+        operand_type = self.operands[0].type
+        expected_result_type = self.infer_result_type(operand_type)
+        if self.results[0].type != expected_result_type:
+            raise VerifyException(
+                f"result type {self.results[0].type} does not match operand type "
+                f"{operand_type}. Expected {expected_result_type}"
+            )
+
     traits = traits_def(Pure())
 
 
@@ -848,10 +867,12 @@ class CmpiOp(ComparisonOperation):
     """
 
     name = "arith.cmpi"
+    T: ClassVar = VarConstraint("T", signlessIntegerLike)
+
     predicate = prop_def(IntegerAttr)
-    lhs = operand_def(signlessIntegerLike)
-    rhs = operand_def(signlessIntegerLike)
-    result = result_def(IntegerType(1))
+    lhs = operand_def(T)
+    rhs = operand_def(T)
+    result = result_def(boolLike)
 
     traits = traits_def(CmpiHasCanonicalizationPatterns(), Pure())
 
@@ -882,7 +903,7 @@ class CmpiOp(ComparisonOperation):
 
         super().__init__(
             operands=[operand1, operand2],
-            result_types=[IntegerType(1)],
+            result_types=[CmpiOp.infer_result_type(operand1.type)],
             properties={"predicate": IntegerAttr(arg, 64)},
         )
 
@@ -940,11 +961,13 @@ class CmpfOp(ComparisonOperation):
     """
 
     name = "arith.cmpf"
+    T: ClassVar = VarConstraint("T", floatingPointLike)
+
     predicate = prop_def(IntegerAttr)
-    lhs = operand_def(floatingPointLike)
-    rhs = operand_def(floatingPointLike)
+    lhs = operand_def(T)
+    rhs = operand_def(T)
     fastmath = prop_def(FastMathFlagsAttr, default_value=FastMathFlagsAttr("none"))
-    result = result_def(IntegerType(1))
+    result = result_def(boolLike)
 
     traits = traits_def(Pure())
 
@@ -983,7 +1006,7 @@ class CmpfOp(ComparisonOperation):
 
         super().__init__(
             operands=[operand1, operand2],
-            result_types=[IntegerType(1)],
+            result_types=[CmpfOp.infer_result_type(operand1.type)],
             properties={
                 "predicate": IntegerAttr(arg, 64),
                 "fastmath": fastmath,
@@ -1310,6 +1333,16 @@ class ExtFOp(IRDLOperation):
     def __init__(self, op: OperandArg, target_type: Attribute):
         super().__init__(operands=[op], result_types=[target_type])
 
+    def verify_(self) -> None:
+        input_type = get_element_type_or_self(self.input.type)
+        result_type = get_element_type_or_self(self.result.type)
+        assert isinstance(input_type, AnyFloat)
+        assert isinstance(result_type, AnyFloat)
+        if not result_type.bitwidth > input_type.bitwidth:
+            raise VerifyException(
+                "Destination bit width must be larger than the input bit width"
+            )
+
     assembly_format = "$input attr-dict `:` type($input) `to` type($result)"
 
     traits = traits_def(Pure())
@@ -1324,6 +1357,16 @@ class TruncFOp(IRDLOperation):
 
     def __init__(self, op: OperandArg, target_type: Attribute):
         super().__init__(operands=[op], result_types=[target_type])
+
+    def verify_(self) -> None:
+        input_type = get_element_type_or_self(self.input.type)
+        result_type = get_element_type_or_self(self.result.type)
+        assert isinstance(input_type, AnyFloat)
+        assert isinstance(result_type, AnyFloat)
+        if not result_type.bitwidth < input_type.bitwidth:
+            raise VerifyException(
+                "Destination bit width must be smaller than the input bit width"
+            )
 
     assembly_format = "$input attr-dict `:` type($input) `to` type($result)"
 

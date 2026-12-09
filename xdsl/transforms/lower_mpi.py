@@ -10,6 +10,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerType,
     MemRefType,
+    NoneAttr,
     Signedness,
     i32,
     i64,
@@ -24,6 +25,7 @@ from xdsl.pattern_rewriter import (
     op_type_rewrite_pattern,
 )
 from xdsl.traits import SymbolTable
+from xdsl.utils.exceptions import PassFailedException
 from xdsl.utils.hints import isa
 
 
@@ -160,39 +162,40 @@ class _MPIToLLVMRewriteBase(RewritePattern, ABC):
                 return self.info.MPI_Datatype_size
 
     def _emit_mpi_status_objs(
-        self, number_to_output: int
+        self, count: int | SSAValue
     ) -> tuple[list[Operation], list[SSAValue | None], Operation]:
         """
-        This function create operations that instantiate a pointer to an MPI_Status-sized object.
+        This function creates operations that allocate `count` MPI_Status-sized
+        objects and returns a pointer to them. `count` is either a constant or an
+        SSA value holding an integer.
 
-        If mpi_status_none = True is passed, it instead loads the magic value MPI_STATUS_IGNORE
+        If `count` is 0, it instead loads the magic value MPI_STATUS_IGNORE, which
+        is also the value of MPI_STATUSES_IGNORE.
 
         This is currently OpenMPI specific code, as other implementations probably have a different
         magic value for MPI_STATUS_NONE.
         """
-        if number_to_output == 0:
-            return (
-                [
-                    lit1 := arith.ConstantOp.from_int_and_width(1, builtin.i64),
-                    res := llvm.IntToPtrOp(lit1),
-                ],
-                [],
-                res,
+        ops: list[Operation] = []
+        if isinstance(count, int):
+            if count == 0:
+                return (
+                    [
+                        lit1 := arith.ConstantOp.from_int_and_width(1, builtin.i64),
+                        res := llvm.IntToPtrOp(lit1),
+                    ],
+                    [],
+                    res,
+                )
+            ops.append(
+                lit_count := arith.ConstantOp.from_int_and_width(count, builtin.i64)
             )
-        else:
-            return (
-                [
-                    lit1 := arith.ConstantOp.from_int_and_width(
-                        number_to_output, builtin.i64
-                    ),
-                    res := llvm.AllocaOp(
-                        lit1,
-                        builtin.IntegerType(8 * self.info.MPI_Status_size),
-                    ),
-                ],
-                [res.res],
-                res,
+            count = lit_count.result
+        ops.append(
+            res := llvm.AllocaOp(
+                count, builtin.IntegerType(8 * self.info.MPI_Status_size)
             )
+        )
+        return ops, [res.res], res
 
     def _emit_memref_counts(
         self, ssa_val: SSAValue
@@ -373,10 +376,16 @@ class LowerMpiWaitall(_MPIToLLVMRewriteBase):
 
     def lower(self, op: mpi.WaitallOp) -> tuple[list[Operation], list[SSAValue | None]]:
         """
-        Relatively straight forward lowering of mpi.waitall operation.
+        Lowers mpi.waitall to a call to MPI_Waitall.
+
+        MPI_Waitall writes one MPI_Status per request, so if the statuses are
+        requested, we allocate `count` of them. Otherwise we pass
+        MPI_STATUSES_IGNORE.
         """
 
-        ops, new_results, res = self._emit_mpi_status_objs(len(op.results))
+        ops, new_results, res = self._emit_mpi_status_objs(
+            0 if op.statuses is None else op.count
+        )
         return [
             *ops,
             func.CallOp(self._mpi_name(op), [op.count, op.requests, res], [i32]),
@@ -439,10 +448,11 @@ class LowerMpiAllreduce(_MPIToLLVMRewriteBase):
             assert op.send_buffer is not None
             send_buffer_op = op.send_buffer
         else:
-            send_buffer_op = arith.ConstantOp.from_int_and_width(
-                self.info.MPI_IN_PLACE, i64
-            )
-            operations.append(send_buffer_op)
+            # MPI_IN_PLACE is a pointer, so pass it as !llvm.ptr. This keeps the
+            # argument types the same as in calls that have a send buffer.
+            in_place = arith.ConstantOp.from_int_and_width(self.info.MPI_IN_PLACE, i64)
+            send_buffer_op = llvm.IntToPtrOp(in_place)
+            operations.extend([in_place, send_buffer_op])
 
         return [
             *operations,
@@ -624,10 +634,20 @@ class LowerMpiUnwrapMemRefOp(_MPIToLLVMRewriteBase):
     def lower(
         self, op: mpi.UnwrapMemRefOp
     ) -> tuple[list[Operation], list[SSAValue | None]]:
+        ref_type = cast(MemRefType[mpi.AnyNumericType], op.ref.type)
+        # The aligned pointer and the number of elements only describe the memref
+        # if it has no layout. Other layouts can have an offset or strides that
+        # this lowering does not handle yet.
+        if not isinstance(ref_type.layout, NoneAttr):
+            raise PassFailedException(
+                f"Cannot lower mpi.unwrap_memref of {ref_type}: memrefs with a "
+                "layout are not supported yet"
+            )
+
         count_ops, count_ssa_val = self._emit_memref_counts(op.ref)
         extract_ptr_ops, ptr = self._memref_get_llvm_ptr(op.ref)
 
-        elem_type = cast(MemRefType[mpi.AnyNumericType], op.ref.type).element_type
+        elem_type = ref_type.element_type
 
         return [
             *extract_ptr_ops,

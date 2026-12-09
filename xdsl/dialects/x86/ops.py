@@ -74,6 +74,7 @@ from xdsl.irdl import (
     irdl_to_attr_constraint,
     operand_def,
     opt_attr_def,
+    opt_operand_def,
     opt_prop_def,
     prop_def,
     result_def,
@@ -107,6 +108,7 @@ from .assembly import (
     print_type_pair,
 )
 from .registers import (
+    K0,
     RAX,
     RDX,
     RFLAGS,
@@ -532,10 +534,14 @@ class DM_OperationHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
 class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
     """
     A base class for x86 operations that load from memory into a destination register.
+    The address is either a base register plus an offset, or a RIP-relative symbol
+    plus an offset. RIP is implicit and does not participate in register allocation.
     """
 
     destination: OpResult[R1InvT] = result_def(R1InvT)
-    memory = operand_def(R2InvT)
+    memory = opt_operand_def(R2InvT)
+    memory_symbol = prop_def(StringAttr, default_value=StringAttr(""))
+    """An assembly symbol, or the empty string when using a base register."""
     memory_offset = prop_def(IntegerAttr[I64], default_value=IntegerAttr(0, i64))
 
     traits = traits_def(
@@ -543,13 +549,17 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
         MemoryReadEffect(),
     )
 
-    assembly_format = "` ` `[` $memory (`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
+    assembly_format = (
+        "` ` `[` ($memory^)? (`rip` `+` $memory_symbol^)? "
+        "(`+` $memory_offset^)? `]` attr-dict `:` functional-type(operands, results)"
+    )
 
     def __init__(
         self,
-        memory: OperandArg,
-        memory_offset: int | IntegerAttr,
+        memory: OperandArg | None = None,
+        memory_offset: int | IntegerAttr = 0,
         *,
+        memory_symbol: str | StringAttr = "",
         comment: str | StringAttr | None = None,
         destination: R1InvT,
     ):
@@ -557,10 +567,13 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
             memory_offset = IntegerAttr(memory_offset, i64)
         if isinstance(comment, str):
             comment = StringAttr(comment)
+        if isinstance(memory_symbol, str):
+            memory_symbol = StringAttr(memory_symbol)
         super().__init__(
             operands=[memory],
             properties={
                 "memory_offset": memory_offset,
+                "memory_symbol": memory_symbol,
             },
             attributes={
                 "comment": comment,
@@ -568,8 +581,20 @@ class DM_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT]):
             result_types=[destination],
         )
 
+    def verify_(self) -> None:
+        if (self.memory is None) == (not self.memory_symbol.data):
+            raise VerifyException(
+                "Expected either a base register or a RIP-relative symbol"
+            )
+
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
-        memory_access = memory_access_str(self.memory, self.memory_offset)
+        if self.memory_symbol.data:
+            offset = self.memory_offset.value.data
+            suffix = f"{offset:+d}" if offset else ""
+            memory_access = f"[rip+{self.memory_symbol.data}{suffix}]"
+        else:
+            assert self.memory is not None
+            memory_access = memory_access_str(self.memory, self.memory_offset)
         destination = assembly_arg_str(reg(self.destination))
         return (destination, memory_access)
 
@@ -1323,6 +1348,41 @@ class DSS_Operation(X86Instruction, ABC, Generic[R1InvT, R2InvT, R3InvT]):
     def get_register_constraints(self) -> RegisterConstraints:
         return RegisterConstraints(
             (self.source1, self.source2), (self.destination,), ()
+        )
+
+
+class DSSK_Operation(X86Instruction, ABC):
+    """A destination, two vector sources, and a mask selection input."""
+
+    destination = result_def(X86VectorRegisterType)
+    source1 = operand_def(X86VectorRegisterType)
+    source2 = operand_def(X86VectorRegisterType)
+    mask_reg = operand_def(AVX512MaskRegisterType)
+
+    assembly_format = "$source1 `,` $source2 `,` $mask_reg attr-dict `:` functional-type(operands, results)"
+
+    def __init__(
+        self,
+        source1: OperandArg,
+        source2: OperandArg,
+        mask_reg: OperandArg,
+        *,
+        comment: str | StringAttr | None = None,
+        destination: X86VectorRegisterType,
+    ):
+        if isinstance(comment, str):
+            comment = StringAttr(comment)
+        super().__init__(
+            operands=[source1, source2, mask_reg],
+            attributes={"comment": comment},
+            result_types=[destination],
+        )
+
+    def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
+        return (
+            masked_source_str(self.destination, self.mask_reg, None),
+            reg(self.source1),
+            reg(self.source2),
         )
 
 
@@ -3413,6 +3473,40 @@ class RSM_Vfmadd231pdOp(
 
 
 @irdl_op_definition
+class RSS_Vfmadd213psOp(
+    RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compute r * s1 + s2 for each FP32 element with a single rounding.
+    The destination is also an input and is tied to the result register.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vfmadd132ps:vfmadd213ps:vfmadd231ps).
+    """
+
+    name = "x86.rss.vfmadd213ps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.register_in, self.source1, self.source2)
+
+
+@irdl_op_definition
+class RSS_Vfnmadd231psOp(
+    RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compute -(s1 * s2) + r for each FP32 element with a single rounding.
+    The destination is also an input and is tied to the result register.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vfnmadd132ps:vfnmadd213ps:vfnmadd231ps).
+    """
+
+    name = "x86.rss.vfnmadd231ps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.register_in, self.source1, self.source2)
+
+
+@irdl_op_definition
 class RSS_Vfmadd231psOp(
     RSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
 ):
@@ -3518,6 +3612,119 @@ class DSM_VaddsdOp(
 
 
 @irdl_op_definition
+class DSS_VsubpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Subtract packed FP32 elements in s2 from s1.
+
+    See external [documentation](https://www.felixcloutier.com/x86/subps).
+    """
+
+    name = "x86.dss.vsubps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VmulpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Multiply packed FP32 elements in s1 and s2.
+
+    See external [documentation](https://www.felixcloutier.com/x86/mulps).
+    """
+
+    name = "x86.dss.vmulps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VscalefpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Scale each FP32 element of s1 by 2 raised to floor(s2).
+
+    See external [documentation](https://www.felixcloutier.com/x86/vscalefps).
+    """
+
+    name = "x86.dss.vscalefps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VminpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Select the smaller FP32 element; select s2 for unordered or equal-zero inputs.
+
+    See external [documentation](https://www.felixcloutier.com/x86/minps).
+    """
+
+    name = "x86.dss.vminps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VmaxpsOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Select the larger FP32 element; select s2 for unordered or equal-zero inputs.
+
+    See external [documentation](https://www.felixcloutier.com/x86/maxps).
+    """
+
+    name = "x86.dss.vmaxps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSS_VpadddOp(
+    DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Add packed 32-bit integers, retaining the low 32 bits of each sum.
+
+    See external [documentation](https://www.felixcloutier.com/x86/paddb:paddw:paddd:paddq).
+    """
+
+    name = "x86.dss.vpaddd"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+
+
+@irdl_op_definition
+class DSSK_VblendmpsOp(DSSK_Operation):
+    """
+    Select packed FP32 elements from source1 for clear mask bits and source2 for set
+    mask bits. The destination is fully overwritten; the mask is a selection input.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vblendmpd:vblendmps).
+    """
+
+    name = "x86.dssk.vblendmps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source1, self.source2)
+        if self.mask_reg.type == K0:
+            raise VerifyException("k0 cannot be used as a blend mask")
+
+
+@irdl_op_definition
 class DSS_VaddpsOp(
     DSS_Operation[X86VectorRegisterType, X86VectorRegisterType, X86VectorRegisterType]
 ):
@@ -3583,6 +3790,34 @@ class DSS_VxorpsOp(
     """
 
     name = "x86.dss.vxorps"
+
+
+@irdl_op_definition
+class DS_Vmovdqu64Op(DS_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Copy packed 64-bit integers from s to d.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movdqu:vmovdqu8:vmovdqu16:vmovdqu32:vmovdqu64).
+    """
+
+    name = "x86.ds.vmovdqu64"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+
+
+@irdl_op_definition
+class DS_Vcvtps2dqOp(DS_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Convert packed FP32 values to signed 32-bit integers using MXCSR rounding.
+
+    See external [documentation](https://www.felixcloutier.com/x86/cvtps2dq).
+    """
+
+    name = "x86.ds.vcvtps2dq"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
 
 
 @irdl_op_definition
@@ -3708,6 +3943,30 @@ class DM_VmovupdOp(DM_Operation[X86VectorRegisterType, GeneralRegisterType]):
     """
 
     name = "x86.dm.vmovupd"
+
+
+@irdl_op_definition
+class DM_VmovsdOp(DM_Operation[SSERegisterType, GeneralRegisterType]):
+    """
+    Load a scalar FP64 value into the low 64 bits of an XMM register and clear
+    the remaining bits of the vector destination.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movsd).
+    """
+
+    name = "x86.dm.vmovsd"
+
+
+@irdl_op_definition
+class DM_VmovssOp(DM_Operation[SSERegisterType, GeneralRegisterType]):
+    """
+    Load a scalar FP32 value into the low 32 bits of an XMM register and clear
+    the remaining bits of the vector destination.
+
+    See external [documentation](https://www.felixcloutier.com/x86/movss).
+    """
+
+    name = "x86.dm.vmovss"
 
 
 @irdl_op_definition
@@ -4012,6 +4271,65 @@ class KS_KMovQOp(KS_Operation):
 
 
 @irdl_op_definition
+class DSI_VrndscalepsOp(DSI8_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Round packed FP32 elements to a number of fractional bits given by imm8[7:4].
+    Bits 1:0 select rounding, bit 2 selects MXCSR rounding instead, and bit 3
+    suppresses precision exceptions. The optional SAE modifier suppresses all
+    floating-point exceptions and is only available with ZMM registers.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vrndscaleps).
+    """
+
+    name = "x86.dsi.vrndscaleps"
+
+    sae = opt_attr_def(UnitAttr)
+
+    def __init__(
+        self,
+        source: OperandArg,
+        immediate: int | IntegerAttr[UI8],
+        *,
+        sae: bool = False,
+        comment: str | StringAttr | None = None,
+        destination: X86VectorRegisterType,
+    ):
+        super().__init__(source, immediate, comment=comment, destination=destination)
+        if sae:
+            self.sae = UnitAttr()
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+        if self.sae is not None and not isinstance(
+            self.source.type, AVX512RegisterType
+        ):
+            raise VerifyException("SAE requires ZMM registers")
+
+    def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
+        return (
+            reg(self.destination),
+            reg(self.source),
+            "{sae}" if self.sae is not None else None,
+            self.immediate,
+        )
+
+
+@irdl_op_definition
+class DSI_VpslldOp(DSI8_Operation[X86VectorRegisterType, X86VectorRegisterType]):
+    """
+    Shift each packed 32-bit integer left by imm8, filling with zeros.
+    Counts greater than 31 produce zero.
+
+    See external [documentation](https://www.felixcloutier.com/x86/psllw:pslld:psllq).
+    """
+
+    name = "x86.dsi.vpslld"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source)
+
+
+@irdl_op_definition
 class DSI_Vextractf64x4Op(DSI8_Operation[AVX2RegisterType, AVX512RegisterType]):
     """
     Extract 256 bits of packed double-precision floating-point elements from a ZMM
@@ -4033,6 +4351,49 @@ class DSI_Vextractf128Op(DSI8_Operation[SSERegisterType, AVX2RegisterType]):
     """
 
     name = "x86.dsi.vextractf128"
+
+
+@irdl_op_definition
+class DSSI_VcmppsOp(
+    DSSI_Operation[AVX512MaskRegisterType, X86VectorRegisterType, X86VectorRegisterType]
+):
+    """
+    Compare packed FP32 elements using the predicate in imm8[4:0].
+    Write one bit per comparison to the mask destination and clear its upper bits.
+    Bits 7:5 of the immediate are reserved and must be zero.
+
+    See external [documentation](https://www.felixcloutier.com/x86/cmpps).
+    """
+
+    name = "x86.dssi.vcmpps"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.source0, self.source1)
+        if self.immediate.value.data > 31:
+            raise VerifyException(
+                "Expected a comparison predicate in the range [0, 31]"
+            )
+
+
+@irdl_op_definition
+class DSSI_Vinsertf32x4Op(
+    DSSI_Operation[
+        AVX2RegisterType | AVX512RegisterType,
+        AVX2RegisterType | AVX512RegisterType,
+        SSERegisterType,
+    ]
+):
+    """
+    Copy s0, replacing a 128-bit lane with the FP32 elements from the XMM source s1.
+    The lane is imm8[0] for YMM and imm8[1:0] for ZMM; other bits are ignored.
+
+    See external [documentation](https://www.felixcloutier.com/x86/vinsertf128:vinsertf32x4:vinsertf64x2:vinsertf32x8:vinsertf64x4).
+    """
+
+    name = "x86.dssi.vinsertf32x4"
+
+    def verify_(self) -> None:
+        _verify_same_vector_width(self.destination, self.source0)
 
 
 @irdl_op_definition

@@ -93,7 +93,7 @@
     }) {"sym_name" = "gpu"} : () -> ()
 }) {} : () -> ()
 
-// CHECK: Expected [12 x index], got ['index', 'index', 'index', 'index', 'index', 'index']. gpu.launch's body arguments are 12 index arguments, with 3 block indices, 3 block sizes, 3 thread indices, and 3 thread counts
+// CHECK: Expected [12 x index], got ['index', 'index', 'index', 'index', 'index', 'index']. gpu.launch's body arguments are 3 block identifiers, 3 thread identifiers, 3 grid sizes and 3 block sizes, followed by 3 cluster identifiers and 3 cluster sizes if the cluster sizes are given
 
 // -----
 
@@ -108,6 +108,38 @@
 }) {} : () -> ()
 
 // CHECK: gpu.launch requires a non-empty body.
+
+// -----
+
+"builtin.module"()({
+    %one = "arith.constant"() {"value" = 1 : index} : () -> index
+
+    "gpu.launch"(%one, %one, %one, %one, %one, %one, %one, %one) ({
+    ^bb0(%bx : index, %by : index, %bz : index,
+        %tx : index, %ty : index, %tz : index,
+        %num_bx : index, %num_by : index, %num_bz : index,
+        %num_tx : index, %num_ty : index, %num_tz : index):
+        "gpu.terminator"() : () -> ()
+    }) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0>} : (index, index, index, index, index, index, index, index) -> ()
+}) : () -> ()
+
+// CHECK: Expected 0 or 3 cluster sizes, got 2
+
+// -----
+
+"builtin.module"()({
+    %one = "arith.constant"() {"value" = 1 : index} : () -> index
+
+    "gpu.launch"(%one, %one, %one, %one, %one, %one, %one, %one, %one) ({
+    ^bb0(%bx : index, %by : index, %bz : index,
+        %tx : index, %ty : index, %tz : index,
+        %num_bx : index, %num_by : index, %num_bz : index,
+        %num_tx : index, %num_ty : index, %num_tz : index):
+        "gpu.terminator"() : () -> ()
+    }) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>} : (index, index, index, index, index, index, index, index, index) -> ()
+}) : () -> ()
+
+// CHECK: Expected [18 x index], got ['index', 'index', 'index', 'index', 'index', 'index', 'index', 'index', 'index', 'index', 'index', 'index'].
 
 // -----
 

@@ -112,18 +112,21 @@ class ExchangeDeclarationAttr(ParametrizedAttribute):
         dim: int,
         dir_sign: Literal[1, -1],
         neighbor_offset: int = 1,
+        core_size: int | None = None,
     ):
         sizes = tuple(e - s for s, e in points)
+        if core_size is None:
+            core_size = sizes[dim]
+        shift = core_size * (neighbor_offset - 1) + sizes[dim]
         return cls(
             # get starting points
             tuple(s for s, _ in points),
             # calculated sizes
             sizes,
-            # source_offset (opposite of exchange direction)
-            tuple(
-                0 if d != dim else -1 * dir_sign * sizes[dim] * neighbor_offset
-                for d in range(len(sizes))
-            ),
+            # source_offset (opposite of exchange direction). The slice for a
+            # neighbour at `neighbor_offset` starts after the previous slices'
+            # core-sized windows, and sends the `size` cells nearest to it.
+            tuple(0 if d != dim else -dir_sign * shift for d in range(len(sizes))),
             # direction
             tuple(
                 0 if d != dim else dir_sign * neighbor_offset for d in range(len(sizes))
@@ -624,6 +627,7 @@ def _flat_face_exchanges_for_dim(
                 axis,
                 dir_sign=1,
                 neighbor_offset=i + 1,
+                core_size=shape.core_size(axis),
             )
             for i, ex1_coords in enumerate(coords("end"))
         ),
@@ -634,6 +638,7 @@ def _flat_face_exchanges_for_dim(
                 axis,
                 dir_sign=-1,
                 neighbor_offset=i + 1,
+                core_size=shape.core_size(axis),
             )
             for i, ex2_coords in enumerate(coords("start"))
         ),

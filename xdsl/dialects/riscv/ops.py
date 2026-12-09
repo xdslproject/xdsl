@@ -161,11 +161,13 @@ class AndiOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
         from xdsl.transforms.canonicalization_patterns.riscv import (
             AndiImmediate,
+            AndiNegOne,
             AndiZero,
         )
 
         return (
             AndiImmediate(),
+            AndiNegOne(),
             AndiZero(),
         )
 

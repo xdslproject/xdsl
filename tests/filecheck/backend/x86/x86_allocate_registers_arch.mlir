@@ -75,3 +75,18 @@ builtin.module attributes {x86.arch = "sse9"} {
     x86_func.ret
   }
 }
+
+// -----
+
+// A vector predicate must be allocated to k1-k7.
+// CHECK-LABEL: @masked_move
+// CHECK-VEX: Out of registers.
+x86_func.func @masked_move() {
+  %base = x86.get_register : !x86.reg64<rdi>
+  %src = x86.get_avx_register : !x86.avx512reg<zmm0>
+  %mask = x86.ks.kmovq %base : (!x86.reg64<rdi>) -> !x86.avx512maskreg
+  // CHECK: %mask = x86.ks.kmovq %base : (!x86.reg64<rdi>) -> !x86.avx512maskreg<k1>
+  %result = x86.dsk.vmovapd %src, %mask {z} : (!x86.avx512reg<zmm0>, !x86.avx512maskreg) -> !x86.avx512reg
+  // CHECK-NEXT: %result = x86.dsk.vmovapd %src, %mask {z} : (!x86.avx512reg<zmm0>, !x86.avx512maskreg<k1>) -> !x86.avx512reg<zmm1>
+  x86_func.ret
+}

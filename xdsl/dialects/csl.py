@@ -10,9 +10,11 @@ See external [documentation](https://docs.cerebras.net/en/latest/).
 from __future__ import annotations
 
 from abc import ABC
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass, field
 from typing import ClassVar, Literal, TypeAlias
+
+from immutabledict import immutabledict
 
 from xdsl.dialect_interfaces.constant_materialization import (
     ConstantMaterializationInterface,
@@ -33,6 +35,7 @@ from xdsl.dialects.builtin import (
     IntegerType,
     MemRefType,
     ModuleOp,
+    NoneAttr,
     Signedness,
     StringAttr,
     SymbolNameConstraint,
@@ -73,7 +76,7 @@ from xdsl.irdl import (
     traits_def,
     var_operand_def,
 )
-from xdsl.parser import Parser
+from xdsl.parser import AttrParser, Parser
 from xdsl.pattern_rewriter import RewritePattern
 from xdsl.printer import Printer
 from xdsl.traits import (
@@ -243,10 +246,51 @@ class ComptimeStructType(ParametrizedAttribute, TypeAttribute):
     """
     Represents a compile time struct.
 
-    The type makes no guarantees on the fields available.
+    Optionally carries the names and types of its fields
+    (`!csl.comptime_struct<{a = i16}>`). Without them, the type makes no guarantees
+    on the fields available.
     """
 
     name = "csl.comptime_struct"
+
+    fields: DictionaryAttr | NoneAttr
+
+    def __init__(
+        self,
+        fields: DictionaryAttr | Mapping[str, Attribute] | NoneAttr | None = None,
+    ):
+        if fields is None:
+            fields = NoneAttr()
+        elif not isinstance(fields, DictionaryAttr | NoneAttr):
+            fields = DictionaryAttr(fields)
+        super().__init__(fields)
+
+    def known_fields(self) -> immutabledict[str, Attribute] | None:
+        return None if isinstance(self.fields, NoneAttr) else self.fields.data
+
+    def verify(self) -> None:
+        if (fields := self.known_fields()) is None:
+            return
+        for name, ty in fields.items():
+            if not isinstance(ty, TypeAttribute):
+                raise VerifyException(
+                    f"Field {name} of {self.name} is not a type: {ty}"
+                )
+
+    def print_parameters(self, printer: Printer) -> None:
+        if not isinstance(self.fields, NoneAttr):
+            with printer.in_angle_brackets():
+                printer.print_attribute(self.fields)
+
+    @classmethod
+    def parse_parameters(cls, parser: AttrParser) -> Sequence[Attribute]:
+        if parser.parse_optional_punctuation("<") is None:
+            return (NoneAttr(),)
+        fields = parser.parse_attribute()
+        parser.parse_punctuation(">")
+        if not isinstance(fields, DictionaryAttr):
+            parser.raise_error(f"Expected dictionary of field types, got {fields}")
+        return (fields,)
 
 
 @irdl_attr_definition
@@ -674,7 +718,11 @@ class ConstStructOp(IRDLOperation):
     ssa_values = var_operand_def()
     res = result_def(ComptimeStructType)
 
-    def __init__(self, *args: tuple[str | StringAttr, OperandArg]):
+    def __init__(
+        self,
+        *args: tuple[str | StringAttr, OperandArg],
+        items: DictionaryAttr | None = None,
+    ):
         operands: list[OperandArg] = []
         fields: list[StringAttr] = []
         for fname, op in args:
@@ -683,8 +731,13 @@ class ConstStructOp(IRDLOperation):
         super().__init__(
             operands=[operands],
             result_types=[ComptimeStructType()],
-            properties={"ssa_fields": ArrayAttr(fields)},
+            properties={"ssa_fields": ArrayAttr(fields), "items": items},
         )
+
+    def field_names(self) -> list[str]:
+        items = self.items.data if self.items else ()
+        ssa = self.ssa_fields.data if self.ssa_fields else ()
+        return [*items, *(f.data for f in ssa)]
 
     def verify_(self) -> None:
         if self.ssa_fields is None:
