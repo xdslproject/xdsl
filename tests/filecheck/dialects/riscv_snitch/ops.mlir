@@ -116,6 +116,18 @@ riscv_func.func @simd() {
   %vfadd_h = riscv_snitch.vfadd.h %v, %v : (!riscv.freg, !riscv.freg) -> !riscv.freg
   // CHECK-NEXT: %vfadd_h = riscv_snitch.vfadd.h %v, %v : (!riscv.freg, !riscv.freg) -> !riscv.freg
 
+  %fcvt_s_h = riscv_snitch.fcvt.s.h %v {comment = "extend half"} : (!riscv.freg) -> !riscv.freg
+  // CHECK-NEXT: %fcvt_s_h = riscv_snitch.fcvt.s.h %v {comment = "extend half"} : (!riscv.freg) -> !riscv.freg
+
+  %vfcpka_h_s = riscv_snitch.vfcpka.h.s %v, %v1 : (!riscv.freg, !riscv.freg) -> !riscv.freg
+  // CHECK-NEXT: %vfcpka_h_s = riscv_snitch.vfcpka.h.s %v, %v1 : (!riscv.freg, !riscv.freg) -> !riscv.freg
+
+  %vfcpkb_h_s = riscv_snitch.vfcpkb.h.s %vfcpka_h_s, %v1, %v fastmath<none> : (!riscv.freg, !riscv.freg, !riscv.freg) -> !riscv.freg
+  // CHECK-NEXT: %vfcpkb_h_s = riscv_snitch.vfcpkb.h.s %vfcpka_h_s, %v1, %v : (!riscv.freg, !riscv.freg, !riscv.freg) -> !riscv.freg
+
+  %vfcpkb_flags = riscv_snitch.vfcpkb.h.s %vfcpkb_h_s, %v, %v1 fastmath<nnan,ninf> {comment = "pack upper pair"} : (!riscv.freg, !riscv.freg, !riscv.freg) -> !riscv.freg
+  // CHECK-NEXT: %vfcpkb_flags = riscv_snitch.vfcpkb.h.s %vfcpkb_h_s, %v, %v1 fastmath<nnan,ninf> {comment = "pack upper pair"} : (!riscv.freg, !riscv.freg, !riscv.freg) -> !riscv.freg
+
   %vfsub_h = riscv_snitch.vfsub.h %v, %v : (!riscv.freg, !riscv.freg) -> !riscv.freg
   // CHECK-NEXT: %vfsub_h = riscv_snitch.vfsub.h %v, %v : (!riscv.freg, !riscv.freg) -> !riscv.freg
 
@@ -182,6 +194,10 @@ riscv_func.func @simd() {
 // CHECK-GENERIC-NEXT:       %vfmac_flags = "riscv_snitch.vfmac.s"(%vfmac_s, %v, %v1) <{fastmath = #riscv.fastmath<nnan,contract>}> {comment = "accumulate"} : (!riscv.freg, !riscv.freg, !riscv.freg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:       %vfsum_s = "riscv_snitch.vfsum.s"(%vfmac_s, %v) : (!riscv.freg, !riscv.freg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:       %vfadd_h = "riscv_snitch.vfadd.h"(%v, %v) <{fastmath = #riscv.fastmath<none>}> : (!riscv.freg, !riscv.freg) -> !riscv.freg
+// CHECK-GENERIC-NEXT:       %fcvt_s_h = "riscv_snitch.fcvt.s.h"(%v) {comment = "extend half"} : (!riscv.freg) -> !riscv.freg
+// CHECK-GENERIC-NEXT:       %vfcpka_h_s = "riscv_snitch.vfcpka.h.s"(%v, %v1) : (!riscv.freg, !riscv.freg) -> !riscv.freg
+// CHECK-GENERIC-NEXT:       %vfcpkb_h_s = "riscv_snitch.vfcpkb.h.s"(%vfcpka_h_s, %v1, %v) <{fastmath = #riscv.fastmath<none>}> : (!riscv.freg, !riscv.freg, !riscv.freg) -> !riscv.freg
+// CHECK-GENERIC-NEXT:       %vfcpkb_flags = "riscv_snitch.vfcpkb.h.s"(%vfcpkb_h_s, %v, %v1) <{fastmath = #riscv.fastmath<nnan,ninf>}> {comment = "pack upper pair"} : (!riscv.freg, !riscv.freg, !riscv.freg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:       %vfsub_h = "riscv_snitch.vfsub.h"(%v, %v) <{fastmath = #riscv.fastmath<none>}> : (!riscv.freg, !riscv.freg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:       %vfmul_h = "riscv_snitch.vfmul.h"(%v, %v) <{fastmath = #riscv.fastmath<none>}> : (!riscv.freg, !riscv.freg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:       %vfmax_s = "riscv_snitch.vfmax.s"(%v, %v) <{fastmath = #riscv.fastmath<none>}> : (!riscv.freg, !riscv.freg) -> !riscv.freg

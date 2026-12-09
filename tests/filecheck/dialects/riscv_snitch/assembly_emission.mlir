@@ -37,6 +37,9 @@ riscv_func.func @main() {
   %vfsum_s = riscv_snitch.vfsum.s %vfmac_s, %ft1 : (!riscv.freg<ft3>, !riscv.freg<ft1>) -> !riscv.freg<ft3>
 
   // f16
+  %fcvt_s_h = riscv_snitch.fcvt.s.h %ft0 : (!riscv.freg<ft0>) -> !riscv.freg<ft1>
+  %vfcpka_h_s = riscv_snitch.vfcpka.h.s %ft0, %ft1 : (!riscv.freg<ft0>, !riscv.freg<ft1>) -> !riscv.freg<ft2>
+  %vfcpkb_h_s = riscv_snitch.vfcpkb.h.s %ft2, %ft1, %ft0 : (!riscv.freg<ft2>, !riscv.freg<ft1>, !riscv.freg<ft0>) -> !riscv.freg<ft2>
   %vfadd_h = riscv_snitch.vfadd.h %ft1, %ft0 : (!riscv.freg<ft1>, !riscv.freg<ft0>) -> !riscv.freg<ft2>
   %vfsub_h = riscv_snitch.vfsub.h %ft1, %ft0 : (!riscv.freg<ft1>, !riscv.freg<ft0>) -> !riscv.freg<ft2>
   %vfmul_h = riscv_snitch.vfmul.h %ft0, %ft1 : (!riscv.freg<ft0>, !riscv.freg<ft1>) -> !riscv.freg<ft2>
@@ -62,6 +65,9 @@ riscv_func.func @main() {
 // CHECK-NEXT:       vfcpka.s.s ft2, ft0, ft1
 // CHECK-NEXT:       vfmac.s ft3, ft0, ft1
 // CHECK-NEXT:       vfsum.s ft3, ft1
+// CHECK-NEXT:       fcvt.s.h ft1, ft0
+// CHECK-NEXT:       vfcpka.h.s ft2, ft0, ft1
+// CHECK-NEXT:       vfcpkb.h.s ft2, ft1, ft0
 // CHECK-NEXT:       vfadd.h ft2, ft1, ft0
 // CHECK-NEXT:       vfsub.h ft2, ft1, ft0
 // CHECK-NEXT:       vfmul.h ft2, ft0, ft1
