@@ -655,3 +655,41 @@ func.func @cse_recursive_effects_failure() -> (i32, i32, i32) {
 // CHECK-NEXT:      %5 = "test.op_with_memread"() : () -> i32
 // CHECK-NEXT:      func.return %0, %5, %2 : i32, i32, i32
 // CHECK-NEXT:    }
+
+// Regions that only differ in the result types of their nested ops must not be
+// merged.
+func.func @cse_region_ops_different_nested_result_types(%c: i1, %i: index) -> (index, index) {
+    %0 = scf.if %c -> (index) {
+      %1 = arith.index_cast %i : index to i32
+      %2 = arith.index_cast %1 : i32 to index
+      scf.yield %2 : index
+    } else {
+      scf.yield %i : index
+    }
+    %3 = scf.if %c -> (index) {
+      %4 = arith.index_cast %i : index to i8
+      %5 = arith.index_cast %4 : i8 to index
+      scf.yield %5 : index
+    } else {
+      scf.yield %i : index
+    }
+    func.return %0, %3 : index, index
+  }
+
+// CHECK:         func.func @cse_region_ops_different_nested_result_types(%c: i1, %i: index) -> (index, index) {
+// CHECK-NEXT:      %0 = scf.if %c -> (index) {
+// CHECK-NEXT:        %1 = arith.index_cast %i : index to i32
+// CHECK-NEXT:        %2 = arith.index_cast %1 : i32 to index
+// CHECK-NEXT:        scf.yield %2 : index
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        scf.yield %i : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:      %3 = scf.if %c -> (index) {
+// CHECK-NEXT:        %4 = arith.index_cast %i : index to i8
+// CHECK-NEXT:        %5 = arith.index_cast %4 : i8 to index
+// CHECK-NEXT:        scf.yield %5 : index
+// CHECK-NEXT:      } else {
+// CHECK-NEXT:        scf.yield %i : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:      func.return %0, %3 : index, index
+// CHECK-NEXT:    }
