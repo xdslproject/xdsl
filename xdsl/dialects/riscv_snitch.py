@@ -905,6 +905,8 @@ class FCvtSHOp(
 
     name = "riscv_snitch.fcvt.s.h"
 
+    traits = traits_def(AlwaysSpeculatable())
+
 
 @irdl_op_definition
 class VFCpkAHSOp(
