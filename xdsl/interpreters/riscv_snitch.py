@@ -132,6 +132,54 @@ class RiscvSnitchFunctions(InterpreterFunctions):
 
     # region Snitch Packed SIMD Extension
 
+    @impl(riscv_snitch.FCvtSHOp)
+    def run_fcvt_s_h(
+        self,
+        interpreter: Interpreter,
+        op: riscv_snitch.FCvtSHOp,
+        args: tuple[Any, ...],
+    ):
+        (value,) = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
+        assert isa(value, FloatAttr)
+        results = (FloatAttr(f16.round(value.value.data), f32),)
+        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+
+    @impl(riscv_snitch.VFCpkAHSOp)
+    def run_vfcpka_h_s(
+        self,
+        interpreter: Interpreter,
+        op: riscv_snitch.VFCpkAHSOp,
+        args: tuple[Any, ...],
+    ):
+        lo, hi = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
+        assert isa(lo, FloatAttr)
+        assert isa(hi, FloatAttr)
+        results = (
+            create_packed_value(
+                PACKED_F16_TYPE,
+                (lo.value.data, hi.value.data, float("nan"), float("nan")),
+            ),
+        )
+        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+
+    @impl(riscv_snitch.VFCpkBHSOp)
+    def run_vfcpkb_h_s(
+        self,
+        interpreter: Interpreter,
+        op: riscv_snitch.VFCpkBHSOp,
+        args: tuple[Any, ...],
+    ):
+        old, lo, hi = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
+        assert isa(lo, FloatAttr)
+        assert isa(hi, FloatAttr)
+        old_lanes = get_packed_values(PACKED_F16_TYPE, old)
+        results = (
+            create_packed_value(
+                PACKED_F16_TYPE, (*old_lanes[:2], lo.value.data, hi.value.data)
+            ),
+        )
+        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+
     @impl(riscv_snitch.VFCpkASSOp)
     def run_vfcpka_s_s(
         self,
