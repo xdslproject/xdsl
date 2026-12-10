@@ -12,7 +12,6 @@ from xdsl.dialects import (
     riscv_snitch,
     snitch,
     snitch_stream,
-    vector,
 )
 from xdsl.dialects.builtin import (
     ArrayAttr,
@@ -57,38 +56,6 @@ def snitch_stream_element_type_is_valid(attr: Attribute) -> bool:
                 return False
     else:
         return isinstance(attr, Float64Type)
-
-
-class BroadcastOpLowering(RewritePattern):
-    @op_type_rewrite_pattern
-    def match_and_rewrite(
-        self, op: vector.BroadcastOp, rewriter: PatternRewriter
-    ) -> None:
-        if not snitch_stream_element_type_is_valid(op.vector.type):
-            return
-        if not isinstance(op.source.type, Float16Type | Float32Type | Float64Type):
-            return
-
-        rewriter.name_hint = op.vector.name_hint
-        freg = riscv.registers.Registers.UNALLOCATED_FLOAT
-        source = rewriter.insert(UnrealizedConversionCastOp.get((op.source,), (freg,)))
-        value = source.results[0]
-        if isinstance(op.source.type, Float32Type):
-            pack = rewriter.insert(riscv_snitch.VFCpkASSOp(value, value, rd=freg))
-            value = pack.rd
-        elif isinstance(op.source.type, Float16Type):
-            # The half-precision pack instructions take single-precision scalars.
-            # Fill both pairs of lanes, preserving the lower pair in the second pack.
-            extend = rewriter.insert(riscv_snitch.FCvtSHOp(value, rd=freg))
-            low = rewriter.insert(
-                riscv_snitch.VFCpkAHSOp(extend.rd, extend.rd, rd=freg)
-            )
-            high = rewriter.insert(
-                riscv_snitch.VFCpkBHSOp(low.rd, extend.rd, extend.rd)
-            )
-            value = high.rd_out
-        result = UnrealizedConversionCastOp.get((value,), (op.vector.type,))
-        rewriter.replace(op, result)
 
 
 class ReadOpLowering(RewritePattern):
@@ -267,8 +234,7 @@ def strides_for_affine_map(
 
 class ConvertMemRefStreamToSnitchStreamPass(ModulePass):
     """
-    Converts memref_stream `read` and `write` operations to the snitch_stream equivalents,
-    and lowers the vector broadcasts introduced by stream legalization.
+    Converts memref_stream `read` and `write` operations to the snitch_stream equivalents.
 
     Care needs to be taken to preserve the semantics of the program.
     In assembly, the reads and writes are implicit, by using a register.
@@ -287,7 +253,6 @@ class ConvertMemRefStreamToSnitchStreamPass(ModulePass):
         PatternRewriteWalker(
             GreedyRewritePatternApplier(
                 [
-                    BroadcastOpLowering(),
                     ReadOpLowering(),
                     WriteOpLowering(),
                     StreamOpLowering(),
