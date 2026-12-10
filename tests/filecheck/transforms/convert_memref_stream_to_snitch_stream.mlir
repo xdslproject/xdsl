@@ -349,4 +349,4 @@ memref_stream.streaming_region {
 // CHECK-NEXT:      }
 // CHECK-NEXT:    }
 
-// CHECK-NEXT:  }
+// CHECK-NEXT: }

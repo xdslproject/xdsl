@@ -629,13 +629,20 @@ class DistributeStencilPass(DmpDecompositionPass):
         strategy = self.STRATEGIES[self.strategy](self.slices)
 
         if self.restrict_domain:
+            sliced_dims = tuple(
+                dim for dim, count in enumerate(self.slices) if count > 1
+            )
             for child_op in op.walk():
-                if not isinstance(child_op, stencil.IndexOp):
+                if isinstance(child_op, stencil.IndexOp):
+                    op_name = "stencil.index"
+                elif isinstance(child_op, stencil.CombineOp):
+                    op_name = "stencil.combine"
+                else:
                     continue
                 dim = child_op.dim.value.data
-                if dim < len(self.slices) and self.slices[dim] > 1:
+                if dim in sliced_dims:
                     raise PassFailedException(
-                        "distribute-stencil does not support stencil.index "
+                        f"distribute-stencil does not support {op_name} "
                         f"along sliced dimension {dim}"
                     )
 

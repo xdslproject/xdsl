@@ -116,6 +116,9 @@ class StencilUnrollPattern(RewritePattern):
             for o in block.ops:
                 if o is block.last_op:
                     copies_returned.append(tuple(o.operands))
+                    # The merged return takes over these values, so erase the copy's
+                    # return, which would otherwise still use them.
+                    rewriter.erase(o)
                     break
                 o.detach()
                 unrolled_block.insert_op_before(o, unrolled_return)
