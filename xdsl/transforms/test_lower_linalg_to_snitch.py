@@ -8,6 +8,7 @@ from xdsl.backend.riscv.lowering import (
     convert_riscv_scf_to_riscv_cf,
     convert_scf_to_riscv_scf,
     convert_snitch_stream_to_snitch,
+    convert_vector_to_riscv_snitch,
 )
 from xdsl.context import Context
 from xdsl.dialects import builtin
@@ -59,6 +60,7 @@ LOWER_MEMREF_STREAM_TO_SNITCH_STREAM_PASSES: tuple[ModulePass, ...] = (
     convert_scf_to_riscv_scf.ConvertScfToRiscvPass(),
     expand_math_to_polynomials.ExpandMathToPolynomialsPass(),
     convert_arith_to_riscv_snitch.ConvertArithToRiscvSnitchPass(),
+    convert_vector_to_riscv_snitch.ConvertVectorToRiscvSnitchPass(),
     convert_arith_to_riscv.ConvertArithToRiscvPass(),
     convert_func_to_riscv_func.ConvertFuncToRiscvFuncPass(),
     convert_memref_stream_to_snitch_stream.ConvertMemRefStreamToSnitchStreamPass(),
