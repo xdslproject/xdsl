@@ -898,6 +898,35 @@ class DMStatImmOp(riscv.abstract_ops.RISCVInstruction):
 
 
 @irdl_op_definition
+class FCvtSHOp(
+    riscv.abstract_ops.RdRsFloatOperation[riscv.registers.FloatRegisterType]
+):
+    """Convert a scalar IEEE f16 value to f32."""
+
+    name = "riscv_snitch.fcvt.s.h"
+
+    traits = traits_def(AlwaysSpeculatable())
+
+
+@irdl_op_definition
+class VFCpkAHSOp(
+    riscv.abstract_ops.RdRsRsOperation[
+        riscv.registers.FloatRegisterType,
+        riscv.registers.FloatRegisterType,
+        riscv.registers.FloatRegisterType,
+    ]
+):
+    """
+    Convert two scalar f32 values to f16 and pack them into the lower two lanes
+    of rd. The upper two lanes of the result are unspecified.
+    """
+
+    name = "riscv_snitch.vfcpka.h.s"
+
+    traits = traits_def(AlwaysSpeculatable())
+
+
+@irdl_op_definition
 class VFCpkASSOp(
     riscv.abstract_ops.RdRsRsOperation[
         riscv.registers.FloatRegisterType,
@@ -1162,6 +1191,16 @@ class RdRsAccumulatingFloatOperation(riscv.abstract_ops.RISCVInstruction, ABC):
 
 
 @irdl_op_definition
+class VFCpkBHSOp(RdRsRsAccumulatingFloatOperationWithFastMath):
+    """
+    Convert two scalar f32 values to f16 and pack them into the upper two lanes
+    of rd, preserving its lower two lanes.
+    """
+
+    name = "riscv_snitch.vfcpkb.h.s"
+
+
+@irdl_op_definition
 class VFMacSOp(RdRsRsAccumulatingFloatOperationWithFastMath):
     """
     Performs vectorial multiplication of corresponding f32 values from
@@ -1216,6 +1255,9 @@ RISCV_Snitch = Dialect(
         VFAddSOp,
         VFSubSOp,
         VFCpkASSOp,
+        FCvtSHOp,
+        VFCpkAHSOp,
+        VFCpkBHSOp,
         VFMacSOp,
         VFSumSOp,
         VFMulHOp,
