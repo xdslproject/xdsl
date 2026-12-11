@@ -9,6 +9,11 @@ from typing import Literal, TypeAlias, TypeGuard, overload
 from xdsl.utils.exceptions import ParseError
 from xdsl.utils.lexer import Lexer, Offset, Position, Span, Token
 
+SUFFIX_ID = re.compile(r"([0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*)")
+"""
+The portion after `%`, `^`, `#`, or `!` in a prefixed identifier.
+"""
+
 PunctuationSpelling: TypeAlias = Literal[
     "->",
     ":",
@@ -433,8 +438,6 @@ class MLIRLexer(Lexer[MLIRTokenKind, str]):
             "@ identifier expected to start with letter, '_', or '\"'.",
         )
 
-    _suffix_id = re.compile(r"([0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*)")
-
     def _lex_prefixed_ident(self, start_pos: Position) -> MLIRToken:
         """
         Parsed the following prefixed identifiers:
@@ -467,7 +470,7 @@ class MLIRLexer(Lexer[MLIRTokenKind, str]):
             )
             kind = MLIRTokenKind.PERCENT_IDENT
 
-        match = self._consume_regex(self._suffix_id)
+        match = self._consume_regex(SUFFIX_ID)
         if match is None:
             raise ParseError(
                 Span(start_pos, self.pos, self.input),

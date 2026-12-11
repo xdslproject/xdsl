@@ -32,6 +32,7 @@ from typing_extensions import TypeVar, deprecated
 from xdsl.dialect_interfaces import DialectInterface
 from xdsl.traits import IsTerminator, NoTerminator, OpTrait, OpTraitInvT
 from xdsl.utils.exceptions import VerifyException
+from xdsl.utils.mlir_lexer import SUFFIX_ID
 
 # Used for cyclic dependencies in type hints
 if TYPE_CHECKING:
@@ -498,9 +499,6 @@ class IRUses(Iterable[Use[_IRWithUsesT]], Generic[_IRWithUsesT]):
         return count
 
 
-_VALUE_NAME_PATTERN = re.compile(r"([A-Za-z_$.-][\w$.-]*)")
-"""Pattern to check if a name is valid for an SSAValue or Block."""
-
 _VALUE_NAME_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
 """This pattern is used to remove the suffix from an SSAValue or Block name."""
 
@@ -544,7 +542,9 @@ class IRWithName(ABC):
                 stacklevel=2,
             )
             return True
-        return not name or _VALUE_NAME_PATTERN.fullmatch(name) is not None
+        return not name or (
+            SUFFIX_ID.fullmatch(name) is not None and not name.isdecimal()
+        )
 
     @overload
     @classmethod
@@ -571,7 +571,7 @@ class IRWithName(ABC):
             return
         if not name:
             return ""
-        if _VALUE_NAME_PATTERN.fullmatch(name) is None:
+        if not cls.is_valid_name(name):
             raise ValueError(
                 f"Invalid {cls.__name__} name format `{name}`.",
                 r"Make sure names contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
