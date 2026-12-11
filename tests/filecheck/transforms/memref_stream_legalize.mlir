@@ -186,3 +186,98 @@ func.func public @chainf16(%arg0: memref<8x16xf16>, %arg1: memref<8x16xf16>, %ar
 // CHECK-NEXT:  }
 // CHECK-NEXT:  func.return %arg2 : memref<8x16xf16>
 // CHECK-NEXT:}
+
+// A runtime scalar must match its legalized block argument before loop lowering.
+func.func @fill_scalar_f32(%scalar: f32, %out: memref<4x8xf32>) {
+  memref_stream.generic {
+    bounds = [4, 8],
+    indexing_maps = [
+      affine_map<(d0, d1) -> ()>,
+      affine_map<(d0, d1) -> (d0, d1)>
+    ],
+    iterator_types = ["parallel", "parallel"]
+  } ins(%scalar : f32) outs(%out : memref<4x8xf32>) {
+  ^bb0(%value: f32, %unused: f32):
+    memref_stream.yield %value : f32
+  }
+  func.return
+}
+
+// CHECK-LABEL: func.func @fill_scalar_f32(%scalar: f32, %out: memref<4x8xf32>) {
+// CHECK-NEXT:  %0 = vector.broadcast %scalar : f32 to vector<2xf32>
+// CHECK-NEXT:  memref_stream.generic {
+// CHECK-NEXT:    bounds = [4, 4],
+// CHECK-NEXT:    indexing_maps = [
+// CHECK-NEXT:      affine_map<(d0, d1) -> ()>,
+// CHECK-NEXT:      affine_map<(d0, d1) -> (d0, (d1 * 2))>
+// CHECK-NEXT:    ],
+// CHECK-NEXT:    iterator_types = ["parallel", "parallel"]
+// CHECK-NEXT:  } ins(%0 : vector<2xf32>) outs(%out : memref<4x8xf32>) {
+// CHECK-NEXT:  ^bb0(%value: vector<2xf32>, %unused: vector<2xf32>):
+// CHECK-NEXT:    memref_stream.yield %value : vector<2xf32>
+// CHECK-NEXT:  }
+// CHECK-NEXT:  func.return
+// CHECK-NEXT: }
+
+// A runtime scalar must match its legalized block argument before loop lowering.
+func.func @fill_scalar_f16(%scalar: f16, %out: memref<4x8xf16>) {
+  memref_stream.generic {
+    bounds = [4, 8],
+    indexing_maps = [
+      affine_map<(d0, d1) -> ()>,
+      affine_map<(d0, d1) -> (d0, d1)>
+    ],
+    iterator_types = ["parallel", "parallel"]
+  } ins(%scalar : f16) outs(%out : memref<4x8xf16>) {
+  ^bb0(%value: f16, %unused: f16):
+    memref_stream.yield %value : f16
+  }
+  func.return
+}
+
+// CHECK-LABEL: func.func @fill_scalar_f16(%scalar: f16, %out: memref<4x8xf16>) {
+// CHECK-NEXT:  %0 = vector.broadcast %scalar : f16 to vector<4xf16>
+// CHECK-NEXT:  memref_stream.generic {
+// CHECK-NEXT:    bounds = [4, 2],
+// CHECK-NEXT:    indexing_maps = [
+// CHECK-NEXT:      affine_map<(d0, d1) -> ()>,
+// CHECK-NEXT:      affine_map<(d0, d1) -> (d0, (d1 * 4))>
+// CHECK-NEXT:    ],
+// CHECK-NEXT:    iterator_types = ["parallel", "parallel"]
+// CHECK-NEXT:  } ins(%0 : vector<4xf16>) outs(%out : memref<4x8xf16>) {
+// CHECK-NEXT:  ^bb0(%value: vector<4xf16>, %unused: vector<4xf16>):
+// CHECK-NEXT:    memref_stream.yield %value : vector<4xf16>
+// CHECK-NEXT:  }
+// CHECK-NEXT:  func.return
+// CHECK-NEXT: }
+
+// A runtime scalar must match its legalized block argument before loop lowering.
+func.func @fill_scalar_f64(%scalar: f64, %out: memref<4x8xf64>) {
+  memref_stream.generic {
+    bounds = [4, 8],
+    indexing_maps = [
+      affine_map<(d0, d1) -> ()>,
+      affine_map<(d0, d1) -> (d0, d1)>
+    ],
+    iterator_types = ["parallel", "parallel"]
+  } ins(%scalar : f64) outs(%out : memref<4x8xf64>) {
+  ^bb0(%value: f64, %unused: f64):
+    memref_stream.yield %value : f64
+  }
+  func.return
+}
+
+// CHECK-LABEL: func.func @fill_scalar_f64(%scalar: f64, %out: memref<4x8xf64>) {
+// CHECK-NEXT:  memref_stream.generic {
+// CHECK-NEXT:    bounds = [4, 8],
+// CHECK-NEXT:    indexing_maps = [
+// CHECK-NEXT:      affine_map<(d0, d1) -> ()>,
+// CHECK-NEXT:      affine_map<(d0, d1) -> (d0, d1)>
+// CHECK-NEXT:    ],
+// CHECK-NEXT:    iterator_types = ["parallel", "parallel"]
+// CHECK-NEXT:  } ins(%scalar : f64) outs(%out : memref<4x8xf64>) {
+// CHECK-NEXT:  ^bb0(%value: f64, %unused: f64):
+// CHECK-NEXT:    memref_stream.yield %value : f64
+// CHECK-NEXT:  }
+// CHECK-NEXT:  func.return
+// CHECK-NEXT: }
