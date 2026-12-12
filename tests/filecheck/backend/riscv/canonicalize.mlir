@@ -589,3 +589,41 @@ builtin.module {
 // CHECK-NEXT:   "test.op"(%radd4b) : (!riscv.freg) -> ()
 
 // CHECK-NEXT:  }
+
+// -----
+
+// Folds must not produce 12-bit immediates that are out of range.
+
+builtin.module {
+  %x = "test.op"() : () -> !riscv.reg
+  %big = rv32.li 4096 : !riscv.reg
+  %add_big_rhs = riscv.add %x, %big : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  %add_big_lhs = riscv.add %big, %x : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  %min = rv32.li -2048 : !riscv.reg
+  %sub_min = riscv.sub %x, %min : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  %ptr = riscv.addi %x, 2000 : (!riscv.reg) -> !riscv.reg
+  %lw = riscv.lw %ptr, 2000 : (!riscv.reg) -> !riscv.reg
+  riscv.sw %ptr, %x, 2000 : (!riscv.reg, !riscv.reg) -> ()
+  %flw = riscv.flw %ptr, 2000 : (!riscv.reg) -> !riscv.freg
+  riscv.fsw %ptr, %flw, 2000 : (!riscv.reg, !riscv.freg) -> ()
+  %fld = riscv.fld %ptr, 2000 : (!riscv.reg) -> !riscv.freg
+  riscv.fsd %ptr, %fld, 2000 : (!riscv.reg, !riscv.freg) -> ()
+  "test.op"(%add_big_rhs, %add_big_lhs, %sub_min, %lw) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+}
+
+// CHECK:       builtin.module {
+// CHECK-NEXT:    %x = "test.op"() : () -> !riscv.reg
+// CHECK-NEXT:    %big = rv32.li 4096 : !riscv.reg
+// CHECK-NEXT:    %add_big_rhs = riscv.add %x, %big : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %add_big_lhs = riscv.add %big, %x : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %min = rv32.li -2048 : !riscv.reg
+// CHECK-NEXT:    %sub_min = riscv.sub %x, %min : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %ptr = riscv.addi %x, 2000 : (!riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %lw = riscv.lw %ptr, 2000 : (!riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    riscv.sw %ptr, %x, 2000 : (!riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:    %flw = riscv.flw %ptr, 2000 : (!riscv.reg) -> !riscv.freg
+// CHECK-NEXT:    riscv.fsw %ptr, %flw, 2000 : (!riscv.reg, !riscv.freg) -> ()
+// CHECK-NEXT:    %fld = riscv.fld %ptr, 2000 : (!riscv.reg) -> !riscv.freg
+// CHECK-NEXT:    riscv.fsd %ptr, %fld, 2000 : (!riscv.reg, !riscv.freg) -> ()
+// CHECK-NEXT:    "test.op"(%add_big_rhs, %add_big_lhs, %sub_min, %lw) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:  }
