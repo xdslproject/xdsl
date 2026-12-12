@@ -1668,11 +1668,11 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
 
     @staticmethod
     def is_default_name_spelling(name_spelling: str) -> bool:
-        """Check if a name matches the default block naming pattern (bb followed by digits)."""
+        """Whether the spelling is `bb` followed by one or more ASCII decimal digits."""
         return (
-            name_spelling.startswith("bb")
-            and name_spelling[2:].isdigit()
-            and name_spelling[2:] != ""
+            name_spelling.isascii()
+            and name_spelling.startswith("bb")
+            and name_spelling[2:].isdecimal()
         )
 
     def __init__(
