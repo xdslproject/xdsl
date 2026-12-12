@@ -439,7 +439,6 @@ def test_print_clashing_names():
 def test_print_empty_block_name_hint():
     first = Block()
     second = Block()
-    first.name_hint = "_0"
     stream = StringIO()
     printer = Printer(stream=stream)
 
@@ -1286,7 +1285,6 @@ def test_get_printed_name():
     first = create_ssa_value(i32)
     second = create_ssa_value(i32)
     named = create_ssa_value(i32)
-    first.name_hint = "_0"
     named.name_hint = "named"
     stream = StringIO()
     printer = Printer(stream=stream)
