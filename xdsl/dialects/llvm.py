@@ -3020,10 +3020,14 @@ class FCmpOp(IRDLOperation):
         parser.parse_characters(",")
         rhs = parser.parse_unresolved_operand()
         attributes = parser.parse_optional_attr_dict()
+        fastmath = attributes.pop("fastmathFlags", None)
         parser.parse_characters(":")
         type = parser.parse_type()
         operands = parser.resolve_operands([lhs, rhs], [type, type], parser.pos)
-        return cls(operands[0], operands[1], predicate, attributes)
+        op = cls(operands[0], operands[1], predicate, attributes)
+        if fastmath is not None:
+            op.properties["fastmathFlags"] = fastmath
+        return op
 
     def print(self, printer: Printer):
         flag = FCmpPredicateFlag.from_int(self.predicate.value.data)
@@ -3031,7 +3035,10 @@ class FCmpOp(IRDLOperation):
         printer.print_ssa_value(self.lhs)
         printer.print_string(", ")
         printer.print_ssa_value(self.rhs)
-        printer.print_op_attributes(self.attributes)
+        attributes = dict(self.attributes)
+        if self.fastmathFlags != FastMathAttr(None):
+            attributes["fastmathFlags"] = self.fastmathFlags
+        printer.print_op_attributes(attributes)
         printer.print_string(" : ")
         printer.print_attribute(self.lhs.type)
 
