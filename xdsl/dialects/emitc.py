@@ -314,6 +314,23 @@ class EmitC_LValueType(ParametrizedAttribute, TypeAttribute):
             raise VerifyException("!emitc.lvalue cannot wrap !emitc.array type")
 
 
+class EmitCTypeOrLValueConstraint(AttrConstraint):
+    """
+    Check if a type is supported by EmitC or is an EmitC lvalue.
+    """
+
+    def verify(self, attr: Attribute, constraint_context: VerificationContext) -> None:
+        if isinstance(attr, EmitC_LValueType):
+            return
+        EmitCTypeConstr.verify(attr, constraint_context)
+
+    def mapping_type_vars(
+        self, type_var_mapping: Mapping[TypeVar, AttrConstraint | IntConstraint]
+    ) -> AttrConstraint:
+        # No type variables to map in this constraint
+        return self
+
+
 @irdl_attr_definition
 class EmitC_PointerType(ParametrizedAttribute, TypeAttribute):
     """EmitC pointer type"""
@@ -1221,6 +1238,125 @@ class EmitC_VariableOp(IRDLOperation):
         verify_initialization_attribute(self.result.type, self.value)
 
 
+@irdl_op_definition
+class EmitC_VerbatimOp(IRDLOperation):
+    """
+    Verbatim operation.
+
+    The `emitc.verbatim` operation produces no results and the value is emitted as is
+    followed by a line break  ('\\n' character) during translation.
+
+    Note: Use with caution. This operation can have arbitrary effects on the
+    semantics of the emitted code. Use semantically more meaningful operations
+    whenever possible. Additionally this op is *NOT* intended to be used to
+    inject large snippets of code.
+
+    This operation can be used in situations where a more suitable operation is
+    not yet implemented in the dialect or where preprocessor directives
+    interfere with the structure of the code. One example of this is to declare
+    the linkage of external symbols to make the generated code usable in both C
+    and C++ contexts:
+
+    ```c++
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+
+    ...
+
+    #ifdef __cplusplus
+    }
+    #endif
+    ```
+
+    If the `emitc.verbatim` op has operands, then the `value` is interpreted as
+    format string, where `{}` is a placeholder for an operand in their order.
+    For example, `emitc.verbatim "#pragma my src={} dst={}" %src, %dest : i32, i32`
+    would be emitted as `#pragma my src=a dst=b` if `%src` became `a` and
+    `%dest` became `b` in the C code.
+    `{{` in the format string is interpreted as a single `{` and doesn't introduce
+    a placeholder.
+
+    Example:
+
+    ```mlir
+    emitc.verbatim "typedef float f32;"
+    emitc.verbatim "#pragma my var={} property" args %arg : f32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    typedef float f32;
+    #pragma my var=v1 property
+    ```
+    """
+
+    name = "emitc.verbatim"
+
+    value = prop_def(StringAttr)
+    fmt_args = var_operand_def(EmitCTypeOrLValueConstraint())
+
+    assembly_format = "$value (`args` $fmt_args^ `:` type($fmt_args))? attr-dict"
+
+    def __init__(
+        self,
+        value: StringAttr | str,
+        fmt_args: Sequence[SSAValue | Operation] = (),
+    ):
+        if isinstance(value, str):
+            value = StringAttr(value)
+        super().__init__(operands=[fmt_args], properties={"value": value})
+
+    def parse_format_string(self) -> list[str | None]:
+        """
+        Parse a format string and return a list of its parts.
+        A part is either a `str` that has to be printed as-is, or
+        `None` which requires printing the next operand of the VerbatimOp.
+        In the format string, all `{}` are replaced by `None`, except if the
+        `{` is escaped by `{{` - then it doesn't start a placeholder.
+        """
+        fmt = self.value.data
+
+        # If there are not operands, the format string is not interpreted.
+        if not self.fmt_args:
+            return [fmt]
+
+        items: list[str | None] = []
+        while fmt:
+            idx = fmt.find("{")
+            if idx == -1:
+                # No '{'
+                items.append(fmt)
+                break
+            if idx > 0:
+                # Take all chars excluding the '{'.
+                items.append(fmt[:idx])
+                fmt = fmt[idx:]
+                continue
+            if len(fmt) < 2:
+                raise VerifyException(
+                    "expected '}' after unescaped '{' at end of string"
+                )
+            # fmt contains at least two characters and starts with `{`.
+            next_char = fmt[1]
+            if next_char == "{":
+                # Double '{{' -> '{' (escaping).
+                items.append("{")
+            elif next_char == "}":
+                items.append(None)
+            else:
+                raise VerifyException("expected '}' after unescaped '{'")
+            fmt = fmt[2:]
+
+        return items
+
+    def verify_(self) -> None:
+        num_placeholders = self.parse_format_string().count(None)
+        if num_placeholders != len(self.fmt_args):
+            raise VerifyException(
+                "requires operands for each placeholder in the format string"
+            )
+
+
 EmitC = Dialect(
     "emitc",
     [
@@ -1249,6 +1385,7 @@ EmitC = Dialect(
         EmitC_UnaryMinusOp,
         EmitC_UnaryPlusOp,
         EmitC_VariableOp,
+        EmitC_VerbatimOp,
     ],
     [
         EmitC_ArrayType,
