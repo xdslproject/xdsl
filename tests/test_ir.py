@@ -114,8 +114,14 @@ def test_is_valid_name(
         ("", ""),
         ("hello", "hello"),
         ("hello_1", "hello"),
-        ("hello_1_2", "hello_1"),
+        ("hello_1_2", "hello"),
+        ("hello_", "hello_"),
+        ("hello__1", "hello_"),
+        ("hello_1a", "hello_1a"),
+        ("hello_1a_2", "hello_1a"),
+        ("_", "_"),
         ("_0", ""),
+        ("_0_1", ""),
     ],
 )
 def test_extract_valid_name(
@@ -183,7 +189,7 @@ def test_name_hint(ir_with_name: SSAValue | Block):
 
 def test_name_hint_normalization(ir_with_name: SSAValue | Block):
     ir_with_name.name_hint = "named_1_2"
-    assert ir_with_name.name_hint == "named_1"
+    assert ir_with_name.name_hint == "named"
 
 
 def test_invalid_name_hint_preserves_previous(ir_with_name: SSAValue | Block):
