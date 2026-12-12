@@ -760,13 +760,13 @@ def test_parse_multi_region_mlir():
     assert len(op.regions) == 2
 
 
-def test_is_default_block_name():
-    assert Block.is_default_block_name("bb0")
-    assert Block.is_default_block_name("bb1")
-    assert not Block.is_default_block_name("bb1a")
-    assert not Block.is_default_block_name("bb")
-    assert not Block.is_default_block_name("bbb0")
-    assert not Block.is_default_block_name("")
+def test_is_default_name():
+    assert Block.is_default_name("bb0")
+    assert Block.is_default_name("bb1")
+    assert not Block.is_default_name("bb1a")
+    assert not Block.is_default_name("bb")
+    assert not Block.is_default_name("bbb0")
+    assert not Block.is_default_name("")
 
 
 def test_parse_block_name():
