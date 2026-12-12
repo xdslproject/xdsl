@@ -350,13 +350,16 @@ def generate_mpi_calls_for(
                                 receive=True,
                             )
                         )
-                        + [
-                            printf.PrintFormatOp(
-                                f"Rank {{}} receiving from {ex.neighbor}\n",
-                                rank,
-                            )
-                        ]
-                        * (1 if emit_debug else 0)
+                        + (
+                            [
+                                printf.PrintFormatOp(
+                                    f"Rank {{}} receiving from {ex.neighbor}\n",
+                                    rank,
+                                )
+                            ]
+                            if emit_debug
+                            else []
+                        )
                         + [scf.YieldOp()]
                     )
                 ]
