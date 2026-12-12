@@ -104,7 +104,7 @@ def test_extract_valid_name_invalid(ir_type: type[SSAValue] | type[Block], name:
 
 @pytest.mark.parametrize("block", [Block, Block()])
 @pytest.mark.parametrize(
-    "name, expected",
+    "name_spelling, expected",
     [
         ("bb0", True),
         ("bb1", True),
@@ -115,12 +115,12 @@ def test_extract_valid_name_invalid(ir_type: type[SSAValue] | type[Block], name:
     ],
 )
 def test_is_default_block_name_deprecated(
-    block: type[Block] | Block, name: str, expected: bool
+    block: type[Block] | Block, name_spelling: str, expected: bool
 ):
     with pytest.deprecated_call(
-        match=re.escape("Please use Block.is_default_name(name)")
+        match=re.escape("Please use Block.is_default_name_spelling(name_spelling)")
     ):
-        assert block.is_default_block_name(name) is expected  # pyright: ignore[reportDeprecated]
+        assert block.is_default_block_name(name_spelling) is expected  # pyright: ignore[reportDeprecated]
 
 
 def test_none_name_validation_deprecated():

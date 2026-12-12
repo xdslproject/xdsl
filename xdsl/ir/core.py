@@ -1662,14 +1662,23 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
     """Parent region containing the block."""
 
     @staticmethod
-    @deprecated("Please use Block.is_default_name(name)")
+    @deprecated("Please use Block.is_default_name_spelling(name_spelling)")
     def is_default_block_name(name: str) -> bool:
-        return Block.is_default_name(name)
+        return Block.is_default_name_spelling(name)
 
     @staticmethod
+    @deprecated("Please use Block.is_default_name_spelling(name_spelling)")
     def is_default_name(name: str) -> bool:
-        """Check if a name matches the default block naming pattern (bb followed by digits)."""
-        return name.startswith("bb") and name[2:].isdigit() and name[2:] != ""
+        return Block.is_default_name_spelling(name)
+
+    @staticmethod
+    def is_default_name_spelling(name_spelling: str) -> bool:
+        """Check for a default block name spelling (bb followed by digits, without `^`)."""
+        return (
+            name_spelling.startswith("bb")
+            and name_spelling[2:].isdigit()
+            and name_spelling[2:] != ""
+        )
 
     def __init__(
         self,

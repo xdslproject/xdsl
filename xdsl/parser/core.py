@@ -193,7 +193,7 @@ class Parser(AttrParser):
         if name not in self.blocks:
             self.forward_block_references[name].append(block_name)
             block = Block()
-            if Block.is_valid_name(name) and not Block.is_default_name(name):
+            if Block.is_valid_name(name) and not Block.is_default_name_spelling(name):
                 block.name_hint = name  # setter verifies validity
             self.blocks[name] = (block, None)
         return self.blocks[name][0]
@@ -260,7 +260,7 @@ class Parser(AttrParser):
             self.forward_block_references.pop(name)
 
         # Don't set name_hint for blocks that match the default pattern
-        if not Block.is_default_name(name):
+        if not Block.is_default_name_spelling(name):
             block.name_hint = name  # setter verifies validity
         # If it matches pattern "bb" followed by digits, leave name_hint empty.
 
@@ -1020,7 +1020,7 @@ class Parser(AttrParser):
         if name not in self.blocks:
             self.forward_block_references[name].append(block_token.span)
             block = Block()
-            if not Block.is_default_name(name):
+            if not Block.is_default_name_spelling(name):
                 block.name_hint = name  # setter verifies validity
             self.blocks[name] = (block, None)
         return self.blocks[name][0]
