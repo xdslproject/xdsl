@@ -506,7 +506,17 @@ _NAME_HINT_SUFFIX_PATTERN = re.compile(r"(?:_[0-9]+)+$")
 
 @dataclass(eq=False)
 class IRWithName(ABC):
-    _name: str = field(init=False, default="")
+    """
+    An IR object with a name hint used to choose its textual name spelling.
+
+    Multiple objects with the same hint are printed with distinct spellings in the
+    textual format.
+    When the name hint is empty, spellings are printed with the default format.
+    When non-empty name hints collide, a `_1`, `_2`, ... suffix is appended.
+    When parsing, such suffixes are removed.
+    """
+
+    _name_hint: str = field(init=False, default="")
 
     @property
     def name_hint(self) -> str:
@@ -518,7 +528,7 @@ class IRWithName(ABC):
         Assignment strips trailing numeric suffixes and clears the hint for
         numeric and default spellings.
         """
-        return self._name
+        return self._name_hint
 
     @name_hint.setter
     def name_hint(self, name: str | None) -> None:
@@ -529,7 +539,7 @@ class IRWithName(ABC):
                 stacklevel=2,
             )
             name = ""
-        self._name = self.extract_valid_name_hint(name)
+        self._name_hint = self.extract_valid_name_hint(name)
 
     @staticmethod
     @abstractmethod
