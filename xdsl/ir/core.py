@@ -1701,13 +1701,8 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
         return Block.is_default_name_spelling(name)
 
     @staticmethod
-    @deprecated("Please use Block.is_default_name_spelling(name_spelling)")
-    def is_default_name(name: str) -> bool:
-        return Block.is_default_name_spelling(name)
-
-    @staticmethod
     def is_default_name_spelling(name_spelling: str) -> bool:
-        """Check for a default block name spelling (bb followed by digits, without `^`)."""
+        """Check if a name matches the default block naming pattern (bb followed by digits)."""
         return (
             name_spelling.startswith("bb")
             and name_spelling[2:].isdigit()
