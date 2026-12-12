@@ -545,20 +545,20 @@ class IRWithName(ABC):
         return name is None or cls.is_valid_name_hint(name)
 
     @classmethod
-    def is_valid_name_hint(cls, name_hint: str | None) -> bool:
+    def is_valid_name_hint(cls, name: str | None) -> bool:
         """
         Returns `True` for an empty hint or a valid non-numeric identifier.
         Passing None is deprecated, but still returns `True`.
         """
-        if name_hint is None:
+        if name is None:
             warnings.warn(
                 "Passing None to is_valid_name_hint is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
             return True
-        return not name_hint or (
-            SUFFIX_ID.fullmatch(name_hint) is not None and not name_hint.isdecimal()
+        return not name or (
+            SUFFIX_ID.fullmatch(name) is not None and not name.isdecimal()
         )
 
     @overload
@@ -580,40 +580,42 @@ class IRWithName(ABC):
 
     @overload
     @classmethod
-    def extract_valid_name_hint(cls, name_hint: str) -> str: ...
+    def extract_valid_name_hint(cls, name: str) -> str: ...
 
     @overload
     @classmethod
     @deprecated("Pass an empty string instead of None to extract_valid_name_hint.")
-    def extract_valid_name_hint(cls, name_hint: None) -> None: ...
+    def extract_valid_name_hint(cls, name: None) -> None: ...
 
     @classmethod
-    def extract_valid_name_hint(cls, name_hint: str | None) -> str | None:
+    def extract_valid_name_hint(cls, name: str | None) -> str | None:
         """
         If the name hint is valid, extracts the hint before an optional `_\\d+` suffix.
         An empty string represents no hint. Passing None is deprecated and returns None.
         Raises ValueError otherwise.
+
+        Invariant: `is_valid_name_hint(extract_name_hint(name))`
         """
-        if name_hint is None:
+        if name is None:
             warnings.warn(
                 "Passing None to extract_valid_name_hint is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
             return
-        if not name_hint:
+        if not name:
             return ""
-        if not cls.is_valid_name_hint(name_hint):
+        if not cls.is_valid_name_hint(name):
             raise ValueError(
-                f"Invalid {cls.__name__} name hint format `{name_hint}`.",
+                f"Invalid {cls.__name__} name hint format `{name}`.",
                 r"Make sure name hints contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
             )
 
-        if match := _NAME_HINT_SUFFIX_PATTERN.search(name_hint):
+        if match := _NAME_HINT_SUFFIX_PATTERN.search(name):
             # Remove `_` followed by numbers at the end of the name hint.
-            return name_hint[: match.start()]
+            return name[: match.start()]
 
-        return name_hint
+        return name
 
 
 @dataclass(eq=False)
