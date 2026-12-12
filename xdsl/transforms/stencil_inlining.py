@@ -201,7 +201,7 @@ class StencilReroutingPattern(RewritePattern):
             for use in list(pres.uses):
                 if use.operation is new_consumer:
                     continue
-                use.operation.operands[use.index] = rres
+                rres.replace_use(use)
 
         # Insert the new apply right after the producer, so that it comes before
         # every other use of the producer's results. This is valid because
