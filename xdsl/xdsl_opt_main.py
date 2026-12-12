@@ -18,8 +18,41 @@ from xdsl.tools.command_line_tool import CommandLineTool
 from xdsl.universe import Universe
 from xdsl.utils.arg_spec import parse_spec
 from xdsl.utils.diagnostic import Diagnostic
-from xdsl.utils.exceptions import DiagnosticException, ParseError, ShrinkException
+from xdsl.utils.exceptions import (
+    DiagnosticException,
+    ParseError,
+    ShrinkException,
+    VerifyException,
+)
 from xdsl.utils.target import Target
+
+
+def _verify_users_in_module(module: ModuleOp) -> None:
+    """
+    Check that every user of a value defined in the module is itself in the module.
+    A pass can leave an operation outside the module, for example in a block that was
+    never inserted, that still uses a value of the module. The printer and the verifier
+    do not see that operation, but a later rewrite of the value does.
+    """
+    ops = list(module.walk())
+    in_module = set(ops)
+    for op in ops:
+        values = [
+            *op.results,
+            *(
+                arg
+                for region in op.regions
+                for block in region.blocks
+                for arg in block.args
+            ),
+        ]
+        for value in values:
+            for use in value.uses:
+                if use.operation not in in_module:
+                    raise VerifyException(
+                        f"{use.operation.name} uses a value defined by {op.name}, "
+                        "but is not in the module"
+                    )
 
 
 def _empty_post_init(self: Attribute):
@@ -306,6 +339,7 @@ class xDSLOptMain(CommandLineTool):
 
             if not self.args.disable_verify:
                 module.verify()
+                _verify_users_in_module(module)
             if previous_pass and next_pass and self.args.print_between_passes:
                 print(f"IR after {previous_pass.name}:")
                 printer = Printer(stream=sys.stdout)
