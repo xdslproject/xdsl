@@ -506,11 +506,13 @@ _NAME_HINT_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
 @dataclass(eq=False)
 class IRWithName(ABC):
     """
-    An IR object with a runtime name hint used to choose its textual name spelling.
+    An IR object with a name hint used to choose its textual name spelling.
 
-    A name hint is stored on the object; a name spelling belongs to a parsing or
-    printing context. Multiple objects may share a hint, but their spellings must
-    be distinct within a scope. Spellings exclude the leading `%` or `^` sigil.
+    Multiple objects with the same hint are printed with distinct spellings in the
+    textual format.
+    When the name hint is empty, spellings are printed with the default format.
+    When the name hint is not empty, a `_1`, `_2`, ... suffix is appended.
+    When parsing, such suffixes are removed.
     """
 
     _name_hint: str = field(init=False, default="")
