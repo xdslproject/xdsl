@@ -189,14 +189,14 @@ class Parser(AttrParser):
 
         If the block definition was not seen yet, we create a forward declaration.
         """
-        name = block_name.text[1:]
-        if name not in self.blocks:
-            self.forward_block_references[name].append(block_name)
+        name_spelling = block_name.text[1:]
+        if name_spelling not in self.blocks:
+            self.forward_block_references[name_spelling].append(block_name)
             block = Block()
-            if Block.is_valid_name_spelling(name):
-                block.name_hint = name  # setter verifies validity
-            self.blocks[name] = (block, None)
-        return self.blocks[name][0]
+            if name_hint := Block.extract_valid_name_hint(name_spelling):
+                block.name_hint = name_hint
+            self.blocks[name_spelling] = (block, None)
+        return self.blocks[name_spelling][0]
 
     def _parse_optional_block_arg_list(self, block: Block):
         """
@@ -259,10 +259,9 @@ class Parser(AttrParser):
                 )
             self.forward_block_references.pop(name)
 
-        # Don't set name_hint for blocks that match the default pattern
-        if not Block.is_default_name_spelling(name):
-            block.name_hint = name  # setter verifies validity
-        # If it matches pattern "bb" followed by digits, leave name_hint empty.
+        # Resolve references by the full identifier, but retain only its base hint.
+        if name_hint := Block.extract_valid_name_hint(name):
+            block.name_hint = name_hint
 
         self._parse_optional_block_arg_list(block)
         self.parse_punctuation(":")
@@ -454,7 +453,7 @@ class Parser(AttrParser):
         return self.expect(self._parse_optional_operand_without_type, msg)
 
     def _register_ssa_definition(
-        self, name: str, values: Sequence[SSAValue], span: Span
+        self, name_spelling: str, values: Sequence[SSAValue], span: Span
     ) -> None:
         """
         Register an SSA definition in the parsing context.
@@ -463,20 +462,20 @@ class Parser(AttrParser):
         """
 
         # Check for duplicate SSA value names.
-        if name in self.ssa_values:
-            self.raise_error(f"SSA value %{name} is already defined", span)
+        if name_spelling in self.ssa_values:
+            self.raise_error(f"SSA value %{name_spelling} is already defined", span)
 
         # Register the SSA values in the context
-        self.ssa_values[name] = tuple(values)
+        self.ssa_values[name_spelling] = tuple(values)
 
         tuple_size = len(values)
         # Check for forward references of this value
-        if name in self.forward_ssa_references:
-            index_references = self.forward_ssa_references[name]
-            del self.forward_ssa_references[name]
+        if name_spelling in self.forward_ssa_references:
+            index_references = self.forward_ssa_references[name_spelling]
+            del self.forward_ssa_references[name_spelling]
             if any(index >= tuple_size for index in index_references):
                 self.raise_error(
-                    f"SSA value %{name} is referenced with an index "
+                    f"SSA value %{name_spelling} is referenced with an index "
                     f"larger than its size",
                     span,
                 )
@@ -485,16 +484,16 @@ class Parser(AttrParser):
             for index, value in index_references.items():
                 if index >= tuple_size:
                     self.raise_error(
-                        f"SSA value tuple %{name} is referenced with index {index}, but "
+                        f"SSA value tuple %{name_spelling} is referenced with index {index}, but "
                         f"has size {tuple_size}",
                         span,
                     )
 
                 result = values[index]
                 if value.type != result.type:
-                    result_name = f"%{name}"
+                    result_name = f"%{name_spelling}"
                     if tuple_size != 1:
-                        result_name = f"%{name}#{index}"
+                        result_name = f"%{name_spelling}#{index}"
                     self.raise_error(
                         f"Result {result_name} is defined with "
                         f"type {result.type}, but used with type {value.type}",
@@ -502,9 +501,9 @@ class Parser(AttrParser):
                     )
                 value.replace_all_uses_with(result)
 
-        if SSAValue.is_valid_name_spelling(name):
+        if name_hint := SSAValue.extract_valid_name_hint(name_spelling):
             for val in values:
-                val.name_hint = name
+                val.name_hint = name_hint
 
     @dataclass
     class UnresolvedArgument:
@@ -1020,8 +1019,8 @@ class Parser(AttrParser):
         if name not in self.blocks:
             self.forward_block_references[name].append(block_token.span)
             block = Block()
-            if not Block.is_default_name_spelling(name):
-                block.name_hint = name  # setter verifies validity
+            if name_hint := Block.extract_valid_name_hint(name):
+                block.name_hint = name_hint
             self.blocks[name] = (block, None)
         return self.blocks[name][0]
 
