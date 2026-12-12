@@ -499,45 +499,60 @@ class IRUses(Iterable[Use[_IRWithUsesT]], Generic[_IRWithUsesT]):
         return count
 
 
-_VALUE_NAME_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
-"""This pattern is used to remove the suffix from an SSAValue or Block name."""
+_NAME_HINT_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
+"""This pattern is used to remove the numeric suffix when normalizing a name hint."""
 
 
 @dataclass(eq=False)
 class IRWithName(ABC):
-    _name: str = field(init=False, default="")
+    """
+    An IR object with a name hint used to choose its textual name spelling.
+
+    Multiple objects with the same hint are printed with distinct spellings in the
+    textual format.
+    When the name hint is empty, spellings are printed with the default format.
+    When the name hint is not empty, a `_1`, `_2`, ... suffix is appended.
+    When parsing, such suffixes are removed.
+    """
+
+    _name_hint: str = field(init=False, default="")
 
     @property
     def name_hint(self) -> str:
         """
-        The preferred printed name, or an empty string for no hint.
+        The preferred name spelling, or an empty string for no hint.
 
         Assign an empty string to clear the hint, and use truthiness to test whether
         a hint is present. Assigning None is deprecated and also clears the hint.
         A trailing numeric suffix is stripped when assigning a hint.
         """
-        return self._name
+        return self._name_hint
 
     @name_hint.setter
-    def name_hint(self, name: str | None) -> None:
-        if name is None:
+    def name_hint(self, name_hint: str | None) -> None:
+        if name_hint is None:
             warnings.warn(
                 "Setting name_hint to None is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
-            name = ""
-        self._name = self.extract_valid_name(name)
+            name_hint = ""
+        self._name_hint = self.extract_valid_name_hint(name_hint)
 
     @classmethod
+    @deprecated("Please use is_valid_name_hint(name_hint)")
     def is_valid_name(cls, name: str | None) -> bool:
+        return name is None or cls.is_valid_name_hint(name)
+
+    @classmethod
+    def is_valid_name_hint(cls, name: str | None) -> bool:
         """
         Returns `True` for an empty hint or a valid non-numeric identifier.
         Passing None is deprecated, but still returns `True`.
         """
         if name is None:
             warnings.warn(
-                "Passing None to is_valid_name is deprecated. Use an empty string instead.",
+                "Passing None to is_valid_name_hint is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
@@ -548,37 +563,56 @@ class IRWithName(ABC):
 
     @overload
     @classmethod
+    @deprecated("Please use extract_valid_name_hint(name_hint)")
     def extract_valid_name(cls, name: str) -> str: ...
 
     @overload
     @classmethod
-    @deprecated("Pass an empty string instead of None to extract_valid_name.")
+    @deprecated(
+        "Please use extract_valid_name_hint with an empty string instead of None."
+    )
     def extract_valid_name(cls, name: None) -> None: ...
 
     @classmethod
+    @deprecated("Please use extract_valid_name_hint(name_hint)")
     def extract_valid_name(cls, name: str | None) -> str | None:
+        return None if name is None else cls.extract_valid_name_hint(name)
+
+    @overload
+    @classmethod
+    def extract_valid_name_hint(cls, name: str) -> str: ...
+
+    @overload
+    @classmethod
+    @deprecated("Pass an empty string instead of None to extract_valid_name_hint.")
+    def extract_valid_name_hint(cls, name: None) -> None: ...
+
+    @classmethod
+    def extract_valid_name_hint(cls, name: str | None) -> str | None:
         """
-        If the name is valid, extracts the name before an optional `_\\d+` suffix.
+        If the name hint is valid, extracts the hint before an optional `_\\d+` suffix.
         An empty string represents no hint. Passing None is deprecated and returns None.
         Raises ValueError otherwise.
+
+        Invariant: `is_valid_name_hint(extract_name_hint(name))`
         """
         if name is None:
             warnings.warn(
-                "Passing None to extract_valid_name is deprecated. Use an empty string instead.",
+                "Passing None to extract_valid_name_hint is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
             return
         if not name:
             return ""
-        if not cls.is_valid_name(name):
+        if not cls.is_valid_name_hint(name):
             raise ValueError(
-                f"Invalid {cls.__name__} name format `{name}`.",
-                r"Make sure names contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
+                f"Invalid {cls.__name__} name hint format `{name}`.",
+                r"Make sure name hints contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
             )
 
-        if match := _VALUE_NAME_SUFFIX_PATTERN.search(name):
-            # Remove `_` followed by numbers at the end of the name
+        if match := _NAME_HINT_SUFFIX_PATTERN.search(name):
+            # Remove `_` followed by numbers at the end of the name hint.
             return name[: match.start()]
 
         return name
@@ -1662,9 +1696,18 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
     """Parent region containing the block."""
 
     @staticmethod
+    @deprecated("Please use Block.is_default_name_spelling(name_spelling)")
     def is_default_block_name(name: str) -> bool:
+        return Block.is_default_name_spelling(name)
+
+    @staticmethod
+    def is_default_name_spelling(name_spelling: str) -> bool:
         """Check if a name matches the default block naming pattern (bb followed by digits)."""
-        return name.startswith("bb") and name[2:].isdigit() and name[2:] != ""
+        return (
+            name_spelling.startswith("bb")
+            and name_spelling[2:].isdigit()
+            and name_spelling[2:] != ""
+        )
 
     def __init__(
         self,
