@@ -41,13 +41,13 @@ from xdsl.utils.test_value import create_ssa_value
 
 @pytest.mark.parametrize("ir_type", [SSAValue, Block])
 @pytest.mark.parametrize(
-    "name, expected",
+    "name_hint, expected",
     [
         ("", True),
         ("test", True),
         ("-2", True),
         ("test123", True),
-        ("kebab-case-name", True),
+        ("kebab-case-name_hint", True),
         ("_", True),
         ("$a._-9", True),
         ("x_", True),
@@ -69,15 +69,15 @@ from xdsl.utils.test_value import create_ssa_value
         ("a_\u0661", False),
     ],
 )
-def test_is_valid_name(
-    ir_type: type[SSAValue] | type[Block], name: str, expected: bool
+def test_is_valid_name_hint(
+    ir_type: type[SSAValue] | type[Block], name_hint: str, expected: bool
 ):
-    assert ir_type.is_valid_name(name) is expected
+    assert ir_type.is_valid_name_hint(name_hint) is expected
 
 
 @pytest.mark.parametrize("ir_type", [SSAValue, Block])
 @pytest.mark.parametrize(
-    "name, expected",
+    "name_hint, expected",
     [
         ("", ""),
         ("hello", "hello"),
@@ -86,20 +86,22 @@ def test_is_valid_name(
         ("_0", ""),
     ],
 )
-def test_extract_valid_name(
-    ir_type: type[SSAValue] | type[Block], name: str, expected: str
+def test_extract_valid_name_hint(
+    ir_type: type[SSAValue] | type[Block], name_hint: str, expected: str
 ):
-    assert ir_type.extract_valid_name(name) == expected
+    assert ir_type.extract_valid_name_hint(name_hint) == expected
 
 
 @pytest.mark.parametrize("ir_type", [SSAValue, Block])
-@pytest.mark.parametrize("name", ["1hello", "aé"])
-def test_extract_valid_name_invalid(ir_type: type[SSAValue] | type[Block], name: str):
+@pytest.mark.parametrize("name_hint", ["1hello", "aé"])
+def test_extract_valid_name_hint_invalid(
+    ir_type: type[SSAValue] | type[Block], name_hint: str
+):
     with pytest.raises(
         ValueError,
-        match=re.escape(f"Invalid {ir_type.__name__} name format `{name}`."),
+        match=re.escape(f"Invalid {ir_type.__name__} name hint format `{name_hint}`."),
     ):
-        ir_type.extract_valid_name(name)
+        ir_type.extract_valid_name_hint(name_hint)
 
 
 @pytest.mark.parametrize("block", [Block, Block()])
@@ -124,10 +126,45 @@ def test_is_default_block_name_deprecated(
 
 
 def test_none_name_validation_deprecated():
-    with pytest.warns(DeprecationWarning, match="Passing None to is_valid_name"):
-        assert SSAValue.is_valid_name(None)
-    with pytest.warns(DeprecationWarning, match="Passing None to extract_valid_name"):
-        assert SSAValue.extract_valid_name(None) is None  # pyright: ignore[reportDeprecated]
+    with pytest.warns(DeprecationWarning, match="Passing None to is_valid_name_hint"):
+        assert SSAValue.is_valid_name_hint(None)
+    with pytest.warns(
+        DeprecationWarning, match="Passing None to extract_valid_name_hint"
+    ):
+        assert SSAValue.extract_valid_name_hint(None) is None  # pyright: ignore[reportDeprecated]
+
+
+@pytest.mark.parametrize("ir_type", [SSAValue, Block])
+@pytest.mark.parametrize(
+    "name_hint, expected", [("", True), ("value_1", True), ("42", False), (None, True)]
+)
+def test_is_valid_name_deprecated(
+    ir_type: type[SSAValue] | type[Block], name_hint: str | None, expected: bool
+):
+    with pytest.deprecated_call(match="is_valid_name_hint") as warning_records:
+        assert ir_type.is_valid_name(name=name_hint) is expected  # pyright: ignore[reportDeprecated]
+    assert len(warning_records) == 1
+    assert warning_records[0].filename == __file__
+
+
+@pytest.mark.parametrize("ir_type", [SSAValue, Block])
+@pytest.mark.parametrize(
+    "name_hint, expected", [("", ""), ("value_1_2", "value_1"), (None, None)]
+)
+def test_extract_valid_name_deprecated(
+    ir_type: type[SSAValue] | type[Block], name_hint: str | None, expected: str | None
+):
+    with pytest.deprecated_call(match="extract_valid_name_hint") as warning_records:
+        assert ir_type.extract_valid_name(name=name_hint) == expected  # pyright: ignore[reportDeprecated]
+    assert len(warning_records) == 1
+    assert warning_records[0].filename == __file__
+
+
+@pytest.mark.parametrize("ir_type", [SSAValue, Block])
+def test_extract_invalid_name_deprecated(ir_type: type[SSAValue] | type[Block]):
+    with pytest.deprecated_call(match="extract_valid_name_hint"):
+        with pytest.raises(ValueError, match=r"Invalid .* name hint format"):
+            ir_type.extract_valid_name("42")  # pyright: ignore[reportDeprecated]
 
 
 @pytest.fixture(params=["result", "argument", "block"])
@@ -156,7 +193,7 @@ def test_name_hint_normalization(ir_with_name: SSAValue | Block):
 
 def test_invalid_name_hint_preserves_previous(ir_with_name: SSAValue | Block):
     ir_with_name.name_hint = "previous"
-    with pytest.raises(ValueError, match=r"Invalid .* name format"):
+    with pytest.raises(ValueError, match=r"Invalid .* name hint format"):
         ir_with_name.name_hint = "%name"
     assert ir_with_name.name_hint == "previous"
 

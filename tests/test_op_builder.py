@@ -209,7 +209,7 @@ def test_builder_name_hint_listener():
     assert b.insert(op).results[0].name_hint == "world"
 
     with pytest.raises(
-        ValueError, match=re.escape("Invalid SSAValue name format `1`.")
+        ValueError, match=re.escape("Invalid SSAValue name hint format `1`.")
     ):
         b.name_hint = "1"
 
