@@ -529,6 +529,11 @@ class IRWithName(ABC):
             name = ""
         self._name = self.extract_valid_name(name)
 
+    @staticmethod
+    @abstractmethod
+    def is_default_name_spelling(name_spelling: str) -> bool:
+        """Whether the spelling matches the default format used for an empty name hint."""
+
     @classmethod
     def is_valid_name(cls, name: str | None) -> bool:
         """
@@ -595,6 +600,11 @@ class SSAValue(
 
     _type: AttributeCovT
     """Each SSA variable is associated to a type."""
+
+    @staticmethod
+    def is_default_name_spelling(name_spelling: str) -> bool:
+        """SSA values are automatically named with ASCII decimal integers."""
+        return name_spelling.isascii() and name_spelling.isdecimal()
 
     @property
     def type(self) -> AttributeCovT:
