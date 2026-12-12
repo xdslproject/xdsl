@@ -5,17 +5,21 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from functools import cache
 from types import FunctionType
 from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
+    Final,
     Generic,
     Literal,
     NoReturn,
     Self,
     TypeAlias,
     cast,
+    get_origin,
+    get_type_hints,
     overload,
 )
 
@@ -803,6 +807,25 @@ def lazy_traits_def(future_traits: Callable[[], tuple[OpTrait, ...]]):
 _OPERATION_DICT_KEYS = {key for cls in ir.Operation.mro()[:-1] for key in cls.__dict__}
 
 
+@cache
+def _final_operation_fields() -> frozenset[str]:
+    """
+    Operation fields declared `Final`, which an operation definition cannot redefine.
+
+    `LocationAttr` is imported here because `xdsl.ir` only imports it for type
+    checking, to avoid a circular import.
+    """
+    from xdsl.dialects.builtin import LocationAttr
+
+    return frozenset(
+        name
+        for name, hint in get_type_hints(
+            ir.Operation, localns={"LocationAttr": LocationAttr}
+        ).items()
+        if get_origin(hint) is Final
+    )
+
+
 @dataclass(kw_only=True)
 class OpDef:
     """The internal IRDL definition of an operation."""
@@ -896,6 +919,11 @@ class OpDef:
                     raise wrong_field_exception(field_name)
 
             for field_name in clsdict:
+                if field_name in _final_operation_fields():
+                    raise PyRDLOpDefinitionError(
+                        f"{pyrdl_def.__name__}.{field_name} overrides a reserved"
+                        " field of Operation"
+                    )
                 if field_name in ("name", "assembly_format", "custom_directives"):
                     continue
                 if field_name in _OPERATION_DICT_KEYS:
