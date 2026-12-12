@@ -12,7 +12,7 @@ rhs_op = test.TestOp(result_types=[IndexType()])
 def test_empty_name_hint():
     first = create_ssa_value(i32)
     second = create_ssa_value(i32)
-    first.name_hint = "_0"
+    first.name_hint = ""
     printer = WGSLPrinter()
 
     assert printer.wgsl_name(first) == "v0"

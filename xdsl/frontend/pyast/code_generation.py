@@ -255,7 +255,7 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         # All arguments are declared using symref.
         for arg, value in zip(node.args.args, entry_block.args, strict=True):
             symbol_name = str(arg.arg)
-            value.name_hint = symbol_name
+            value.name_hint = SSAValue.extract_name_hint(symbol_name)
             value.location = self.location(arg)
             self.symbol_table.add(symbol_name)
             self.insert_op(symref.DeclareOp(symbol_name), arg)

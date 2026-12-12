@@ -499,12 +499,21 @@ class IRUses(Iterable[Use[_IRWithUsesT]], Generic[_IRWithUsesT]):
         return count
 
 
-_VALUE_NAME_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
-"""This pattern is used to remove the suffix from an SSAValue or Block name."""
+NAME_HINT_SUFFIX = re.compile(r"(?:_[0-9]+)+$")
+"""Pattern for numeric disambiguation suffixes used in textual format, e.g. `_123`."""
 
 
 @dataclass(eq=False)
 class IRWithName(ABC):
+    """
+    An IR object with a name used for printing.
+
+    If the name is empty, a default name will be printed instead.
+
+    Objects with the same name are disambiguated in the printer IR with a trailing
+    numeric suffix.
+    """
+
     _name: str = field(init=False, default="")
 
     @property
@@ -514,7 +523,8 @@ class IRWithName(ABC):
 
         Assign an empty string to clear the hint, and use truthiness to test whether
         a hint is present. Assigning None is deprecated and also clears the hint.
-        A trailing numeric suffix is stripped when assigning a hint.
+        Non-empty hints must not be default names and must not include the
+        disambiguation suffix.
         """
         return self._name
 
@@ -527,61 +537,38 @@ class IRWithName(ABC):
                 stacklevel=2,
             )
             name = ""
-        self._name = self.extract_valid_name(name)
+        self.validate_name_hint(name)
+        self._name = name
+
+    @staticmethod
+    @abstractmethod
+    def is_default_name(name: str) -> bool:
+        """Whether the input `name` could be emitted instead of an empty name hint."""
 
     @classmethod
-    def is_valid_name(cls, name: str | None) -> bool:
-        """
-        Returns `True` for an empty hint or a valid non-numeric identifier.
-        Passing None is deprecated, but still returns `True`.
-        """
-        if name is None:
-            warnings.warn(
-                "Passing None to is_valid_name is deprecated. Use an empty string instead.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            return True
+    def is_valid_name_hint(cls, name: str) -> bool:
+        """Whether a spelling is eligible as a hint, including empty for no hint."""
         return not name or (
-            SUFFIX_ID.fullmatch(name) is not None and not name.isdecimal()
+            SUFFIX_ID.fullmatch(name) is not None
+            and not cls.is_default_name(name)
+            and NAME_HINT_SUFFIX.search(name) is None
         )
 
-    @overload
     @classmethod
-    def extract_valid_name(cls, name: str) -> str: ...
-
-    @overload
-    @classmethod
-    @deprecated("Pass an empty string instead of None to extract_valid_name.")
-    def extract_valid_name(cls, name: None) -> None: ...
-
-    @classmethod
-    def extract_valid_name(cls, name: str | None) -> str | None:
+    def extract_name_hint(cls, name: str) -> str:
         """
-        If the name is valid, extracts the name before an optional `_\\d+` suffix.
-        An empty string represents no hint. Passing None is deprecated and returns None.
-        Raises ValueError otherwise.
+        Extract the canonical hint from a syntactically valid identifier.
+        Strip trailing disambiguation suffixes and omit default names.
+        `x_1_2` normalizes to `x`.
         """
-        if name is None:
-            warnings.warn(
-                "Passing None to extract_valid_name is deprecated. Use an empty string instead.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            return
-        if not name:
-            return ""
-        if not cls.is_valid_name(name):
-            raise ValueError(
-                f"Invalid {cls.__name__} name format `{name}`.",
-                r"Make sure names contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
-            )
+        name = NAME_HINT_SUFFIX.sub("", name)
+        return "" if cls.is_default_name(name) else name
 
-        if match := _VALUE_NAME_SUFFIX_PATTERN.search(name):
-            # Remove `_` followed by numbers at the end of the name
-            return name[: match.start()]
-
-        return name
+    @classmethod
+    def validate_name_hint(cls, name: str) -> None:
+        """Raise ValueError for an ineligible hint; an empty string clears it."""
+        if not cls.is_valid_name_hint(name):
+            raise ValueError(f"Invalid {cls.__name__} name hint `{name}`.")
 
 
 @dataclass(eq=False)
@@ -595,6 +582,11 @@ class SSAValue(
 
     _type: AttributeCovT
     """Each SSA variable is associated to a type."""
+
+    @staticmethod
+    def is_default_name(name: str) -> bool:
+        """SSA values are automatically named with ASCII decimal integers."""
+        return name.isascii() and name.isdecimal()
 
     @property
     def type(self) -> AttributeCovT:
@@ -1662,9 +1654,11 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
     """Parent region containing the block."""
 
     @staticmethod
-    def is_default_block_name(name: str) -> bool:
-        """Check if a name matches the default block naming pattern (bb followed by digits)."""
-        return name.startswith("bb") and name[2:].isdigit() and name[2:] != ""
+    def is_default_name(name: str) -> bool:
+        """Numeric block identifiers and bbN names are parsed without hints."""
+        return name.isascii() and (
+            name.isdecimal() or (name.startswith("bb") and name[2:].isdecimal())
+        )
 
     def __init__(
         self,

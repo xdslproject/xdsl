@@ -230,7 +230,7 @@ class ConvertStencilFuncToModuleWrappedPattern(RewritePattern):
                 if "llvm.name" in attr.data:
                     nh = attr.data["llvm.name"]
                     assert isinstance(nh, StringAttr)
-                    arg.name_hint = nh.data
+                    arg.name_hint = SSAValue.extract_name_hint(nh.data)
 
         for arg in args:
             arg_name = arg.name_hint or ("arg" + str(args.index(arg)))

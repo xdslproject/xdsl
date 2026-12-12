@@ -760,26 +760,17 @@ def test_parse_multi_region_mlir():
     assert len(op.regions) == 2
 
 
-def test_is_default_block_name():
-    assert Block.is_default_block_name("bb0")
-    assert Block.is_default_block_name("bb1")
-    assert not Block.is_default_block_name("bb1a")
-    assert not Block.is_default_block_name("bb")
-    assert not Block.is_default_block_name("bbb0")
-    assert not Block.is_default_block_name("")
+@pytest.mark.parametrize(
+    "name, hint",
+    [("100", ""), ("bb4", "bb4"), ("arg_1", "arg"), ("arg_1_2", "arg"), ("_1", "")],
+)
+def test_parse_block_argument_name_hint(name: str, hint: str):
+    parser = Parser(Context(), f"{{ ^bb0(%name: i32, %{name}: i32): }}")
+    block = parser.parse_region().block
 
-
-def test_parse_block_name():
-    block_str = """
-    ^bb0(%name: i32, %100: i32):
-    """
-
-    ctx = Context()
-    parser = Parser(ctx, block_str)
-    block = parser._parse_block()
-
+    assert block.name_hint == ""
     assert block.args[0].name_hint == "name"
-    assert block.args[1].name_hint == ""
+    assert block.args[1].name_hint == hint
 
 
 @pytest.mark.parametrize("separator", [",", "|"])

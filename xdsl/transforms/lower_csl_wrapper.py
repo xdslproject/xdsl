@@ -312,7 +312,9 @@ class LowerImport(RewritePattern):
         import_ = csl.ImportModuleConstOp(
             op.module, structs[-1] if len(structs) > 0 else None
         )
-        import_.result.name_hint = Path(op.module.data.strip("<>")).stem
+        import_.result.name_hint = SSAValue.extract_name_hint(
+            Path(op.module.data.strip("<>")).stem
+        )
 
         rewriter.insert(ops, InsertPoint.at_start(csl_mod.body.block))
         rewriter.insert(structs, InsertPoint.before(op))

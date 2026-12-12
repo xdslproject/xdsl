@@ -240,7 +240,7 @@ class ModuleOp(IRDLOperation):
             arg = self.program_module.block.insert_arg(
                 op.type, len(self.program_module.block.args)
             )
-            arg.name_hint = name
+            arg.name_hint = SSAValue.extract_name_hint(name)
 
     def verify_(self):
         # verify that names are unique

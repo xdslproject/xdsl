@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from xdsl.context import Context
 from xdsl.dialects import csl, csl_wrapper, memref
 from xdsl.dialects.builtin import ModuleOp
+from xdsl.ir import SSAValue
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
     PatternRewriter,
@@ -57,7 +58,7 @@ class HoistBuffers(RewritePattern):
             for exp_use in ptr_op.res.uses:
                 if not isinstance(exp_op := exp_use.operation, csl.SymbolExportOp):
                     continue
-                op.memref.name_hint = exp_op.get_name()
+                op.memref.name_hint = SSAValue.extract_name_hint(exp_op.get_name())
                 ptr_op.res.name_hint = f"{exp_op.get_name()}_ptr"
                 return
 
