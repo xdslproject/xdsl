@@ -39,29 +39,36 @@ from xdsl.utils.hints import assert_isa
 from xdsl.utils.test_value import create_ssa_value
 
 
+@pytest.mark.parametrize("ir_type", [SSAValue, Block])
 @pytest.mark.parametrize(
-    "name_spelling, expected",
+    "name_spelling, ssa_expected, block_expected",
     [
-        ("", False),
-        ("0", False),
-        ("42", False),
-        ("01", False),
-        ("42_1", False),
-        ("bb0", True),
-        ("bb1", True),
-        ("bb01", True),
-        ("bb1a", False),
-        ("bb1_1", False),
-        ("bb", False),
-        ("bbb0", False),
-        ("²", False),
-        ("bb²", False),
-        ("\u0661", False),
-        ("bb\u0661", False),
+        ("", False, False),
+        ("0", True, False),
+        ("42", True, False),
+        ("01", True, False),
+        ("42_1", False, False),
+        ("bb0", False, True),
+        ("bb1", False, True),
+        ("bb01", False, True),
+        ("bb1a", False, False),
+        ("bb1_1", False, False),
+        ("bb", False, False),
+        ("bbb0", False, False),
+        ("²", False, False),
+        ("bb²", False, False),
+        ("\u0661", False, False),
+        ("bb\u0661", False, False),
     ],
 )
-def test_is_default_name_spelling(name_spelling: str, expected: bool):
-    assert Block.is_default_name_spelling(name_spelling) is expected
+def test_is_default_name_spelling(
+    ir_type: type[SSAValue] | type[Block],
+    name_spelling: str,
+    ssa_expected: bool,
+    block_expected: bool,
+):
+    expected = ssa_expected if ir_type is SSAValue else block_expected
+    assert ir_type.is_default_name_spelling(name_spelling) is expected
 
 
 @pytest.mark.parametrize("ir_type", [SSAValue, Block])
