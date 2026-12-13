@@ -106,9 +106,6 @@
 // SHAPE-NEXT:      func.return
 // SHAPE-NEXT:    }
 
-  // stencil.index on a sliced dimension is rejected; the unsliced and
-  // restricted cases live in distribute-stencil-index-*.mlir.
-
 func.func @store_result_lowering(%arg0: f64) -> (!stencil.temp<[0,7]x[0,7]x[0,7]xf64>, !stencil.temp<[0,7]x[0,7]x[0,7]xf64>) {
     %95, %96 = stencil.apply(%arg1 = %arg0 : f64) -> (!stencil.temp<[0,7]x[0,7]x[0,7]xf64>, !stencil.temp<[0,7]x[0,7]x[0,7]xf64>) {
       %97 = stencil.store_result %arg1 : !stencil.result<f64>
