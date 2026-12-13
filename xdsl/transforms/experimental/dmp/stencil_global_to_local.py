@@ -633,12 +633,12 @@ class DistributeStencilPass(DmpDecompositionPass):
                 dim for dim, count in enumerate(self.slices) if count > 1
             )
             for child_op in op.walk():
-                if not isinstance(child_op, stencil.CombineOp):
+                if not isinstance(child_op, stencil.IndexOp | stencil.CombineOp):
                     continue
                 dim = child_op.dim.value.data
                 if dim in sliced_dims:
                     raise PassFailedException(
-                        "distribute-stencil does not support stencil.combine "
+                        f"distribute-stencil does not support {child_op.name} "
                         f"along sliced dimension {dim}"
                     )
 
