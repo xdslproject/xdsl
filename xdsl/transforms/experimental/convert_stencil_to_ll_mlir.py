@@ -37,7 +37,6 @@ from xdsl.dialects.stencil import (
 from xdsl.ir import (
     Attribute,
     Block,
-    BlockArgument,
     Operation,
     OpResult,
     Region,
@@ -151,6 +150,29 @@ def _find_result_store(result: SSAValue) -> tuple[StoreResultOp, ...]:
                 )
 
 
+def _insert_index(
+    rewriter: PatternRewriter, dim: int, rank: int, offset: int = 0
+) -> SSAValue:
+    """
+    Insert the index of the current stencil position along `dim`, shifted by `offset`.
+    """
+    index = rewriter.insert(
+        IndexOp(
+            properties={
+                "dim": builtin.IntegerAttr.from_index_int_value(dim),
+                "offset": IndexAttr.from_indices(*([0] * rank)),
+            },
+            result_types=[builtin.IndexType()],
+        )
+    ).idx
+    if offset == 0:
+        return index
+    constant = rewriter.insert(
+        arith.ConstantOp.from_int_and_width(offset, builtin.IndexType())
+    )
+    return rewriter.insert(arith.AddiOp(index, constant)).result
+
+
 @dataclass
 class ReturnOpToMemRef(RewritePattern):
     return_target: dict[ApplyOp, list[SSAValue | None]]
@@ -160,7 +182,6 @@ class ReturnOpToMemRef(RewritePattern):
         unroll_factor = op.unroll_factor
         n_res = len(op.arg) // unroll_factor
 
-        store_list: list[Operation] = []
         apply = op.parent_op()
         assert isinstance(apply, ApplyOp)
         if op.unroll is not None:
@@ -197,34 +218,16 @@ class ReturnOpToMemRef(RewritePattern):
 
             for k, offset in enumerate(product(*(range(u) for u in unroll))):
                 arg = op.arg[j * unroll_factor + k]
-                index_ops: list[Operation] = list(
-                    IndexOp(
-                        properties={
-                            "dim": builtin.IntegerAttr.from_index_int_value(i),
-                            "offset": IndexAttr.from_indices(*([0] * n_dims)),
-                        },
-                        result_types=[builtin.IndexType()],
-                    )
-                    for i in range(n_dims)
-                )
-                store_list += index_ops
-
-                for i in range(n_dims):
-                    if offset[i] != 0:
-                        constant_op = arith.ConstantOp.from_int_and_width(
-                            offset[i], builtin.IndexType()
-                        )
-                        add_op = arith.AddiOp(index_ops[i], constant_op)
-                        index_ops[i] = add_op
-                        store_list.append(constant_op)
-                        store_list.append(add_op)
+                indices = [
+                    _insert_index(rewriter, i, n_dims, offset[i]) for i in range(n_dims)
+                ]
 
                 if isinstance(arg.type, ResultType):
                     result_owner = _find_result_store(arg)
                     for owner in result_owner:
                         if owner.arg:
                             if target is not None:
-                                store = memref.StoreOp.get(owner.arg, target, index_ops)
+                                store = memref.StoreOp.get(owner.arg, target, indices)
                             else:
                                 store = list[Operation]()
                             rewriter.replace(
@@ -236,12 +239,9 @@ class ReturnOpToMemRef(RewritePattern):
                             dummy = UnrealizedConversionCastOp.get([], [arg.type.elem])
                             rewriter.replace(owner, dummy)
 
-                else:
-                    if target is not None:
-                        store = memref.StoreOp.get(arg, target, index_ops)
-                        store_list.append(store)
+                elif target is not None:
+                    rewriter.insert(memref.StoreOp.get(arg, target, indices))
 
-        rewriter.insert(store_list)
         rewriter.erase(op)
 
 
@@ -518,41 +518,16 @@ class AccessOpToMemRef(RewritePattern):
             else range(len(memref_offset))
         )
 
-        args = [
-            IndexOp(
-                properties={
-                    "dim": builtin.IntegerAttr.from_index_int_value(i),
-                    "offset": IndexAttr.from_indices(
-                        *([0] * op.get_apply().get_rank())
-                    ),
-                },
-                result_types=[builtin.IndexType()],
-            )
-            for i in mapping
+        rank = op.get_apply().get_rank()
+        indices = [
+            _insert_index(rewriter, i, rank, x) for i, x in zip(mapping, memref_offset)
         ]
-
-        off_const_ops: list[Operation] = []
-        memref_load_args: list[BlockArgument | OpResult] = []
-
-        # This will apply an offset to the index if one is required
-        # (e.g the offset is not zero), otherwise will use the index value directly
-        for arg, x in zip(args, memref_offset):
-            if x != 0:
-                constant_op = arith.ConstantOp.from_int_and_width(
-                    x, builtin.IndexType()
-                )
-                add_op = arith.AddiOp(arg, constant_op)
-                memref_load_args.append(add_op.results[0])
-                off_const_ops += [constant_op, add_op]
-            else:
-                memref_load_args.append(arg.idx)
-
-        load = memref.LoadOp(
-            operands=[op.temp, memref_load_args], result_types=[temp.element_type]
+        rewriter.replace(
+            op,
+            memref.LoadOp(
+                operands=[op.temp, indices], result_types=[temp.element_type]
+            ),
         )
-
-        rewriter.insert(args)
-        rewriter.replace(op, [*off_const_ops, load], [load.res])
 
 
 @dataclass

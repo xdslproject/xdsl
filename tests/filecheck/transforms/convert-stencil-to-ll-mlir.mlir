@@ -138,10 +138,10 @@ builtin.module {
 // CHECK-NEXT:   %5 = arith.constant 68 : index
 // CHECK-NEXT:   "scf.parallel"(%0, %1, %4, %5, %2, %3) <{operandSegmentSizes = array<i32: 2, 2, 2, 0>}> ({
 // CHECK-NEXT:   ^bb0(%6: index, %7: index):
-// CHECK-NEXT:     %val = arith.constant -1 : index
-// CHECK-NEXT:     %val_1 = arith.addi %6, %val : index
-// CHECK-NEXT:     %val_2 = memref.load %src_casted_loadview[%val_1, %7] : memref<65x68xf64, strided<[72, 1], offset: 292>>
-// CHECK-NEXT:     memref.store %val_2, %dst_casted_storeview[%6, %7] : memref<64x68xf64, strided<[68, 1]>>
+// CHECK-NEXT:     %8 = arith.constant -1 : index
+// CHECK-NEXT:     %9 = arith.addi %6, %8 : index
+// CHECK-NEXT:     %val = memref.load %src_casted_loadview[%9, %7] : memref<65x68xf64, strided<[72, 1], offset: 292>>
+// CHECK-NEXT:     memref.store %val, %dst_casted_storeview[%6, %7] : memref<64x68xf64, strided<[68, 1]>>
 // CHECK-NEXT:     scf.reduce
 // CHECK-NEXT:   }) : (index, index, index, index, index, index) -> ()
 // CHECK-NEXT:   func.return
@@ -176,12 +176,12 @@ builtin.module {
 // CHECK-NEXT:      %8 = arith.constant 68 : index
 // CHECK-NEXT:      "scf.parallel"(%0, %1, %2, %6, %7, %8, %3, %4, %5) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
 // CHECK-NEXT:      ^bb0(%9: index, %10: index, %11: index):
-// CHECK-NEXT:        %val = arith.constant -1 : index
-// CHECK-NEXT:        %val_1 = arith.addi %9, %val : index
-// CHECK-NEXT:        %val_2 = arith.constant 1 : index
-// CHECK-NEXT:        %val_3 = arith.addi %11, %val_2 : index
-// CHECK-NEXT:        %val_4 = memref.load %src_casted_loadview[%val_1, %10, %val_3] : memref<65x64x69xf64, strided<[5624, 76, 1], offset: 22804>>
-// CHECK-NEXT:        memref.store %val_4, %dst_casted_storeview[%9, %10, %11] : memref<64x64x68xf64, strided<[4352, 68, 1]>>
+// CHECK-NEXT:        %12 = arith.constant -1 : index
+// CHECK-NEXT:        %13 = arith.addi %9, %12 : index
+// CHECK-NEXT:        %14 = arith.constant 1 : index
+// CHECK-NEXT:        %15 = arith.addi %11, %14 : index
+// CHECK-NEXT:        %val = memref.load %src_casted_loadview[%13, %10, %15] : memref<65x64x69xf64, strided<[5624, 76, 1], offset: 22804>>
+// CHECK-NEXT:        memref.store %val, %dst_casted_storeview[%9, %10, %11] : memref<64x64x68xf64, strided<[4352, 68, 1]>>
 // CHECK-NEXT:        scf.reduce
 // CHECK-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
 // CHECK-NEXT:      func.return
@@ -381,10 +381,10 @@ builtin.module {
 // CHECK-NEXT:      %4 = arith.constant 7 : index
 // CHECK-NEXT:      "scf.parallel"(%2, %4, %3) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
 // CHECK-NEXT:      ^bb0(%5: index):
-// CHECK-NEXT:        %v = arith.constant 1 : index
-// CHECK-NEXT:        %v_1 = arith.addi %5, %v : index
-// CHECK-NEXT:        %v_2 = memref.load %x[%v_1] : memref<7xf64, strided<[1], offset: -1>>
-// CHECK-NEXT:        memref.store %v_2, %1[%5] : memref<8xf64, strided<[1]>>
+// CHECK-NEXT:        %6 = arith.constant 1 : index
+// CHECK-NEXT:        %7 = arith.addi %5, %6 : index
+// CHECK-NEXT:        %v = memref.load %x[%7] : memref<7xf64, strided<[1], offset: -1>>
+// CHECK-NEXT:        memref.store %v, %1[%5] : memref<8xf64, strided<[1]>>
 // CHECK-NEXT:        scf.reduce
 // CHECK-NEXT:      }) : (index, index, index) -> ()
 // CHECK-NEXT:      memref.dealloc %b : memref<7xf64, strided<[1], offset: -1>>
