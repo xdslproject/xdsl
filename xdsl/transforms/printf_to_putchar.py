@@ -24,7 +24,6 @@ class LowerPrintCharToPutchar(RewritePattern):
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: PrintCharOp, rewriter: PatternRewriter, /):
-        func_call = func.CallOp("putchar", [op.char], [i32])
         cast_op = arith.ExtUIOp(op.char, i32)
         func_call = func.CallOp("putchar", [cast_op], [i32])
         # Add empty new_results, since a result is necessary for linking
