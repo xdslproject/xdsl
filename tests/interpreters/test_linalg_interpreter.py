@@ -269,6 +269,66 @@ def test_linalg_generic_reduction():
     assert c.data == [32]
 
 
+def test_linalg_generic_multiple_outputs():
+    interpreter = Interpreter(ModuleOp([]))
+    interpreter.register_implementations(LinalgFunctions())
+    interpreter.register_implementations(ArithFunctions())
+
+    op = linalg.ops.GenericOp(
+        (create_ssa_value(MemRefType(i32, [3])),),
+        (
+            create_ssa_value(MemRefType(i32, [3])),
+            create_ssa_value(MemRefType(i32, [])),
+        ),
+        Region(Block(arg_types=(i32, i32, i32))),
+        (
+            AffineMapAttr(AffineMap.identity(1)),
+            AffineMapAttr(AffineMap.identity(1)),
+            AffineMapAttr(AffineMap.from_callable(lambda d0: ())),
+        ),
+        (linalg.attrs.IteratorTypeAttr.reduction(),),
+    )
+
+    with ImplicitBuilder(op.body) as (x, _, acc):
+        double = arith.AddiOp(x, x).result
+        new_acc = arith.AddiOp(x, acc).result
+        linalg.ops.YieldOp(double, new_acc)
+
+    op.verify()
+
+    a = ShapedArray(TypedPtr.new_int32([1, 2, 3]), [3])
+    doubled = ShapedArray(TypedPtr.new_int32([0, 0, 0]), [3])
+    total = ShapedArray(TypedPtr.new_int32([10]), [])
+
+    interpreter.run_op(op, (a, doubled, total))
+
+    assert doubled.data == [2, 4, 6]
+    assert total.data == [16]
+
+    tensor_op = linalg.ops.GenericOp(
+        (create_ssa_value(TensorType(i32, [3])),),
+        (
+            create_ssa_value(TensorType(i32, [3])),
+            create_ssa_value(TensorType(i32, [])),
+        ),
+        op.body.clone(),
+        op.indexing_maps,
+        op.iterator_types,
+        (TensorType(i32, [3]), TensorType(i32, [])),
+    )
+    tensor_op.verify()
+
+    doubled_in = ShapedArray(TypedPtr.new_int32([0, 0, 0]), [3])
+    total_in = ShapedArray(TypedPtr.new_int32([10]), [])
+
+    doubled_out, total_out = interpreter.run_op(tensor_op, (a, doubled_in, total_in))
+
+    assert doubled_in.data == [0, 0, 0]
+    assert total_in.data == [10]
+    assert doubled_out.data == [2, 4, 6]
+    assert total_out.data == [16]
+
+
 @pytest.mark.parametrize(
     "op_type,expected",
     [
