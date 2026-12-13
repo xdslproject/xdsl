@@ -291,8 +291,11 @@ class ApplyOp(IRDLOperation):
 
         if parser.parse_optional_punctuation("->"):
             parser.parse_punctuation("(")
-            result_types = parser.parse_optional_undelimited_comma_separated_list(
-                parser.parse_optional_attribute, parser.parse_attribute
+            result_types = (
+                parser.parse_optional_undelimited_comma_separated_list(
+                    parser.parse_optional_attribute, parser.parse_attribute
+                )
+                or []
             )
             destinations = []
         else:
