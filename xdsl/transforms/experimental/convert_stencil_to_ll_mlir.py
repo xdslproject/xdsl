@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from itertools import product
-from math import prod
 from typing import cast
 from warnings import warn
 
@@ -182,6 +181,7 @@ def _insert_index(
 @dataclass
 class ReturnOpToMemRef(RewritePattern):
     return_target: dict[ApplyOp, list[SSAValue | None]]
+    return_origins: dict[ApplyOp, list[IndexAttr | None]]
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ReturnOp, rewriter: PatternRewriter, /):
@@ -198,6 +198,7 @@ class ReturnOpToMemRef(RewritePattern):
         for j in range(n_res):
             if len(apply.res) > 0:
                 target = self.return_target[apply][j]
+                origin = self.return_origins[apply][j]
                 # Insert pending subview if it was created but not yet inserted
                 # (StencilStoreToSubview defers insertion to avoid dead code elimination)
                 if (
@@ -212,11 +213,15 @@ class ReturnOpToMemRef(RewritePattern):
                     else:
                         rewriter.insert(subview_op, InsertPoint.at_start(field.owner))
             else:
-                target = apply.dest[j]
-                rewriter.insert(
-                    subview := field_subview(target), InsertPoint.before(apply)
-                )
-                target = subview
+                assert apply.bounds is not None
+                dest = apply.dest[j]
+                assert isa(dest, SSAValue[FieldType[Attribute]])
+                origin = apply.bounds.lb
+                subview = _field_subview(dest, origin, apply.bounds.ub)
+                rewriter.insert(subview, InsertPoint.before(apply))
+                target = subview.result
+            if origin is None:
+                origin = IndexAttr.from_indices(*([0] * n_dims))
 
             unroll = op.unroll
             if unroll is None:
@@ -224,6 +229,9 @@ class ReturnOpToMemRef(RewritePattern):
 
             for k, offset in enumerate(product(*(range(u) for u in unroll))):
                 arg = op.arg[j * unroll_factor + k]
+                # Store at the position of the cell in the target, which starts at
+                # `origin`.
+                shift = [o - lb for o, lb in zip(offset, origin, strict=True)]
 
                 if isinstance(arg.type, ResultType):
                     result_owner = _find_result_store(arg)
@@ -235,7 +243,7 @@ class ReturnOpToMemRef(RewritePattern):
                                 at_owner = InsertPoint.before(owner)
                                 indices = [
                                     _insert_index(rewriter, i, n_dims, x, at_owner)
-                                    for i, x in enumerate(offset)
+                                    for i, x in enumerate(shift)
                                 ]
                                 rewriter.insert(
                                     memref.StoreOp.get(owner.arg, target, indices),
@@ -249,7 +257,7 @@ class ReturnOpToMemRef(RewritePattern):
                 elif target is not None:
                     indices = [
                         _insert_index(rewriter, i, n_dims, x)
-                        for i, x in enumerate(offset)
+                        for i, x in enumerate(shift)
                     ]
                     rewriter.insert(memref.StoreOp.get(arg, target, indices))
 
@@ -288,13 +296,8 @@ class LoadOpToMemRef(RewritePattern):
 
         assert_subset(field, temp)
 
-        offsets = [i for i in -field.bounds.lb]
-        sizes = [i for i in temp.get_shape()]
-        strides = [1] * len(sizes)
-
-        subview = memref.SubviewOp.from_static_parameters(
-            op.field, StencilToMemRefType(field), offsets, sizes, strides
-        )
+        assert isa(op.field, SSAValue[FieldType[Attribute]])
+        subview = _field_subview(op.field, temp.bounds.lb, temp.bounds.ub)
 
         rewriter.replace(op, subview)
         name = ""
@@ -343,16 +346,7 @@ class BufferOpToMemRef(RewritePattern):
         last_op = block.last_op
         assert last_op is not None
 
-        shape = temp_t.get_shape()
-        strides = [prod(shape[i + 1 :]) for i in range(len(shape))]
-        offset = -sum(o * s for o, s in zip(temp_bounds.lb, strides, strict=True))
-
-        from xdsl.dialects.builtin import StridedLayoutAttr
-
-        layout = StridedLayoutAttr(strides, offset)
-        alloc = memref.AllocOp.get(
-            temp_t.get_element_type(), shape=temp_t.get_shape(), layout=layout
-        )
+        alloc = memref.AllocOp.get(temp_t.get_element_type(), shape=temp_t.get_shape())
         alloc_type = alloc.memref.type
         assert isa(alloc_type, MemRefType)
 
@@ -382,18 +376,13 @@ class BufferOpToMemRef(RewritePattern):
         rewriter.replace(op, [], [alloc.memref])
 
 
-def field_subview(field: SSAValue):
-    field_type = field.type
-    assert isa(field_type, FieldType[Attribute])
-    bounds = field_type.bounds
+def field_subview(field: SSAValue[FieldType[Attribute]]):
+    """
+    Return a subview of the whole `field`.
+    """
+    bounds = field.type.bounds
     assert isinstance(bounds, StencilBoundsAttr)
-    offsets = [i for i in -bounds.lb]
-    sizes = [i for i in field_type.get_shape()]
-    strides = [1] * len(sizes)
-
-    return memref.SubviewOp.from_static_parameters(
-        field, StencilToMemRefType(field_type), offsets, sizes, strides
-    )
+    return _field_subview(field, bounds.lb, bounds.ub)
 
 
 class AllocOpToMemRef(RewritePattern):
@@ -414,7 +403,7 @@ class ApplyOpFieldSubviews(RewritePattern):
 
         args = [
             rewriter.insert(field_subview(arg)).result
-            if isinstance(arg.type, FieldType)
+            if isa(arg, SSAValue[FieldType[Attribute]])
             else arg
             for arg in op.args
         ]
@@ -518,7 +507,9 @@ class AccessOpToMemRef(RewritePattern):
 
         rank = op.get_apply().get_rank()
         indices = [
-            _insert_index(rewriter, i, rank, x) for i, x in zip(mapping, memref_offset)
+            # The memref of the accessed value starts at the lower bound of its type.
+            _insert_index(rewriter, i, rank, x - lb)
+            for i, x, lb in zip(mapping, memref_offset, temp.bounds.lb)
         ]
         rewriter.replace(
             op,
@@ -560,15 +551,8 @@ class StencilStoreToSubview(RewritePattern):
             return
 
         assert isa(temp.type, TempType[Attribute])
-        offsets = [i for i in -field.type.bounds.lb]
-        sizes = [i for i in temp.type.get_shape()]
-        subview = memref.SubviewOp.from_static_parameters(
-            field,
-            StencilToMemRefType(field.type),
-            offsets,
-            sizes,
-            [1] * len(sizes),
-        )
+        assert isa(temp.type.bounds, StencilBoundsAttr)
+        subview = _field_subview(field, temp.type.bounds.lb, temp.type.bounds.ub)
         name = ""
         if subview.source.name_hint:
             name = subview.source.name_hint + "_storeview"
@@ -613,19 +597,20 @@ class CombineOpCleanup(RewritePattern):
         rewriter.erase(op)
 
 
-def _get_use_target(use: Use[SSAValue]) -> SSAValue | None:
+def _get_use_target(use: Use[SSAValue]) -> tuple[SSAValue, SSAValue] | None:
     """
-    Given the use of a `stencil.temp`, return the target `stencil.field` of this use.
+    Given the use of a `stencil.temp`, return the target `stencil.field` of this use,
+    and the `stencil.temp` whose bounds the lowered target covers.
     """
     match store := use.operation:
         case StoreOp():
             # If it's a store, just return the field it is stored to. It will be lowered
             # to the corresponding memref.
-            return store.field
+            return store.field, store.temp
         case BufferOp():
             # If it's a buffer, return the buffer itself. It will be lowered to the
             # allocated memref.
-            return store.temp
+            return store.temp, store.temp
         case CombineOp():
             # If it's a combine, recurse to find the target of the combined
             # `stencil.temp`
@@ -653,8 +638,15 @@ def _get_use_target(use: Use[SSAValue]) -> SSAValue | None:
             raise ValueError(f"Unexpected store type {store}")
 
 
-def return_target_analysis(module: builtin.ModuleOp):
+def return_target_analysis(
+    module: builtin.ModuleOp,
+) -> tuple[dict[ApplyOp, list[SSAValue | None]], dict[ApplyOp, list[IndexAttr | None]]]:
+    """
+    Return the target of each `stencil.apply` result, and the stencil coordinates
+    at which the lowered target starts.
+    """
     return_targets: dict[ApplyOp, list[SSAValue | None]] = {}
+    return_origins: dict[ApplyOp, list[IndexAttr | None]] = {}
 
     for op in module.walk():
         if not isinstance(op, ReturnOp):
@@ -664,6 +656,7 @@ def return_target_analysis(module: builtin.ModuleOp):
         assert isinstance(apply, ApplyOp)
 
         return_targets[apply] = []
+        return_origins[apply] = []
         for res in list(apply.res):
             store = [
                 use
@@ -676,13 +669,21 @@ def return_target_analysis(module: builtin.ModuleOp):
                 continue
 
             elif len(store) == 0:
-                field = None
+                target = None
             else:
-                field = _get_use_target(store[0])
+                target = _get_use_target(store[0])
 
-            return_targets[apply].append(field)
+            if target is None:
+                return_targets[apply].append(None)
+                return_origins[apply].append(None)
+            else:
+                field, temp = target
+                assert isa(temp.type, TempType[Attribute])
+                assert isinstance(temp.type.bounds, StencilBoundsAttr)
+                return_targets[apply].append(field)
+                return_origins[apply].append(temp.type.bounds.lb)
 
-    return return_targets
+    return return_targets, return_origins
 
 
 class StencilTypeConversion(TypeConversionPattern):
@@ -702,9 +703,7 @@ class ConvertStencilToLLMLIRPass(ModulePass):
     name = "convert-stencil-to-ll-mlir"
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:
-        return_targets: dict[ApplyOp, list[SSAValue | None]] = return_target_analysis(
-            op
-        )
+        return_targets, return_origins = return_target_analysis(op)
 
         the_one_pass = PatternRewriteWalker(
             GreedyRewritePatternApplier(
@@ -716,7 +715,7 @@ class ConvertStencilToLLMLIRPass(ModulePass):
                     CastOpToMemRef(),
                     LoadOpToMemRef(),
                     AccessOpToMemRef(),
-                    ReturnOpToMemRef(return_targets),
+                    ReturnOpToMemRef(return_targets, return_origins),
                     TrivialExternalLoadOpCleanup(),
                     TrivialExternalStoreOpCleanup(),
                     AllocOpToMemRef(),
