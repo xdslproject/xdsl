@@ -132,7 +132,7 @@ def test_effect_traits():
     unknown_effects_ops = {op for op in operations if op not in effects_ops}
 
     # Sentinels to remind us to update this test when updating the dialect
-    assert len(effects_ops) == 26
+    assert len(effects_ops) == 29
     assert not unknown_effects_ops
 
     all_effects_trait_types = {
@@ -188,7 +188,7 @@ def test_effect_traits():
         riscv_snitch.FrepOuterOp,
         riscv_snitch.FrepInnerOp,
     }
-    assert len(register_allocated_memory_effects_ops) == 25
+    assert len(register_allocated_memory_effects_ops) == 28
     assert no_effects_ops == {
         riscv_snitch.GetStreamOp,
     }

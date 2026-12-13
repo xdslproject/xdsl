@@ -356,9 +356,8 @@ def ImplicitBuilder(
             builder = arg
 
     old_builder = _current_builder.builder
-    old_post_init = None
     if old_builder is None:
-        old_post_init = _override_operation_post_init()
+        _acquire_operation_post_init_override()
 
     _current_builder.builder = builder
     try:
@@ -366,7 +365,7 @@ def ImplicitBuilder(
     finally:
         _current_builder.builder = old_builder
         if old_builder is None:
-            Operation.__post_init__ = old_post_init  # pyright: ignore[reportAttributeAccessIssue]
+            _release_operation_post_init_override()
 
 
 _CallableRegionFuncType: TypeAlias = Callable[
@@ -378,6 +377,33 @@ _CallableImplicitRegionFuncType: TypeAlias = Callable[[tuple[BlockArgument, ...]
 def _op_init_callback(op: Operation):
     if (b := _current_builder.builder) is not None:
         b.insert(op)
+
+
+# `Operation.__post_init__` is shared by all threads, whereas the implicit builder is
+# per thread. The override is installed by the first thread to enter an outermost
+# implicit builder, and removed when the last such thread leaves, so that overlapping
+# threads never stack or restore each other's overrides. The override itself looks up
+# the builder of the calling thread.
+_post_init_override_lock = threading.Lock()
+_post_init_override_users = 0
+_original_post_init: Callable[[Operation], None] | None = None
+
+
+def _acquire_operation_post_init_override() -> None:
+    global _post_init_override_users, _original_post_init
+    with _post_init_override_lock:
+        if _post_init_override_users == 0:
+            _original_post_init = _override_operation_post_init()
+        _post_init_override_users += 1
+
+
+def _release_operation_post_init_override() -> None:
+    global _post_init_override_users, _original_post_init
+    with _post_init_override_lock:
+        _post_init_override_users -= 1
+        if _post_init_override_users == 0:
+            Operation.__post_init__ = _original_post_init  # pyright: ignore[reportAttributeAccessIssue]
+            _original_post_init = None
 
 
 def _override_operation_post_init() -> Callable[[Operation], None]:

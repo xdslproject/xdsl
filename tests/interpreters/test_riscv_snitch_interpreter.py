@@ -5,7 +5,7 @@ import pytest
 
 from xdsl.builder import Builder, ImplicitBuilder
 from xdsl.dialects import func, riscv, riscv_snitch, rv32, snitch
-from xdsl.dialects.builtin import FloatAttr, IntegerAttr, ModuleOp, f64, i32
+from xdsl.dialects.builtin import FloatAttr, IntegerAttr, ModuleOp, f16, f32, f64, i32
 from xdsl.interpreter import Interpreter
 from xdsl.interpreters.func import FuncFunctions
 from xdsl.interpreters.riscv import RiscvFunctions
@@ -125,6 +125,66 @@ def test_vfcpka_s_s(interpreter: Interpreter):
     # 0.1 is rounded to the nearest f32
     assert packed == create_packed_value(PACKED_F32_TYPE, (0.1, -2.0))
     assert packed.get_values() == (0.10000000149011612, -2.0)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [0.0, -0.0, 0.0999755859375, 2.0**-24, 65504.0, math.inf, -math.inf, math.nan],
+)
+def test_fcvt_s_h(interpreter: Interpreter, value: float):
+    op = riscv_snitch.FCvtSHOp(_float_reg(), rd=riscv.Registers.UNALLOCATED_FLOAT)
+
+    (result,) = interpreter.run_op(op, (FloatAttr(value, f16),))
+
+    assert result.type == f32
+    if math.isnan(value):
+        assert math.isnan(result.value.data)
+    else:
+        assert result.value.data == value
+        assert math.copysign(1.0, result.value.data) == math.copysign(1.0, value)
+
+
+@pytest.mark.parametrize("upper", [False, True], ids=["vfcpka_h_s", "vfcpkb_h_s"])
+@pytest.mark.parametrize(
+    "lo, hi, expected",
+    [
+        (0.1, -2.0, (0.0999755859375, -2.0)),
+        (65520.0, -65520.0, (math.inf, -math.inf)),
+        (-0.0, 2.0**-24, (-0.0, 2.0**-24)),
+        # Ties round to even, including at the subnormal boundary.
+        (2.0**-25, 3 * 2.0**-25, (0.0, 2.0**-23)),
+        (math.inf, math.nan, (math.inf, math.nan)),
+    ],
+)
+def test_pack_f16(
+    interpreter: Interpreter,
+    upper: bool,
+    lo: float,
+    hi: float,
+    expected: tuple[float, float],
+):
+    scalars = (FloatAttr(lo, f32), FloatAttr(hi, f32))
+    if upper:
+        op = riscv_snitch.VFCpkBHSOp(_float_reg(), _float_reg(), _float_reg())
+        old = create_packed_value(PACKED_F16_TYPE, (1.5, -3.0, 9.0, 10.0))
+        (result,) = interpreter.run_op(op, (old, *scalars))
+        assert result.get_values()[:2] == (1.5, -3.0)
+        lanes = result.get_values()[2:]
+    else:
+        op = riscv_snitch.VFCpkAHSOp(
+            _float_reg(), _float_reg(), rd=riscv.Registers.UNALLOCATED_FLOAT
+        )
+        (result,) = interpreter.run_op(op, scalars)
+        # The upper pair is unspecified for this operation.
+        lanes = result.get_values()[:2]
+
+    assert result.type == PACKED_F16_TYPE
+    for lane, expected_lane in zip(lanes, expected, strict=True):
+        if math.isnan(expected_lane):
+            assert math.isnan(lane)
+        else:
+            assert lane == expected_lane
+            assert math.copysign(1.0, lane) == math.copysign(1.0, expected_lane)
 
 
 S_OPS: list[

@@ -32,6 +32,7 @@ from typing_extensions import TypeVar, deprecated
 from xdsl.dialect_interfaces import DialectInterface
 from xdsl.traits import IsTerminator, NoTerminator, OpTrait, OpTraitInvT
 from xdsl.utils.exceptions import VerifyException
+from xdsl.utils.mlir_lexer import SUFFIX_ID
 
 # Used for cyclic dependencies in type hints
 if TYPE_CHECKING:
@@ -498,11 +499,8 @@ class IRUses(Iterable[Use[_IRWithUsesT]], Generic[_IRWithUsesT]):
         return count
 
 
-_VALUE_NAME_PATTERN = re.compile(r"([A-Za-z_$.-][\w$.-]*)")
-"""Pattern to check if a name is valid for an SSAValue or Block."""
-
-_VALUE_NAME_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
-"""This pattern is used to remove the suffix from an SSAValue or Block name."""
+_NAME_HINT_SUFFIX_PATTERN = re.compile(r"(?:_[0-9]+)+$")
+"""Pattern for numeric disambiguation suffixes used in textual format, e.g. `_123`."""
 
 
 @dataclass(eq=False)
@@ -516,7 +514,7 @@ class IRWithName(ABC):
 
         Assign an empty string to clear the hint, and use truthiness to test whether
         a hint is present. Assigning None is deprecated and also clears the hint.
-        A trailing numeric suffix is stripped when assigning a hint.
+        All trailing numeric suffixes are stripped when assigning a hint.
         """
         return self._name
 
@@ -531,6 +529,11 @@ class IRWithName(ABC):
             name = ""
         self._name = self.extract_valid_name(name)
 
+    @staticmethod
+    @abstractmethod
+    def is_default_name_spelling(name_spelling: str) -> bool:
+        """Whether the spelling matches the default format used for an empty name hint."""
+
     @classmethod
     def is_valid_name(cls, name: str | None) -> bool:
         """
@@ -544,7 +547,9 @@ class IRWithName(ABC):
                 stacklevel=2,
             )
             return True
-        return not name or _VALUE_NAME_PATTERN.fullmatch(name) is not None
+        return not name or (
+            SUFFIX_ID.fullmatch(name) is not None and not name.isdecimal()
+        )
 
     @overload
     @classmethod
@@ -558,7 +563,7 @@ class IRWithName(ABC):
     @classmethod
     def extract_valid_name(cls, name: str | None) -> str | None:
         """
-        If the name is valid, extracts the name before an optional `_\\d+` suffix.
+        If the name is valid, removes all trailing `_N` disambiguation suffixes.
         An empty string represents no hint. Passing None is deprecated and returns None.
         Raises ValueError otherwise.
         """
@@ -571,17 +576,13 @@ class IRWithName(ABC):
             return
         if not name:
             return ""
-        if _VALUE_NAME_PATTERN.fullmatch(name) is None:
+        if not cls.is_valid_name(name):
             raise ValueError(
                 f"Invalid {cls.__name__} name format `{name}`.",
                 r"Make sure names contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
             )
 
-        if match := _VALUE_NAME_SUFFIX_PATTERN.search(name):
-            # Remove `_` followed by numbers at the end of the name
-            return name[: match.start()]
-
-        return name
+        return _NAME_HINT_SUFFIX_PATTERN.sub("", name)
 
 
 @dataclass(eq=False)
@@ -595,6 +596,11 @@ class SSAValue(
 
     _type: AttributeCovT
     """Each SSA variable is associated to a type."""
+
+    @staticmethod
+    def is_default_name_spelling(name_spelling: str) -> bool:
+        """SSA values are automatically named with ASCII decimal integers."""
+        return name_spelling.isascii() and name_spelling.isdecimal()
 
     @property
     def type(self) -> AttributeCovT:
@@ -1476,6 +1482,7 @@ class Operation(_IRNode):
             or len(self.results) != len(other.results)
             or len(self.regions) != len(other.regions)
             or len(self.successors) != len(other.successors)
+            or self.result_types != other.result_types
             or self.attributes != other.attributes
             or self.properties != other.properties
         ):
@@ -1661,9 +1668,18 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
     """Parent region containing the block."""
 
     @staticmethod
+    @deprecated("Please use Block.is_default_name_spelling(name_spelling)")
     def is_default_block_name(name: str) -> bool:
-        """Check if a name matches the default block naming pattern (bb followed by digits)."""
-        return name.startswith("bb") and name[2:].isdigit() and name[2:] != ""
+        return Block.is_default_name_spelling(name)
+
+    @staticmethod
+    def is_default_name_spelling(name_spelling: str) -> bool:
+        """Whether the spelling is `bb` followed by one or more ASCII decimal digits."""
+        return (
+            name_spelling.isascii()
+            and name_spelling.startswith("bb")
+            and name_spelling[2:].isdecimal()
+        )
 
     def __init__(
         self,

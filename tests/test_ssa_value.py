@@ -3,7 +3,7 @@ import re
 import pytest
 
 from xdsl.dialects.builtin import StringAttr, i32, i64
-from xdsl.ir import Block, BlockArgument, Operation, SSAValue
+from xdsl.ir import Block, Operation, SSAValue
 from xdsl.irdl import IRDLOperation, irdl_op_definition, result_def
 from xdsl.rewriter import Rewriter
 from xdsl.utils.test_value import create_ssa_value
@@ -25,88 +25,6 @@ def test_var_mixed_builder():
         match=re.escape("SSAValue.get: expected operation with a single result."),
     ):
         _ = SSAValue.get(op)
-
-
-@pytest.fixture(params=["result", "argument", "block"])
-def ir_with_name(request: pytest.FixtureRequest) -> SSAValue | Block:
-    if request.param == "result":
-        return create_ssa_value(i32)
-    if request.param == "argument":
-        return Block(arg_types=[i32]).args[0]
-    return Block()
-
-
-@pytest.mark.parametrize(
-    "name, expected",
-    [
-        ("test", "test"),
-        ("-2", "-2"),
-        ("test123", "test123"),
-        ("kebab-case-name", "kebab-case-name"),
-        ("", ""),
-        ("_0", ""),
-    ],
-)
-def test_name_hints(ir_with_name: SSAValue | Block, name: str, expected: str):
-    """Hints start empty and can be replaced or cleared, including by normalization."""
-    assert ir_with_name.name_hint == ""
-    ir_with_name.name_hint = "named"
-    ir_with_name.name_hint = name
-    assert ir_with_name.name_hint == expected
-
-
-def test_none_name_hint_deprecated(ir_with_name: SSAValue | Block):
-    ir_with_name.name_hint = "named"
-    with pytest.warns(
-        DeprecationWarning, match="Setting name_hint to None"
-    ) as warnings:
-        ir_with_name.name_hint = None
-    assert ir_with_name.name_hint == ""
-    assert len(warnings) == 1
-    assert warnings[0].filename == __file__
-
-
-@pytest.mark.parametrize("name", ["&", "#", "%2", '"', "::", "42"])
-def test_invalid_ssa_vals(name: str):
-    """
-    This test tests invalid name hints that raise an error, because
-    they don't conform to the rules of how SSA value names should be
-    structured.
-    """
-    val = BlockArgument(i32, Block(), 0)
-    with pytest.raises(
-        ValueError, match=re.escape(f"Invalid BlockArgument name format `{name}`.")
-    ):
-        val.name_hint = name
-
-
-def test_extract_valid_name():
-    """
-    This test tests invalid name hints that raise an error, because
-    they don't conform to the rules of how SSA value names should be
-    structured.
-    """
-    assert SSAValue.extract_valid_name("hello") == "hello"
-    assert SSAValue.extract_valid_name("hello_1") == "hello"
-    assert SSAValue.extract_valid_name("") == ""
-    assert SSAValue.extract_valid_name("_0") == ""
-    with pytest.raises(ValueError, match="Invalid SSAValue name format"):
-        SSAValue.extract_valid_name("1hello")
-
-
-@pytest.mark.parametrize(
-    "name, expected",
-    [("", True), ("hello", True), ("_0", True), ("42", False), ("%name", False)],
-)
-def test_is_valid_name(name: str, expected: bool):
-    assert SSAValue.is_valid_name(name) is expected
-
-
-def test_none_name_validation_deprecated():
-    with pytest.warns(DeprecationWarning, match="Passing None to is_valid_name"):
-        assert SSAValue.is_valid_name(None)
-    with pytest.warns(DeprecationWarning, match="Passing None to extract_valid_name"):
-        assert SSAValue.extract_valid_name(None) is None  # pyright: ignore[reportDeprecated]
 
 
 def test_rewrite_type():

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import TypeAlias
 
 from xdsl.context import Context
-from xdsl.dialects import arith, memref_stream
+from xdsl.dialects import arith, memref_stream, vector
 from xdsl.dialects.builtin import (
     AffineMapAttr,
     ArrayAttr,
@@ -166,20 +166,29 @@ class MemRefStreamGenericLegalize(RewritePattern):
         )
         # Legalize block arguments
         new_body = op.body.clone()
+        new_inputs = list(op.inputs)
         # Starting point for block legalization
         to_be_legalized: set[Operation] = set()
-        for i, arg in enumerate(new_body.block.args):
-            if i not in legalizations:
-                continue
-            arg = rewriter.replace_value_with_new_type(arg, legalizations[i])
+        for i, legal_type in legalizations.items():
+            arg = rewriter.replace_value_with_new_type(
+                new_body.block.args[i], legal_type
+            )
             to_be_legalized.update(use.operation for use in arg.uses)
+
+            # Scalar inputs are substituted directly for block arguments by loop
+            # lowering. Broadcast them to match the legalized argument types.
+            value = op.operands[i]
+            if isinstance(value.type, Float16Type | Float32Type):
+                broadcast = vector.BroadcastOp(value, legal_type)
+                rewriter.insert(broadcast)
+                new_inputs[i] = broadcast.vector
         # Legalize payload
         _legalize_block(new_body.block, to_be_legalized, rewriter)
 
         rewriter.replace(
             op,
             memref_stream.GenericOp(
-                op.inputs,
+                new_inputs,
                 op.outputs,
                 op.inits,
                 new_body,
