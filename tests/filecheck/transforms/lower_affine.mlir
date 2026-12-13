@@ -79,10 +79,15 @@
 // CHECK-NEXT:      %[[MUL:.*]] = arith.muli %sym, %[[C3]] : index
 // CHECK-NEXT:      %[[IDX:.*]] = arith.addi %i, %[[MUL]] : index
 // CHECK-NEXT:      memref.store %i, %mi[%[[IDX]]] : memref<10xindex>
+// CHECK-NEXT:      %[[LDIDX:.*]] = arith.addi %i, %sym : index
+// CHECK-NEXT:      %ld = memref.load %mi[%[[LDIDX]]] : memref<10xindex>
+// CHECK-NEXT:      "test.op"(%ld) : (index) -> ()
 // CHECK-NEXT:    }
 %lb, %ub, %sym, %mi = "test.op"() : () -> (index, index, index, memref<10xindex>)
 affine.for %i = %lb to affine_map<(d0) -> (d0 + 2)>(%ub) {
   "affine.store"(%i, %mi, %i, %sym) <{"map" = affine_map<(d0)[s0] -> (d0 + s0 * 3)>}> : (index, memref<10xindex>, index, index) -> ()
+  %ld = "affine.load"(%mi, %i, %sym) <{"map" = affine_map<(d0)[s0] -> (d0 + s0)>}> : (memref<10xindex>, index, index) -> index
+  "test.op"(%ld) : (index) -> ()
 }
 
 // CHECK-NEXT:  }

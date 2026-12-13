@@ -92,7 +92,7 @@ def affine_expr_ops(
 def insert_affine_map_ops(
     map: AffineMapAttr | None,
     dims: Sequence[SSAValue],
-    symbols: list[SSAValue],
+    symbols: Sequence[SSAValue],
 ) -> tuple[list[Operation], list[SSAValue]]:
     """
     Returns operations that evaluate the affine map when given input SSA values and the
@@ -103,12 +103,8 @@ def insert_affine_map_ops(
         indices = list(dims)
     else:
         indices: list[SSAValue] = []
-        operands = [*dims, *symbols]
-        num_dims = map.data.num_dims
         for expr in map.data.results:
-            new_ops, val = affine_expr_ops(
-                expr, operands[:num_dims], operands[num_dims:]
-            )
+            new_ops, val = affine_expr_ops(expr, dims, symbols)
             ops.extend(new_ops)
             indices.append(val)
 
@@ -118,7 +114,10 @@ def insert_affine_map_ops(
 class LowerAffineStore(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: affine.StoreOp, rewriter: PatternRewriter):
-        ops, indices = insert_affine_map_ops(op.map, op.indices, [])
+        num_dims = op.map.data.num_dims
+        ops, indices = insert_affine_map_ops(
+            op.map, op.indices[:num_dims], op.indices[num_dims:]
+        )
         rewriter.insert(ops)
 
         # TODO: add nontemporal=false once that's added to memref
@@ -129,7 +128,10 @@ class LowerAffineStore(RewritePattern):
 class LowerAffineLoad(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: affine.LoadOp, rewriter: PatternRewriter):
-        ops, indices = insert_affine_map_ops(op.map, op.indices, [])
+        num_dims = op.map.data.num_dims
+        ops, indices = insert_affine_map_ops(
+            op.map, op.indices[:num_dims], op.indices[num_dims:]
+        )
         rewriter.insert(ops)
 
         # TODO: add nontemporal=false once that's added to memref
