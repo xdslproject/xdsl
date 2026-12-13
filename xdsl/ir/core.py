@@ -499,8 +499,8 @@ class IRUses(Iterable[Use[_IRWithUsesT]], Generic[_IRWithUsesT]):
         return count
 
 
-_VALUE_NAME_SUFFIX_PATTERN = re.compile(r"(_\d+)$")
-"""This pattern is used to remove the suffix from an SSAValue or Block name."""
+_NAME_HINT_SUFFIX_PATTERN = re.compile(r"(?:_[0-9]+)+$")
+"""Pattern for numeric disambiguation suffixes used in textual format, e.g. `_123`."""
 
 
 @dataclass(eq=False)
@@ -514,7 +514,7 @@ class IRWithName(ABC):
 
         Assign an empty string to clear the hint, and use truthiness to test whether
         a hint is present. Assigning None is deprecated and also clears the hint.
-        A trailing numeric suffix is stripped when assigning a hint.
+        All trailing numeric suffixes are stripped when assigning a hint.
         """
         return self._name
 
@@ -563,7 +563,7 @@ class IRWithName(ABC):
     @classmethod
     def extract_valid_name(cls, name: str | None) -> str | None:
         """
-        If the name is valid, extracts the name before an optional `_\\d+` suffix.
+        If the name is valid, removes all trailing `_N` disambiguation suffixes.
         An empty string represents no hint. Passing None is deprecated and returns None.
         Raises ValueError otherwise.
         """
@@ -582,11 +582,7 @@ class IRWithName(ABC):
                 r"Make sure names contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
             )
 
-        if match := _VALUE_NAME_SUFFIX_PATTERN.search(name):
-            # Remove `_` followed by numbers at the end of the name
-            return name[: match.start()]
-
-        return name
+        return _NAME_HINT_SUFFIX_PATTERN.sub("", name)
 
 
 @dataclass(eq=False)

@@ -415,10 +415,6 @@ def test_print_custom_name():
 def test_print_clashing_names():
     """
     Test the printer's value name printing logic's robustness against clashing names.
-
-    This example now expects to print names i, i_1, i_2; it used to print i, i_1, i_1,
-    printing a duplicate name for two values, meaning invalid IR as input for both MLIR
-    and xDSL.
     """
 
     expected = """\
@@ -429,17 +425,13 @@ def test_print_clashing_names():
 }) : () -> ()
 """
 
-    ctx = Context()
-    ctx.load_dialect(Arith)
-    ctx.load_dialect(Builtin)
-
     with ImplicitBuilder((module := ModuleOp([])).body):
         i = test.TestOp.create(result_types=[i32])
         i.results[0].name_hint = "i"
         j = test.TestOp.create(result_types=[i32])
         j.results[0].name_hint = "i"
         k = test.TestOp.create(result_types=[i32])
-        k.results[0].name_hint = "i_1"
+        k.results[0].name_hint = "i"
 
     assert_print_op(module, expected)
 
@@ -457,27 +449,6 @@ def test_print_empty_block_name_hint():
     printer.print_string(" ")
     assert printer.print_block_name(first) == "bb0"
     assert stream.getvalue() == "^bb0 ^bb1 ^bb0"
-
-
-@pytest.mark.parametrize(
-    "hints",
-    [
-        pytest.param(("x", "x", "x_1"), id="generated-before-hint"),
-        pytest.param(("x_1", "x", "x"), id="hint-before-generated"),
-    ],
-)
-def test_print_ssa_name_collisions(hints: tuple[str, str, str]):
-    """Print distinct, stable SSA names despite hint collisions."""
-    values = [create_ssa_value(i32) for _ in hints]
-    for value, hint in zip(values, hints):
-        # The setter strips one numeric suffix; append one to preserve the hint.
-        value.name_hint = f"{hint}_0"
-    assert tuple(value.name_hint for value in values) == hints
-
-    printer = Printer(stream=StringIO())
-    printed_names = tuple(printer.print_ssa_value(value) for value in values)
-    assert len(set(printed_names)) == len(values)
-    assert tuple(printer.print_ssa_value(value) for value in values) == printed_names
 
 
 def test_print_custom_block_arg_name():
@@ -667,22 +638,38 @@ def test_print_region_block_names_include_hint_positions():
     )
 
 
+def test_print_block_name_collisions():
+    """Repeated hints receive distinct names, stable across subsequent prints."""
+    blocks = [Block() for _ in range(3)]
+    for block in blocks:
+        block.name_hint = "entry"
+
+    region = Region(blocks)
+    printer = Printer(stream=StringIO())
+    assert tuple(printer.print_block_name(block) for block in region.blocks) == (
+        "entry",
+        "entry_1",
+        "entry_2",
+    )
+    assert tuple(printer.print_block_name(blocks[index]) for index in (2, 0, 1)) == (
+        "entry_2",
+        "entry",
+        "entry_1",
+    )
+
+
 @pytest.mark.parametrize(
     "hints",
     [
-        pytest.param(("entry", "entry", "entry_1"), id="generated-before-hint"),
-        pytest.param(("entry_1", "entry", "entry"), id="hint-before-generated"),
         pytest.param(("bb1", "", ""), id="hint-before-default"),
         pytest.param(("", "bb0", ""), id="default-before-hint"),
     ],
 )
-def test_print_block_name_collisions(hints: tuple[str, str, str]):
-    """Avoid collisions between hints, suffixed names, and default block names."""
+def test_print_default_block_name_collisions(hints: tuple[str, str, str]):
+    """Avoid collisions between explicit hints and default block names."""
     blocks = [Block() for _ in hints]
     for block, hint in zip(blocks, hints):
-        # The setter strips one numeric suffix; append one to preserve the hint.
-        block.name_hint = f"{hint}_0" if hint else ""
-    assert tuple(block.name_hint for block in blocks) == hints
+        block.name_hint = hint
 
     region = Region(blocks)
     printer = Printer(stream=StringIO())
@@ -692,15 +679,20 @@ def test_print_block_name_collisions(hints: tuple[str, str, str]):
 
 
 def test_print_block_names_have_separate_region_namespaces():
-    """A name used in one region must remain available in another region."""
-    first = Region(Block())
-    second = Region(Block())
-    first.block.name_hint = second.block.name_hint = "entry"
+    """Names and disambiguation suffixes remain available in other regions."""
+    first = Region([Block(), Block(), Block()])
+    second = Region([Block(), Block(), Block()])
+    for region in (first, second):
+        for block in region.blocks:
+            block.name_hint = "entry"
 
     printer = Printer(stream=StringIO())
-    assert printer.print_block_name(first.block) == "entry"
-    assert printer.print_block_name(second.block) == "entry"
-    assert printer.print_block_name(first.block) == "entry"
+    for region in (first, second, first):
+        assert tuple(printer.print_block_name(block) for block in region.blocks) == (
+            "entry",
+            "entry_1",
+            "entry_2",
+        )
 
 
 def test_print_region_without_arguments():
