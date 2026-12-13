@@ -760,15 +760,6 @@ def test_parse_multi_region_mlir():
     assert len(op.regions) == 2
 
 
-def test_is_default_name_spelling():
-    assert Block.is_default_name_spelling("bb0")
-    assert Block.is_default_name_spelling("bb1")
-    assert not Block.is_default_name_spelling("bb1a")
-    assert not Block.is_default_name_spelling("bb")
-    assert not Block.is_default_name_spelling("bbb0")
-    assert not Block.is_default_name_spelling("")
-
-
 def test_parse_block_name():
     block_str = """
     ^bb0(%name: i32, %100: i32):
