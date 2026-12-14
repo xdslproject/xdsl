@@ -511,6 +511,46 @@ class EmatchFunctions(InterpreterFunctions):
             self.union_val(interpreter, a, b)
         self.defer_unions = defer
 
+    # The implementations below are called by `pdl_interp.apply_rewrite` and
+    # `pdl_interp.apply_constraint`, for patterns that spell the ematch
+    # operations as native calls.
+
+    @impl_external("get_class_vals")
+    def ext_get_class_vals(
+        self, interpreter: Interpreter, op: Operation, args: PythonValues
+    ) -> tuple[bool, PythonValues]:
+        return True, self.get_class_vals(interpreter, args)
+
+    @impl_external("get_class_representative")
+    def ext_get_class_representative(
+        self, interpreter: Interpreter, op: Operation, args: PythonValues
+    ) -> tuple[bool, PythonValues]:
+        return True, self.get_class_representative(interpreter, args)
+
+    @impl_external("get_class_result")
+    def ext_get_class_result(
+        self, interpreter: Interpreter, op: Operation, args: PythonValues
+    ) -> tuple[bool, PythonValues]:
+        return True, self.get_class_result(interpreter, args)
+
+    @impl_external("get_class_results")
+    def ext_get_class_results(
+        self, interpreter: Interpreter, op: Operation, args: PythonValues
+    ) -> tuple[bool, PythonValues]:
+        return True, self.get_class_results(interpreter, args)
+
+    @impl_external("union")
+    def ext_union(
+        self, interpreter: Interpreter, op: Operation, args: PythonValues
+    ) -> tuple[bool, PythonValues]:
+        return True, self.union(interpreter, args)
+
+    @impl_external("dedup")
+    def ext_dedup(
+        self, interpreter: Interpreter, op: Operation, args: PythonValues
+    ) -> tuple[bool, PythonValues]:
+        return True, self.dedup(interpreter, args)
+
     @impl_external("are_equivalent")
     def ext_are_equivalent(
         self, interpreter: Interpreter, op: Operation, args: PythonValues
