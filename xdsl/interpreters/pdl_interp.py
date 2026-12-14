@@ -531,6 +531,20 @@ class PDLInterpFunctions(InterpreterFunctions):
                 result.append(arg)
         return (tuple(result),)
 
+    @impl(pdl_interp.ApplyRewriteOp)
+    def run_apply_rewrite(
+        self,
+        interpreter: Interpreter,
+        op: pdl_interp.ApplyRewriteOp,
+        args: tuple[Any, ...],
+    ) -> tuple[Any, ...]:
+        """
+        Native rewrites are implemented via `impl_external`, with the same
+        signature as native constraints. Their success flag is ignored.
+        """
+        _, results = interpreter.call_external(op.rewrite_name.data, op, args)
+        return tuple(results)
+
     @impl_terminator(pdl_interp.RecordMatchOp)
     def run_recordmatch(
         self,
