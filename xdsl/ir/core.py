@@ -522,24 +522,23 @@ class IRWithName(ABC):
     def name_hint(self) -> str:
         """
         The preferred printed name, or an empty string for no hint.
-
-        Assign an empty string to clear the hint, and use truthiness to test whether
-        a hint is present. Assigning None is deprecated and also clears the hint.
-        Assignment strips trailing numeric suffixes and clears the hint for
-        numeric and default spellings.
+        Assigning None is deprecated and clears the hint.
+        Accepted hints are stored unchanged. Use `extract_valid_name_hint` to
+        normalize a spelling before assignment.
         """
         return self._name_hint
 
     @name_hint.setter
-    def name_hint(self, name: str | None) -> None:
-        if name is None:
+    def name_hint(self, name_hint: str | None) -> None:
+        if name_hint is None:
             warnings.warn(
                 "Setting name_hint to None is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
-            name = ""
-        self._name_hint = self.extract_valid_name_hint(name)
+            name_hint = ""
+        self.validate_name_hint(name_hint)
+        self._name_hint = name_hint
 
     @staticmethod
     @abstractmethod
@@ -630,6 +629,12 @@ class IRWithName(ABC):
 
         name_hint = _NAME_HINT_SUFFIX_PATTERN.sub("", name_spelling)
         return name_hint if cls.is_valid_name_hint(name_hint) else ""
+
+    @classmethod
+    def validate_name_hint(cls, name_hint: str) -> None:
+        """Raise ValueError for an ineligible hint; an empty string clears it."""
+        if not cls.is_valid_name_hint(name_hint):
+            raise ValueError(f"Invalid {cls.__name__} name hint `{name_hint}`.")
 
 
 @dataclass(eq=False)
