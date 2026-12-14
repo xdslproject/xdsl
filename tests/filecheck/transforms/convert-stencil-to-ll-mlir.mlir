@@ -729,8 +729,8 @@ func.func @if_lowering(%arg0: f64, %b0: !stencil.field<[0,7]x[0,7]x[0,7]xf64>, %
         %4 = stencil.store_result %arg1 : !stencil.result<f64>
         scf.yield %3, %4 : !stencil.result<f64>, !stencil.result<f64>
       } else {
-        %5 = stencil.store_result  : !stencil.result<f64>
-        %6 = stencil.store_result  : !stencil.result<f64>
+        %5 = stencil.store_result %arg1 : !stencil.result<f64>
+        %6 = stencil.store_result %arg1 : !stencil.result<f64>
         scf.yield %5, %6 : !stencil.result<f64>, !stencil.result<f64>
       }
       stencil.return %1, %2 unroll <[1, 2, 1]> : !stencil.result<f64>, !stencil.result<f64>
@@ -760,9 +760,11 @@ func.func @if_lowering(%arg0: f64, %b0: !stencil.field<[0,7]x[0,7]x[0,7]xf64>, %
 // CHECK-NEXT:          memref.store %arg0, %b0_storeview[%9, %15, %11] : memref<8x8x8xf64, strided<[64, 8, 1]>>
 // CHECK-NEXT:          scf.yield %arg0, %arg0 : f64, f64
 // CHECK-NEXT:        } else {
-// CHECK-NEXT:          %16 = builtin.unrealized_conversion_cast to f64
-// CHECK-NEXT:          %17 = builtin.unrealized_conversion_cast to f64
-// CHECK-NEXT:          scf.yield %16, %17 : f64, f64
+// CHECK-NEXT:          memref.store %arg0, %b0_storeview[%9, %10, %11] : memref<8x8x8xf64, strided<[64, 8, 1]>>
+// CHECK-NEXT:          %16 = arith.constant 1 : index
+// CHECK-NEXT:          %17 = arith.addi %10, %16 : index
+// CHECK-NEXT:          memref.store %arg0, %b0_storeview[%9, %17, %11] : memref<8x8x8xf64, strided<[64, 8, 1]>>
+// CHECK-NEXT:          scf.yield %arg0, %arg0 : f64, f64
 // CHECK-NEXT:        }
 // CHECK-NEXT:        scf.reduce
 // CHECK-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
