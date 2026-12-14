@@ -29,6 +29,43 @@ from xdsl.utils.exceptions import InterpretationError
 from xdsl.utils.hints import isa
 
 
+class ScopedKnownOps:
+    """
+    A hash-cons scoped by block: an operation only finds the duplicates that are
+    in its own block or in an enclosing one, so that operations are never
+    deduplicated across functions or into a nested graph.
+    """
+
+    def __init__(self) -> None:
+        self._scopes: dict[Block | None, KnownOps] = {}
+
+    @staticmethod
+    def _enclosing_blocks(op: Operation):
+        block = op.parent_block()
+        while block is not None:
+            yield block
+            parent = block.parent_op()
+            block = parent.parent_block() if parent is not None else None
+        yield None
+
+    def get(self, op: Operation) -> Operation | None:
+        for block in self._enclosing_blocks(op):
+            if (scope := self._scopes.get(block)) is not None:
+                if (existing := scope.get(op)) is not None:
+                    return existing
+        return None
+
+    def __setitem__(self, k: Operation, v: Operation) -> None:
+        self._scopes.setdefault(k.parent_block(), KnownOps())[k] = v
+
+    def __contains__(self, k: Operation) -> bool:
+        scope = self._scopes.get(k.parent_block())
+        return scope is not None and k in scope
+
+    def pop(self, k: Operation) -> Operation:
+        return self._scopes[k.parent_block()].pop(k)
+
+
 @dataclass
 class NonPropagatingDataFlowSolver(DataFlowSolver):
     propagate: bool = field(default=False)
@@ -44,7 +81,7 @@ class NonPropagatingDataFlowSolver(DataFlowSolver):
 class EmatchFunctions(InterpreterFunctions):
     """Interpreter functions for PDL patterns operating on e-graphs."""
 
-    known_ops: KnownOps = field(default_factory=KnownOps)
+    known_ops: ScopedKnownOps = field(default_factory=ScopedKnownOps)
     """Used for hashconsing operations. When new operations are created, if they are identical to an existing operation,
     the existing operation is reused instead of creating a new one."""
 
@@ -360,6 +397,17 @@ class EmatchFunctions(InterpreterFunctions):
     ) -> PythonValues:
         return self.dedup(interpreter, args)
 
+    def populate(self, root: Operation) -> None:
+        """
+        Register the e-classes nested in `root` with the union-find, and its
+        speculatable operations with the hash-cons.
+        """
+        for op in root.walk():
+            if isinstance(op, equivalence.ClassOp):
+                self.eclass_union_find.add(op)
+            elif is_speculatable(op):
+                self.known_ops[op] = op
+
     def repair(self, interpreter: Interpreter, eclass: equivalence.ClassOp):
         """
         Repair an e-class by finding and merging duplicate parent operations.
@@ -376,7 +424,7 @@ class EmatchFunctions(InterpreterFunctions):
         if eclass.parent is None:
             return
 
-        unique_parents = KnownOps()
+        unique_parents = ScopedKnownOps()
 
         # Collect e-class parents (operations that use this class's result)
         # Use OrderedSet to maintain deterministic ordering
