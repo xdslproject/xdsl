@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from typing import ClassVar
 
 from xdsl.dialects.builtin import I64, DenseArrayBase, IntegerAttr, i32, i64
+from xdsl.interfaces import HasFolderInterface
 from xdsl.ir import Attribute, Data, Dialect, Region, SSAValue
 from xdsl.irdl import (
     AnyAttr,
@@ -81,7 +82,7 @@ class ClassOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class ClassOp(IRDLOperation):
+class ClassOp(IRDLOperation, HasFolderInterface):
     """
     An e-class representing a set of equivalent values.
 
@@ -155,6 +156,12 @@ class ClassOp(IRDLOperation):
             raise VerifyException("must have at least one operand")
         if self.leader is not None and not isinstance(self.leader.owner, ClassOp):
             raise VerifyException("leader must be the result of a class operation")
+
+    def fold(self) -> tuple[SSAValue] | None:
+        # A trivial e-class, with a single input, is interchangeable with it.
+        if self.leader is None and len(self.inputs) == 1:
+            return (self.inputs[0],)
+        return None
 
 
 @irdl_op_definition

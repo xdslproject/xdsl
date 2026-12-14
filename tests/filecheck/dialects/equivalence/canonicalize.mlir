@@ -43,3 +43,15 @@ func.func @self_consuming_class(%a: i32, %b: i32) -> i32 {
   }
   func.return %O : i32
 }
+
+// A single-input class without a leader folds to its input, but not with one.
+// CHECK-LABEL: func.func @single_input
+// CHECK-NEXT:    %[[L:.*]] = equivalence.class %{{.*}}, %{{.*}} : i32
+// CHECK-NEXT:    %[[F:.*]] = equivalence.class %{{.*}} leader %[[L]] : i32
+// CHECK-NEXT:    func.return %{{.*}}, %[[F]] : i32, i32
+func.func @single_input(%a: i32, %b: i32, %c: i32) -> (i32, i32) {
+  %folded = equivalence.class %a : i32
+  %l = equivalence.class %b, %folded : i32
+  %f = equivalence.class %c leader %l : i32
+  func.return %folded, %f : i32, i32
+}
