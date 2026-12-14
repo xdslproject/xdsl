@@ -256,6 +256,8 @@ class EmatchFunctions(InterpreterFunctions):
     ) -> bool:
         """
         Unions two eclasses, merging their operands and results.
+        E-classes in different graphs are linked through the `leader` operand instead,
+        see `link_across_scopes`.
         Returns True if the eclasses were merged, False if they were already the same."""
         a = self.eclass_union_find.find(a)
         b = self.eclass_union_find.find(b)
@@ -268,6 +270,10 @@ class EmatchFunctions(InterpreterFunctions):
             a_lattice = analysis.get_lattice_element(a.result)
             b_lattice = analysis.get_lattice_element(b.result)
             a_lattice.meet(b_lattice)
+
+        if a.parent_block() is not b.parent_block():
+            self.link_across_scopes(interpreter, a, b)
+            return True
 
         self.eclass_union_find.union(a, b)
         to_keep = self.eclass_union_find.find(a)
@@ -288,6 +294,47 @@ class EmatchFunctions(InterpreterFunctions):
         rewriter = PDLInterpFunctions.get_rewriter(interpreter)
         rewriter.replace(to_replace, new_ops=[], new_results=to_keep.results)
         return True
+
+    def link_across_scopes(
+        self, interpreter: Interpreter, a: equivalence.ClassOp, b: equivalence.ClassOp
+    ) -> None:
+        """
+        Union two e-classes that live in different, nested graphs. Their inputs
+        cannot be merged without using values outside of their scope, so the inner
+        class gets the outer one as its `leader`. Users of the outer class inside
+        the inner scope are moved to the inner class.
+        """
+        a_block, b_block = a.parent_block(), b.parent_block()
+        assert a_block is not None
+        assert b_block is not None
+        if a_block.is_ancestor(b):
+            outer, inner = a, b
+        elif b_block.is_ancestor(a):
+            outer, inner = b, a
+        else:
+            raise InterpretationError(
+                "Cannot union e-classes in graphs that do not enclose each other."
+            )
+        inner_block = inner.parent_block()
+        assert inner_block is not None
+
+        self.eclass_union_find.union_left(outer, inner)
+        inner.set_leader(outer.result)
+
+        rewriter = PDLInterpFunctions.get_rewriter(interpreter)
+        rewriter.replace_uses_with_if(
+            outer.result,
+            inner.result,
+            lambda use: (
+                use.operation is not inner
+                and inner_block.is_ancestor(use.operation)
+                and not (
+                    isinstance(use.operation, equivalence.ClassOp)
+                    and use.operation.leader is outer.result
+                )
+            ),
+        )
+        self.worklist.append(outer)
 
     def union_val(self, interpreter: Interpreter, a: SSAValue, b: SSAValue) -> None:
         """
