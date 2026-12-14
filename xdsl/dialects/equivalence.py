@@ -2,6 +2,9 @@
 An embedding of equivalence classes in IR, for use in equality saturation with
 non-destructive rewrites.
 
+`equivalence.graph` holds an unordered region of operations, and
+`equivalence.class` groups values that are known to be equivalent.
+
 See the overview [notebook](https://docs.xdsl.dev/marimo/equivalence.html).
 """
 
@@ -33,6 +36,8 @@ from xdsl.traits import (
     HasParent,
     IsTerminator,
     Pure,
+    RecursivelySpeculatable,
+    ReturnLike,
     SingleBlockImplicitTerminator,
 )
 from xdsl.utils.exceptions import DiagnosticException, VerifyException
@@ -122,14 +127,22 @@ class ClassOp(IRDLOperation):
 
 @irdl_op_definition
 class GraphOp(IRDLOperation):
+    """
+    Contains a single-block region in which equivalence classes and other
+    operations are defined. Operations in the region are unordered: value uses
+    can come before their definitions.
+    """
+
     name = "equivalence.graph"
 
     outputs = var_result_def()
     body = region_def()
 
-    traits = lazy_traits_def(lambda: (SingleBlockImplicitTerminator(YieldOp),))
+    traits = lazy_traits_def(
+        lambda: (SingleBlockImplicitTerminator(YieldOp), RecursivelySpeculatable())
+    )
 
-    assembly_format = "`->` type($outputs) $body attr-dict"
+    assembly_format = "(`->` `(` type($outputs)^ `)`)? $body attr-dict"
 
     def __init__(
         self,
@@ -144,12 +157,14 @@ class GraphOp(IRDLOperation):
 
 @irdl_op_definition
 class YieldOp(IRDLOperation):
+    """Yields values from an `equivalence.graph` region."""
+
     name = "equivalence.yield"
     values = var_operand_def()
 
-    traits = traits_def(HasParent(GraphOp), IsTerminator())
+    traits = traits_def(HasParent(GraphOp), IsTerminator(), Pure(), ReturnLike())
 
-    assembly_format = "$values `:` type($values) attr-dict"
+    assembly_format = "attr-dict ($values^ `:` type($values))?"
 
     def __init__(
         self,
