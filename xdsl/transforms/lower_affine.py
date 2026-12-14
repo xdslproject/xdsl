@@ -92,7 +92,7 @@ def affine_expr_ops(
 def insert_affine_map_ops(
     map: AffineMapAttr | None,
     dims: Sequence[SSAValue],
-    symbols: list[SSAValue],
+    symbols: Sequence[SSAValue],
 ) -> tuple[list[Operation], list[SSAValue]]:
     """
     Returns operations that evaluate the affine map when given input SSA values and the
@@ -104,7 +104,7 @@ def insert_affine_map_ops(
     else:
         indices: list[SSAValue] = []
         for expr in map.data.results:
-            new_ops, val = affine_expr_ops(expr, dims, [])
+            new_ops, val = affine_expr_ops(expr, dims, symbols)
             ops.extend(new_ops)
             indices.append(val)
 
@@ -114,7 +114,10 @@ def insert_affine_map_ops(
 class LowerAffineStore(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: affine.StoreOp, rewriter: PatternRewriter):
-        ops, indices = insert_affine_map_ops(op.map, op.indices, [])
+        num_dims = op.map.data.num_dims
+        ops, indices = insert_affine_map_ops(
+            op.map, op.indices[:num_dims], op.indices[num_dims:]
+        )
         rewriter.insert(ops)
 
         # TODO: add nontemporal=false once that's added to memref
@@ -125,7 +128,10 @@ class LowerAffineStore(RewritePattern):
 class LowerAffineLoad(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: affine.LoadOp, rewriter: PatternRewriter):
-        ops, indices = insert_affine_map_ops(op.map, op.indices, [])
+        num_dims = op.map.data.num_dims
+        ops, indices = insert_affine_map_ops(
+            op.map, op.indices[:num_dims], op.indices[num_dims:]
+        )
         rewriter.insert(ops)
 
         # TODO: add nontemporal=false once that's added to memref
@@ -140,9 +146,19 @@ class LowerAffineFor(RewritePattern):
         ub_map = op.upperBoundMap.data
         assert len(lb_map.results) == 1, "Affine for lower_bound must have one result"
         assert len(ub_map.results) == 1, "Affine for upper_bound must have one result"
-        lb_ops, lb_val = affine_expr_ops(lb_map.results[0], [], [])
+        lb_operands = op.lowerBoundOperands
+        lb_ops, lb_val = affine_expr_ops(
+            lb_map.results[0],
+            lb_operands[: lb_map.num_dims],
+            lb_operands[lb_map.num_dims :],
+        )
         rewriter.insert(lb_ops)
-        ub_ops, ub_val = affine_expr_ops(ub_map.results[0], [], [])
+        ub_operands = op.upperBoundOperands
+        ub_ops, ub_val = affine_expr_ops(
+            ub_map.results[0],
+            ub_operands[: ub_map.num_dims],
+            ub_operands[ub_map.num_dims :],
+        )
         rewriter.insert(ub_ops)
         step_op = arith.ConstantOp(op.step)
         rewriter.insert(step_op)
