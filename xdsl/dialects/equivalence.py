@@ -12,12 +12,13 @@ from typing import ClassVar
 
 from xdsl.dialects.builtin import IntAttr
 from xdsl.interfaces import HasFolderInterface
-from xdsl.ir import Attribute, Dialect, OpResult, Region, SSAValue
+from xdsl.ir import Attribute, Data, Dialect, OpResult, Region, SSAValue
 from xdsl.irdl import (
     AnyAttr,
     IRDLOperation,
     ParsePropInAttrDict,
     VarConstraint,
+    irdl_attr_definition,
     irdl_op_definition,
     lazy_traits_def,
     opt_prop_def,
@@ -28,6 +29,8 @@ from xdsl.irdl import (
     var_operand_def,
     var_result_def,
 )
+from xdsl.parser import AttrParser
+from xdsl.printer import Printer
 from xdsl.traits import (
     ConstantLike,
     HasParent,
@@ -37,10 +40,29 @@ from xdsl.traits import (
 )
 from xdsl.utils.exceptions import DiagnosticException, VerifyException
 
-EQSAT_COST_LABEL = "eqsat_cost"
+COST_ATTRIBUTE_NAME = "equivalence.cost"
 """
-Key used to store the cost of computing the result of an operation.
+Default name of the attribute holding the local cost of an operation.
 """
+
+
+@irdl_attr_definition
+class CostAttr(Data[int]):
+    """
+    The cost of an operation, for use in cost-based extraction.
+    A value of -1 indicates that no cost is available.
+    """
+
+    name = "equivalence.cost"
+
+    @classmethod
+    def parse_parameter(cls, parser: AttrParser) -> int:
+        with parser.in_angle_brackets():
+            return parser.parse_integer()
+
+    def print_parameter(self, printer: Printer) -> None:
+        with printer.in_angle_brackets():
+            printer.print_int(self.data)
 
 
 @irdl_op_definition
@@ -194,5 +216,8 @@ Equivalence = Dialect(
         ConstantClassOp,
         YieldOp,
         GraphOp,
+    ],
+    [
+        CostAttr,
     ],
 )
