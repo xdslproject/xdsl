@@ -69,7 +69,7 @@ class EmatchFunctions(InterpreterFunctions):
         """
         Take a value and return all values in its equivalence class.
 
-        If the value is an equivalence.class result, return the operands of the class,
+        If the value is an equivalence.class result, return the inputs of the class,
         otherwise return a tuple containing just the value itself.
         """
         assert len(args) == 1
@@ -83,7 +83,7 @@ class EmatchFunctions(InterpreterFunctions):
         if isinstance(val, OpResult):
             defining_op = val.owner
             if isinstance(defining_op, equivalence.ClassOp):
-                return (tuple(defining_op.operands),)
+                return (tuple(defining_op.inputs),)
 
         # Value is not an eclass result, return it as a single-element tuple
         return ((val,),)
@@ -97,7 +97,7 @@ class EmatchFunctions(InterpreterFunctions):
     ) -> tuple[Any, ...]:
         """
         Get one of the values in the equivalence class of v.
-        Returns the first operand of the equivalence class.
+        Returns the first input of the equivalence class.
         """
         assert len(args) == 1
         val = args[0]
@@ -110,7 +110,7 @@ class EmatchFunctions(InterpreterFunctions):
         if isinstance(val, OpResult):
             defining_op = val.owner
             if isinstance(defining_op, equivalence.ClassOp):
-                return (defining_op.operands[0],)
+                return (defining_op.inputs[0],)
 
         # Value is not an eclass result, return it as-is
         return (val,)
@@ -231,11 +231,12 @@ class EmatchFunctions(InterpreterFunctions):
         self.eclass_union_find.union(a, b)
         to_keep = self.eclass_union_find.find(a)
         to_replace = b if to_keep is a else a
-        # Operands need to be deduplicated because it can happen the same operand was
+        # Inputs need to be deduplicated because it can happen the same input was
         # used by different parent eclasses after their children were merged:
-        new_operands = OrderedSet(to_keep.operands)
-        new_operands.update(to_replace.operands)
-        to_keep.set_operands(new_operands)
+        new_inputs = OrderedSet(to_keep.inputs)
+        new_inputs.update(to_replace.inputs)
+        to_keep.min_cost_index = None
+        to_keep.set_inputs(tuple(new_inputs))
 
         for use in to_replace.result.uses:
             # uses are removed from the hashcons before the replacement is carried out.
@@ -389,8 +390,8 @@ class EmatchFunctions(InterpreterFunctions):
             # Process each eclass pair
             for eclass1, eclass2 in eclass_pairs:
                 if eclass1 == eclass2:
-                    # Same eclass - just deduplicate operands
-                    eclass1.set_operands(OrderedSet(eclass1.operands))
+                    # Same eclass - just deduplicate inputs
+                    eclass1.set_inputs(tuple(OrderedSet(eclass1.inputs)))
                 else:
                     # Different eclasses - union them
                     if self.eclass_union(interpreter, eclass1, eclass2):

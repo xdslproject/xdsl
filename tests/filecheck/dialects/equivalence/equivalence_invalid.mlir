@@ -26,3 +26,10 @@
 %val_eq = equivalence.class %val, %val : index
 
 // CHECK: Operation does not verify: E-class operands must only be used once by the e-class.
+
+// -----
+
+%0, %1 = "test.op"() : () -> (i32, i32)
+%2 = equivalence.class %0 leader %1 : i32
+
+// CHECK: Operation does not verify: leader must be the result of a class operation

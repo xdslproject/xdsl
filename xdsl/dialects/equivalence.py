@@ -13,16 +13,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import ClassVar
 
-from xdsl.dialects.builtin import IntAttr
+from xdsl.dialects.builtin import I64, DenseArrayBase, IntegerAttr, i32, i64
 from xdsl.ir import Attribute, Data, Dialect, Region, SSAValue
 from xdsl.irdl import (
     AnyAttr,
+    AttrSizedOperandSegments,
     IRDLOperation,
-    ParsePropInAttrDict,
     VarConstraint,
     irdl_attr_definition,
     irdl_op_definition,
     lazy_traits_def,
+    opt_operand_def,
     opt_prop_def,
     region_def,
     result_def,
@@ -71,42 +72,72 @@ class CostAttr(Data[int]):
 class ClassOp(IRDLOperation):
     """
     An e-class representing a set of equivalent values.
+
+    Optionally carries a `leader` operand for lazy union-find: when present,
+    `leader` points to the canonical representative e-class.
     """
 
     T: ClassVar = VarConstraint("T", AnyAttr())
 
-    irdl_options = (ParsePropInAttrDict(),)
-
     name = "equivalence.class"
-    arguments = var_operand_def(T)
+
+    inputs = var_operand_def(T)
+    leader = opt_operand_def(T)
     result = result_def(T)
-    min_cost_index = opt_prop_def(IntAttr)
+    min_cost_index = opt_prop_def(IntegerAttr[I64])
+
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+
     traits = traits_def(Pure())
 
-    assembly_format = "$arguments attr-dict `:` type($result)"
+    assembly_format = (
+        "$inputs (`leader` $leader^)? "
+        "(` ` `(` `min_cost_index` `=` $min_cost_index^ `)`)? "
+        "attr-dict `:` type($result)"
+    )
 
     def __init__(
         self,
-        *arguments: SSAValue,
-        min_cost_index: IntAttr | None = None,
+        *inputs: SSAValue,
+        leader: SSAValue | None = None,
+        min_cost_index: IntegerAttr[I64] | int | None = None,
         res_type: Attribute | None = None,
     ):
-        if not arguments:
+        if not inputs:
             raise DiagnosticException("E-class op must have at least one operand")
         if res_type is None:
-            res_type = arguments[0].type
+            res_type = inputs[0].type
+        if isinstance(min_cost_index, int):
+            min_cost_index = IntegerAttr(min_cost_index, i64)
 
         super().__init__(
-            operands=[arguments],
+            operands=[inputs, leader],
             result_types=[res_type],
             properties={"min_cost_index": min_cost_index},
         )
 
+    def _set_inputs_and_leader(
+        self, inputs: Sequence[SSAValue], leader: SSAValue | None
+    ) -> None:
+        leaders = (leader,) if leader is not None else ()
+        self.set_operands((*inputs, *leaders))
+        self.properties[AttrSizedOperandSegments.attribute_name] = (
+            DenseArrayBase.from_list(i32, (len(inputs), len(leaders)))
+        )
+
+    def set_inputs(self, inputs: Sequence[SSAValue]) -> None:
+        """Replace the inputs of this class, keeping its leader."""
+        self._set_inputs_and_leader(inputs, self.leader)
+
+    def set_leader(self, leader: SSAValue | None) -> None:
+        """Replace the leader of this class, keeping its inputs."""
+        self._set_inputs_and_leader(tuple(self.inputs), leader)
+
     def verify_(self) -> None:
-        if not self.operands:
+        if not self.inputs:
             raise VerifyException("E-class operations must have at least one operand.")
 
-        for operand in self.operands:
+        for operand in self.inputs:
             if isinstance(operand.owner, ClassOp):
                 # The two ops should have been merged into one.
                 raise VerifyException(
@@ -123,6 +154,9 @@ class ClassOp(IRDLOperation):
                     raise VerifyException(
                         "E-class operands must only be used by the e-class."
                     )
+
+        if self.leader is not None and not isinstance(self.leader.owner, ClassOp):
+            raise VerifyException("leader must be the result of a class operation")
 
 
 @irdl_op_definition
