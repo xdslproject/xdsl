@@ -12,7 +12,13 @@ from xdsl.analysis.dataflow import (
 )
 from xdsl.analysis.sparse_analysis import Lattice, SparseForwardDataFlowAnalysis
 from xdsl.dialects import ematch, equivalence
-from xdsl.interpreter import Interpreter, InterpreterFunctions, impl, register_impls
+from xdsl.interpreter import (
+    Interpreter,
+    InterpreterFunctions,
+    PythonValues,
+    impl,
+    register_impls,
+)
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
 from xdsl.ir import Block, Operation, OpResult, SSAValue
 from xdsl.rewriter import InsertPoint
@@ -59,13 +65,9 @@ class EmatchFunctions(InterpreterFunctions):
     This way, state propagation is handled purely by the equality saturation logic.
     """
 
-    @impl(ematch.GetClassValsOp)
-    def run_get_class_vals(
-        self,
-        interpreter: Interpreter,
-        op: ematch.GetClassValsOp,
-        args: tuple[Any, ...],
-    ) -> tuple[Any, ...]:
+    def get_class_vals(
+        self, interpreter: Interpreter, args: PythonValues
+    ) -> PythonValues:
         """
         Take a value and return all values in its equivalence class.
 
@@ -88,13 +90,9 @@ class EmatchFunctions(InterpreterFunctions):
         # Value is not an eclass result, return it as a single-element tuple
         return ((val,),)
 
-    @impl(ematch.GetClassRepresentativeOp)
-    def run_get_class_representative(
-        self,
-        interpreter: Interpreter,
-        op: ematch.GetClassRepresentativeOp,
-        args: tuple[Any, ...],
-    ) -> tuple[Any, ...]:
+    def get_class_representative(
+        self, interpreter: Interpreter, args: PythonValues
+    ) -> PythonValues:
         """
         Get one of the values in the equivalence class of v.
         Returns the first input of the equivalence class.
@@ -115,13 +113,9 @@ class EmatchFunctions(InterpreterFunctions):
         # Value is not an eclass result, return it as-is
         return (val,)
 
-    @impl(ematch.GetClassResultOp)
-    def run_get_class_result(
-        self,
-        interpreter: Interpreter,
-        op: ematch.GetClassResultOp,
-        args: tuple[Any, ...],
-    ) -> tuple[Any, ...]:
+    def get_class_result(
+        self, interpreter: Interpreter, args: PythonValues
+    ) -> PythonValues:
         """
         Get the equivalence.class result corresponding to the equivalence class of v.
 
@@ -143,13 +137,9 @@ class EmatchFunctions(InterpreterFunctions):
 
         return (val,)
 
-    @impl(ematch.GetClassResultsOp)
-    def run_get_class_results(
-        self,
-        interpreter: Interpreter,
-        op: ematch.GetClassResultsOp,
-        args: tuple[Any, ...],
-    ) -> tuple[Any, ...]:
+    def get_class_results(
+        self, interpreter: Interpreter, args: PythonValues
+    ) -> PythonValues:
         """
         Get the equivalence.class results corresponding to the equivalence classes
         of a range of values.
@@ -261,13 +251,7 @@ class EmatchFunctions(InterpreterFunctions):
         if self.eclass_union(interpreter, eclass_a, eclass_b):
             self.worklist.append(eclass_a)
 
-    @impl(ematch.UnionOp)
-    def run_union(
-        self,
-        interpreter: Interpreter,
-        op: ematch.UnionOp,
-        args: tuple[Any, ...],
-    ) -> tuple[Any, ...]:
+    def union(self, interpreter: Interpreter, args: PythonValues) -> PythonValues:
         """
         Merge two values, an operation and a value range, or two value ranges
         into equivalence class(es).
@@ -305,13 +289,7 @@ class EmatchFunctions(InterpreterFunctions):
 
         return ()
 
-    @impl(ematch.DedupOp)
-    def run_dedup(
-        self,
-        interpreter: Interpreter,
-        op: ematch.DedupOp,
-        args: tuple[Any, ...],
-    ) -> tuple[Any, ...]:
+    def dedup(self, interpreter: Interpreter, args: PythonValues) -> PythonValues:
         """
         Check if the operation already exists in the hashcons.
 
@@ -335,6 +313,45 @@ class EmatchFunctions(InterpreterFunctions):
         # No duplicate found, insert into hashcons
         self.known_ops[input_op] = input_op
         return (input_op,)
+
+    @impl(ematch.GetClassValsOp)
+    def run_get_class_vals(
+        self, interpreter: Interpreter, op: ematch.GetClassValsOp, args: PythonValues
+    ) -> PythonValues:
+        return self.get_class_vals(interpreter, args)
+
+    @impl(ematch.GetClassRepresentativeOp)
+    def run_get_class_representative(
+        self,
+        interpreter: Interpreter,
+        op: ematch.GetClassRepresentativeOp,
+        args: PythonValues,
+    ) -> PythonValues:
+        return self.get_class_representative(interpreter, args)
+
+    @impl(ematch.GetClassResultOp)
+    def run_get_class_result(
+        self, interpreter: Interpreter, op: ematch.GetClassResultOp, args: PythonValues
+    ) -> PythonValues:
+        return self.get_class_result(interpreter, args)
+
+    @impl(ematch.GetClassResultsOp)
+    def run_get_class_results(
+        self, interpreter: Interpreter, op: ematch.GetClassResultsOp, args: PythonValues
+    ) -> PythonValues:
+        return self.get_class_results(interpreter, args)
+
+    @impl(ematch.UnionOp)
+    def run_union(
+        self, interpreter: Interpreter, op: ematch.UnionOp, args: PythonValues
+    ) -> PythonValues:
+        return self.union(interpreter, args)
+
+    @impl(ematch.DedupOp)
+    def run_dedup(
+        self, interpreter: Interpreter, op: ematch.DedupOp, args: PythonValues
+    ) -> PythonValues:
+        return self.dedup(interpreter, args)
 
     def repair(self, interpreter: Interpreter, eclass: equivalence.ClassOp):
         """
