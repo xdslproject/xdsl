@@ -22,6 +22,7 @@ from xdsl.interpreter import (
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
 from xdsl.ir import Block, Operation, OpResult, SSAValue
 from xdsl.rewriter import InsertPoint
+from xdsl.traits import is_speculatable
 from xdsl.transforms.common_subexpression_elimination import KnownOps
 from xdsl.utils.disjoint_set import DisjointSet
 from xdsl.utils.exceptions import InterpretationError
@@ -302,6 +303,11 @@ class EmatchFunctions(InterpreterFunctions):
         input_op = args[0]
         assert isinstance(input_op, Operation)
 
+        # Deduplicating operations that are not speculatable could drop or
+        # reorder side effects.
+        if not is_speculatable(input_op):
+            return (input_op,)
+
         # Check if an equivalent operation exists in hashcons
         existing = self.known_ops.get(input_op)
 
@@ -381,8 +387,9 @@ class EmatchFunctions(InterpreterFunctions):
         to_merge: list[tuple[Operation, Operation]] = []
 
         for op1 in user_ops:
-            # Skip eclass operations themselves
-            if isinstance(op1, equivalence.ClassOp):
+            # Skip eclass operations themselves, and operations that cannot be
+            # deduplicated
+            if isinstance(op1, equivalence.ClassOp) or not is_speculatable(op1):
                 continue
 
             op2 = unique_parents.get(op1)

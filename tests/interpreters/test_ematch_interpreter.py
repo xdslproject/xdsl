@@ -560,8 +560,8 @@ def test_dedup():
 
     with ImplicitBuilder(block):
         # Create two structurally identical operations
-        existing_op = test.TestOp(result_types=(i32,))
-        new_op = test.TestOp(result_types=(i32,))
+        existing_op = test.TestPureOp(result_types=(i32,))
+        new_op = test.TestPureOp(result_types=(i32,))
 
     ematch_funcs.known_ops[existing_op] = existing_op
 
@@ -580,7 +580,7 @@ def test_dedup_no_duplicate():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
-        op = test.TestOp(result_types=(i32,))
+        op = test.TestPureOp(result_types=(i32,))
 
     # No existing equivalent in known_ops
     result = interpreter.run_op(
@@ -591,19 +591,37 @@ def test_dedup_no_duplicate():
     assert op in ematch_funcs.known_ops
 
 
+def test_dedup_not_speculatable():
+    """Operations that are not speculatable are never deduplicated."""
+    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
+
+    with ImplicitBuilder(block):
+        existing_op = test.TestOp(result_types=(i32,))
+        new_op = test.TestOp(result_types=(i32,))
+
+    ematch_funcs.known_ops[existing_op] = existing_op
+
+    result = interpreter.run_op(
+        ematch.DedupOp(create_ssa_value(pdl.OperationType())),
+        (new_op,),
+    )
+    assert result == (new_op,)
+    assert new_op.parent is block
+
+
 def test_rebuild():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
         # Create an eclass with one value
-        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v0 = test.TestPureOp(result_types=(i32,)).results[0]
 
     eclass_c = ematch_funcs.get_or_create_class(interpreter, v0)
 
     with ImplicitBuilder(block):
         # Create two identical operations using the eclass result
-        op1 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
-        op2 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
+        op1 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
+        op2 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
 
     # Create eclasses for op1 and op2's results
     eclass_a = ematch_funcs.get_or_create_class(interpreter, op1.results[0])
@@ -664,16 +682,16 @@ def test_repair_same_eclass_deduplicates_operands():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
-        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v0 = test.TestPureOp(result_types=(i32,)).results[0]
 
     eclass_c = ematch_funcs.get_or_create_class(interpreter, v0)
 
     with ImplicitBuilder(block):
-        op1 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
-        op2 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
+        op1 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
+        op2 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
 
     # Put both op1 and op2 results into the SAME eclass
-    _shared_val = test.TestOp(result_types=(i32,)).results[0]
+    _shared_val = test.TestPureOp(result_types=(i32,)).results[0]
     eclass_shared = ematch_funcs.get_or_create_class(interpreter, op1.results[0])
     # Manually add op2's result as an operand of the same eclass
     eclass_shared.set_operands([op1.results[0], op2.results[0], op1.results[0]])
@@ -691,13 +709,13 @@ def test_repair_merges_duplicate_parents():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
-        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v0 = test.TestPureOp(result_types=(i32,)).results[0]
 
     eclass_c = ematch_funcs.get_or_create_class(interpreter, v0)
 
     with ImplicitBuilder(block):
-        op1 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
-        op2 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
+        op1 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
+        op2 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
 
     eclass_a = ematch_funcs.get_or_create_class(interpreter, op1.results[0])
     eclass_b = ematch_funcs.get_or_create_class(interpreter, op2.results[0])
