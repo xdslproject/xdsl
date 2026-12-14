@@ -288,6 +288,11 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return empty_tensor_to_alloc_tensor.EmptyTensorToAllocTensorPass
 
+    def get_ematch_saturate():
+        from xdsl.transforms import ematch_saturate
+
+        return ematch_saturate.EmatchSaturatePass
+
     def get_equivalence_extract():
         from xdsl.transforms import equivalence_extract
 
@@ -745,6 +750,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "distribute-stencil": get_distribute_stencil,
         "dmp-to-mpi": get_dmp_to_mpi,
         "empty-tensor-to-alloc-tensor": get_empty_tensor_to_alloc_tensor,
+        "ematch-saturate": get_ematch_saturate,
         "eqsat-create-eclasses": get_eqsat_create_eclasses,
         "eqsat-serialize-egraph": get_eqsat_serialize_egraph,
         "equivalence-extract": get_equivalence_extract,
