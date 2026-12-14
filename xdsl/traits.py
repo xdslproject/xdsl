@@ -315,9 +315,8 @@ class IsolatedFromAbove(OpTrait):
                 user = use.operation
                 if not op.is_ancestor(user) or user is op:
                     raise VerifyException(
-                        f"Operation using value defined in an IsolatedFromAbove "
-                        f"operation from outside of it: {user.name} uses a value "
-                        f"defined in {op.name}"
+                        f"{user.name} uses a value defined inside {op.name} but "
+                        "is not inside it"
                     )
 
 

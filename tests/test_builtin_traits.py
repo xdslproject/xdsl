@@ -537,8 +537,8 @@ def test_isolated_from_above():
 
 def test_isolated_from_above_users_outside():
     illegal_user_message = (
-        "Operation using value defined in an IsolatedFromAbove operation from "
-        "outside of it: arith.addi uses a value defined in test.isolated_from_above"
+        "arith.addi uses a value defined inside test.isolated_from_above but is "
+        "not inside it"
     )
 
     # A result used by an operation that was never inserted anywhere
