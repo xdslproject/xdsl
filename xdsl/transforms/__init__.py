@@ -288,6 +288,11 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return empty_tensor_to_alloc_tensor.EmptyTensorToAllocTensorPass
 
+    def get_equivalence_extract():
+        from xdsl.transforms import equivalence_extract
+
+        return equivalence_extract.EquivalenceExtractPass
+
     def get_equivalence_graph_size():
         from xdsl.transforms import equivalence_graph_size
 
@@ -742,6 +747,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "empty-tensor-to-alloc-tensor": get_empty_tensor_to_alloc_tensor,
         "eqsat-create-eclasses": get_eqsat_create_eclasses,
         "eqsat-serialize-egraph": get_eqsat_serialize_egraph,
+        "equivalence-extract": get_equivalence_extract,
         "equivalence-graph-size": get_equivalence_graph_size,
         "equivalence-insert-graph": get_equivalence_insert_graph,
         "equivalence-restore-invariants": get_equivalence_restore_invariants,
