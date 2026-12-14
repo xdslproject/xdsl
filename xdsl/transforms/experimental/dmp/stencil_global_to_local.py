@@ -4,6 +4,11 @@ from dataclasses import dataclass
 from math import prod
 from typing import ClassVar, cast
 
+from xdsl.analysis.dataflow import ChangeResult, DataFlowSolver, ProgramPoint
+from xdsl.analysis.sparse_analysis import (
+    PropagatingLattice,
+    SparseBackwardDataFlowAnalysis,
+)
 from xdsl.context import Context
 from xdsl.dialects import arith, builtin, func, memref, mpi, printf, scf, stencil
 from xdsl.dialects.builtin import ContainerType
@@ -595,30 +600,91 @@ def _add_offsets(a: _Offset, b: _Offset) -> _Offset:
     return tuple(x + y for x, y in zip(a, b, strict=True))
 
 
-def _read_offsets(value: SSAValue, cache: dict[SSAValue, set[_Offset]]) -> set[_Offset]:
+class ReadOffsets(PropagatingLattice):
     """
-    The offsets, relative to the points the program computes, at which `value` is
+    The offsets, relative to the points the program computes, at which a value is
     read, following chains of `stencil.apply` operations.
+
+    The lattice is the powerset of offsets ordered by inclusion, starting from the
+    empty set. `meet` takes the union, as backward propagation only ever adds the
+    reads of new users.
     """
-    if value in cache:
-        return cache[value]
-    offsets = set[_Offset]()
-    for use in value.uses:
-        op = use.operation
-        if isinstance(op, stencil.ApplyOp) and use.index < len(op.args):
-            reach = set[_Offset]().union(*(_read_offsets(r, cache) for r in op.res))
-            offsets.update(
-                _add_offsets(a, r)
-                for a in op.get_access_offsets(use.index)
-                for r in reach or {()}
-            )
+
+    offsets: frozenset[_Offset]
+
+    def __init__(self, anchor: SSAValue):
+        super().__init__(anchor)
+        self.offsets = frozenset()
+
+    def add(self, offsets: Iterable[_Offset]) -> ChangeResult:
+        new_offsets = self.offsets.union(offsets)
+        if new_offsets == self.offsets:
+            return ChangeResult.NO_CHANGE
+        self.offsets = new_offsets
+        return ChangeResult.CHANGE
+
+    def meet(self, other: "ReadOffsets") -> ChangeResult:
+        return self.add(other.offsets)
+
+    def join(self, other: "ReadOffsets") -> ChangeResult:
+        new_offsets = self.offsets & other.offsets
+        if new_offsets == self.offsets:
+            return ChangeResult.NO_CHANGE
+        self.offsets = new_offsets
+        return ChangeResult.CHANGE
+
+    def __str__(self) -> str:
+        return str(sorted(self.offsets))
+
+
+class ReadOffsetsAnalysis(SparseBackwardDataFlowAnalysis[ReadOffsets]):
+    """
+    Backward sparse analysis that collects, for every value, the offsets at which it
+    is read.
+    """
+
+    def __init__(self, solver: DataFlowSolver):
+        super().__init__(solver, ReadOffsets)
+
+    def visit_operation(self, op: Operation) -> None:
+        # The base class refuses operations with regions, but the transfer function
+        # of `stencil.apply` only needs the accesses in its body, which
+        # `get_access_offsets` collects. Other operations with regions are
+        # handled through their operands and results, like any other operation.
+        if not op.operands:
+            return
+        point = ProgramPoint.before(op)
+        operand_lattices = [self.get_lattice_element(o) for o in op.operands]
+        result_lattices = [self.get_lattice_element_for(point, r) for r in op.results]
+        self.visit_operation_impl(op, operand_lattices, result_lattices)
+
+    def visit_operation_impl(
+        self,
+        op: Operation,
+        operand_lattices: list[ReadOffsets],
+        result_lattices: list[ReadOffsets],
+    ) -> None:
+        reach = frozenset[_Offset]().union(*(r.offsets for r in result_lattices))
+        if isinstance(op, stencil.ApplyOp):
+            for index, lattice in enumerate(operand_lattices[: len(op.args)]):
+                self.propagate_if_changed(
+                    lattice,
+                    lattice.add(
+                        _add_offsets(a, r)
+                        for a in op.get_access_offsets(index)
+                        for r in reach or {()}
+                    ),
+                )
         elif op.results:
             # e.g. stencil.buffer or stencil.combine: read where their results are read
-            offsets.update(*(_read_offsets(r, cache) for r in op.results))
+            for lattice in operand_lattices:
+                self.propagate_if_changed(lattice, lattice.add(reach))
         else:
-            offsets.add(())
-    cache[value] = offsets
-    return offsets
+            for lattice in operand_lattices:
+                self.propagate_if_changed(lattice, lattice.add({()}))
+
+    def set_to_exit_state(self, lattice: ReadOffsets) -> None:
+        self.propagate_if_changed(lattice, lattice.add({()}))
 
 
 def _check_no_diagonal_reads(
@@ -637,11 +703,16 @@ def _check_no_diagonal_reads(
     )
     if len(split_dims) < 2:
         return
-    cache: dict[SSAValue, set[_Offset]] = {}
+    solver = DataFlowSolver(Context())
+    solver.load(ReadOffsetsAnalysis)
+    solver.initialize_and_run(module)
     for load in module.walk():
         if not isinstance(load, stencil.LoadOp):
             continue
-        for offset in sorted(_read_offsets(load.res, cache)):
+        lattice = solver.lookup_state(load.res, ReadOffsets)
+        if lattice is None:
+            continue
+        for offset in sorted(lattice.offsets):
             if sum(d < len(offset) and offset[d] != 0 for d in split_dims) >= 2:
                 raise PassFailedException(
                     "Cannot distribute a stencil that reads the diagonal neighbour "
