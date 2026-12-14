@@ -9,8 +9,8 @@ from xdsl.backend.riscv.register_allocation import RegisterAllocatorLivenessBloc
 from xdsl.backend.riscv.register_stack import RiscvRegisterStack
 from xdsl.builder import ImplicitBuilder
 from xdsl.dialects import riscv, riscv_scf, test
-from xdsl.dialects.builtin import IntegerAttr
-from xdsl.dialects.riscv.attrs import I12, i12
+from xdsl.dialects.builtin import IntegerAttr, IntegerType, Signedness
+from xdsl.dialects.riscv.attrs import I12
 from xdsl.traits import (
     EffectInstance,
     MemoryEffect,
@@ -20,6 +20,8 @@ from xdsl.traits import (
     get_effects,
 )
 from xdsl.utils.test_value import create_ssa_value
+
+i12: I12 = IntegerType(12, Signedness.SIGNLESS)
 
 
 @pytest.mark.parametrize("loop_cls", [riscv_scf.ForOp, riscv_scf.RofOp])
