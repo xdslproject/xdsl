@@ -230,6 +230,11 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return convert_vector_to_ptr.ConvertVectorToPtrPass
 
+    def get_convert_vector_to_riscv_snitch():
+        from xdsl.backend.riscv.lowering import convert_vector_to_riscv_snitch
+
+        return convert_vector_to_riscv_snitch.ConvertVectorToRiscvSnitchPass
+
     def get_convert_vector_to_x86():
         from xdsl.backend.x86.lowering import convert_vector_to_x86
 
@@ -730,6 +735,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "convert-stencil-to-ll-mlir": get_convert_stencil_to_ll_mlir,
         "convert-varith-to-arith": get_convert_varith_to_arith,
         "convert-vector-to-ptr": get_convert_vector_to_ptr,
+        "convert-vector-to-riscv-snitch": get_convert_vector_to_riscv_snitch,
         "convert-vector-to-x86": get_convert_vector_to_x86,
         "convert-x86-scf-to-x86": get_convert_x86_scf_to_x86,
         "jax-use-donated-arguments": get_jax_use_donated_arguments,

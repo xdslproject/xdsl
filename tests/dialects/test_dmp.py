@@ -118,3 +118,54 @@ def test_decomp_with_overflow():
 
     assert ex_nx_1.neighbor == (-1, 0, 0)
     assert ex_nx_2.neighbor == (-2, 0, 0)
+
+
+def test_decomp_with_overflow_partial_slice():
+    """The outer exchange with a far neighbour sends only the closest cells."""
+    shape = ShapeAttr.from_index_attrs(
+        (-3,),  # buff lb
+        (0,),  # core lb
+        (2,),  # core ub
+        (5,),  # buff ub
+    )
+
+    exchanges = tuple(flat_face_exchanges(shape, 0))
+    assert len(exchanges) == 4
+
+    ex_px_1, ex_px_2, ex_nx_1, ex_nx_2 = exchanges
+
+    # The first exchange covers the whole core and sends both of its cells.
+    assert ex_px_1.offset == (2,)
+    assert ex_px_1.size == (2,)
+    assert ex_px_1.source_offset == (-2,)
+    assert ex_px_1.neighbor == (1,)
+
+    # The second exchange is partial: it must send the cell nearest the
+    # neighbour, not the cell right after it.
+    assert ex_px_2.offset == (4,)
+    assert ex_px_2.size == (1,)
+    assert ex_px_2.source_offset == (-3,)
+    assert ex_px_2.neighbor == (2,)
+
+    assert ex_nx_1.offset == (-2,)
+    assert ex_nx_1.size == (2,)
+    assert ex_nx_1.source_offset == (2,)
+    assert ex_nx_1.neighbor == (-1,)
+
+    assert ex_nx_2.offset == (-3,)
+    assert ex_nx_2.size == (1,)
+    assert ex_nx_2.source_offset == (3,)
+    assert ex_nx_2.neighbor == (-2,)
+
+
+def test_exchange_from_points_defaults_core_size():
+    """Without a core size, a slice is assumed to span the whole core."""
+    ex = ExchangeDeclarationAttr.from_points(((2, 3), (1, 4)), dim=0, dir_sign=1)
+    assert ex.size == (1, 3)
+    assert ex.source_offset == (-1, 0)
+
+    # Further neighbours move by one full slice, as before this change.
+    ex_far = ExchangeDeclarationAttr.from_points(
+        ((2, 3), (1, 4)), dim=0, dir_sign=1, neighbor_offset=2
+    )
+    assert ex_far.source_offset == (-2, 0)

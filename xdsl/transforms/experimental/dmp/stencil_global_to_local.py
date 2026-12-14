@@ -19,6 +19,7 @@ from xdsl.pattern_rewriter import (
 )
 from xdsl.rewriter import InsertPoint, Rewriter
 from xdsl.transforms.experimental.convert_stencil_to_ll_mlir import StencilToMemRefType
+from xdsl.utils.exceptions import PassFailedException
 
 _rank_dtype = builtin.i32
 
@@ -467,6 +468,13 @@ class MpiLoopInvariantCodeMotion:
 
         # check that we "ascended"
         if base == op:
+            # an mpi.init at function level stays where it is, but only the
+            # first one of each function is kept
+            if isinstance(op, mpi.InitOp):
+                if parent in self.has_init:
+                    rewriter.erase_op(op)
+                else:
+                    self.has_init.add(parent)
             return
 
         if not can_loop_invariant_code_move(op):
@@ -619,6 +627,20 @@ class DistributeStencilPass(DmpDecompositionPass):
         if self.strategy not in self.STRATEGIES:
             raise ValueError(f"Unknown strategy: {self.strategy}")
         strategy = self.STRATEGIES[self.strategy](self.slices)
+
+        if self.restrict_domain:
+            sliced_dims = tuple(
+                dim for dim, count in enumerate(self.slices) if count > 1
+            )
+            for child_op in op.walk():
+                if not isinstance(child_op, stencil.IndexOp | stencil.CombineOp):
+                    continue
+                dim = child_op.dim.value.data
+                if dim in sliced_dims:
+                    raise PassFailedException(
+                        f"distribute-stencil does not support {child_op.name} "
+                        f"along sliced dimension {dim}"
+                    )
 
         rewrites: list[RewritePattern] = [
             AddHaloExchangeOps(strategy),

@@ -56,6 +56,22 @@ def _get_module_wrapper(op: Operation) -> csl_wrapper.ModuleOp | None:
     return None
 
 
+_STENCIL_COMMS_PARAMS_TYPE = csl.ComptimeStructType(
+    {
+        f"{d}{f}": ty
+        for f, ty in (
+            ("Route", csl.ComptimeStructType()),
+            ("PatternId", IntegerType(16)),
+            ("SenderCount", IntegerType(16)),
+        )
+        for d in ("east", "west", "south", "north")
+    }
+)
+"""
+Fields of the struct returned by `routes.csl`'s `computeAllRoutes`
+"""
+
+
 @dataclass(frozen=True)
 class ConvertStencilFuncToModuleWrappedPattern(RewritePattern):
     """
@@ -318,7 +334,7 @@ class ConvertStencilFuncToModuleWrappedPattern(RewritePattern):
             # set up program param `stencil_comms_params`
             all_routes = csl.MemberCallOp(
                 "computeAllRoutes",
-                csl.ComptimeStructType(),
+                _STENCIL_COMMS_PARAMS_TYPE,
                 routes,
                 params=[
                     param_x,

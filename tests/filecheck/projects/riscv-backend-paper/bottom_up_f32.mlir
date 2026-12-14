@@ -203,3 +203,38 @@ func.func public @pooling_nchw_max_d1_s2_3x3(
 // CHECK-NEXT:      vfmax.s ft1, ft0, ft3
 // CHECK-NEXT:      csrrci zero, 1984, 1                         # SSR disable
 // CHECK-NEXT:      ret
+
+// Broadcast a runtime scalar into both f32 lanes before 16 eight-byte stream writes.
+func.func public @sfill(%value: f32, %out: memref<4x8xf32>) {
+  linalg.generic {
+    indexing_maps = [
+      affine_map<(d0, d1) -> ()>,
+      affine_map<(d0, d1) -> (d0, d1)>
+    ],
+    iterator_types = ["parallel", "parallel"]
+  } ins(%value : f32) outs(%out : memref<4x8xf32>) {
+  ^bb0(%in: f32, %unused: f32):
+    linalg.yield %in : f32
+  }
+  func.return
+}
+
+// CHECK-NEXT:  # Regalloc stats: {"preallocated_float": ["fa0", "ft0"], "preallocated_int": ["a0", "zero"], "excluded_float": ["ft0", "ft1", "ft2"], "excluded_int": [], "allocated_float": ["fa0", "ft0", "ft3"], "allocated_int": ["a0", "t0", "t1", "zero"]}
+// CHECK-NEXT:  .globl sfill
+// CHECK-NEXT:  .p2align 2
+// CHECK-NEXT:  sfill:
+// CHECK-NEXT:      fmv.s ft3, fa0
+// CHECK-NEXT:      mv t0, a0
+// CHECK-NEXT:      vfcpka.s.s ft3, ft3, ft3
+// CHECK-NEXT:      li t1, 15
+// CHECK-NEXT:      scfgwi t1, 64                                # dm 0 dim 0 bound
+// CHECK-NEXT:      li t1, 8
+// CHECK-NEXT:      scfgwi t1, 192                               # dm 0 dim 0 stride
+// CHECK-NEXT:      scfgwi zero, 32                              # dm 0 repeat
+// CHECK-NEXT:      scfgwi t0, 896                               # dm 0 dim 0 destination
+// CHECK-NEXT:      csrrsi zero, 1984, 1                         # SSR enable
+// CHECK-NEXT:      li t0, 15
+// CHECK-NEXT:      frep.o t0, 1, 0, 0
+// CHECK-NEXT:      fmv.d ft0, ft3
+// CHECK-NEXT:      csrrci zero, 1984, 1                         # SSR disable
+// CHECK-NEXT:      ret

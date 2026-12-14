@@ -1,3 +1,4 @@
+import re
 from enum import Enum, auto
 
 import pytest
@@ -504,6 +505,14 @@ def test_prefixed_ident_fail(text: str):
     assert_token_fail("%" + text)
     assert_token_fail("^" + text)
     assert_token_fail("!" + text)
+
+
+@pytest.mark.parametrize("prefix", ["#", "%", "^", "!"])
+def test_prefixed_ident_fail_message(prefix: str):
+    with pytest.raises(
+        ParseError, match=re.escape(f"Expected suffix identifier after {prefix}")
+    ):
+        get_token(prefix)
 
 
 @pytest.mark.parametrize(

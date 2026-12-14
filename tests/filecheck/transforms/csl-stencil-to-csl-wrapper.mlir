@@ -37,7 +37,7 @@ func.func @gauss_seidel(%a: !stencil.field<[-1,1023]x[-1,511]xtensor<512xf32>>, 
 // CHECK-NEXT: ^bb0(%0: i16, %1: i16, %2: i16, %3: i16, %4: i16, %5: i16, %6: i16, %7: i16, %8: i16):
 // CHECK-NEXT:   %9 = "csl_wrapper.import"(%2, %3) <{module = "<memcpy/get_params>", fields = ["width", "height"]}> : (i16, i16) -> !csl.imported_module
 // CHECK-NEXT:   %10 = "csl_wrapper.import"(%5, %2, %3) <{module = "routes.csl", fields = ["pattern", "peWidth", "peHeight"]}> : (i16, i16, i16) -> !csl.imported_module
-// CHECK-NEXT:   %11 = "csl.member_call"(%10, %0, %1, %2, %3, %5) <{field = "computeAllRoutes"}> : (!csl.imported_module, i16, i16, i16, i16, i16) -> !csl.comptime_struct
+// CHECK-NEXT:   %11 = "csl.member_call"(%10, %0, %1, %2, %3, %5) <{field = "computeAllRoutes"}> : (!csl.imported_module, i16, i16, i16, i16, i16) -> !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>
 // CHECK-NEXT:   %12 = "csl.member_call"(%9, %0) <{field = "get_params"}> : (!csl.imported_module, i16) -> !csl.comptime_struct
 // CHECK-NEXT:   %13 = arith.constant 1 : i16
 // CHECK-NEXT:   %14 = arith.subi %5, %13 : i16
@@ -50,11 +50,11 @@ func.func @gauss_seidel(%a: !stencil.field<[-1,1023]x[-1,511]xtensor<512xf32>>, 
 // CHECK-NEXT:   %21 = arith.ori %17, %18 : i1
 // CHECK-NEXT:   %22 = arith.ori %21, %19 : i1
 // CHECK-NEXT:   %23 = arith.ori %22, %20 : i1
-// CHECK-NEXT:   "csl_wrapper.yield"(%12, %11, %23) <{fields = ["memcpy_params", "stencil_comms_params", "isBorderRegionPE"]}> : (!csl.comptime_struct, !csl.comptime_struct, i1) -> ()
+// CHECK-NEXT:   "csl_wrapper.yield"(%12, %11, %23) <{fields = ["memcpy_params", "stencil_comms_params", "isBorderRegionPE"]}> : (!csl.comptime_struct, !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>, i1) -> ()
 // CHECK-NEXT: }, {
-// CHECK-NEXT: ^bb0(%24: i16, %25: i16, %26: i16, %27: i16, %28: i16, %29: i16, %30: i16, %memcpy_params: !csl.comptime_struct, %stencil_comms_params: !csl.comptime_struct, %isBorderRegionPE: i1):
+// CHECK-NEXT: ^bb0(%24: i16, %25: i16, %26: i16, %27: i16, %28: i16, %29: i16, %30: i16, %memcpy_params: !csl.comptime_struct, %stencil_comms_params: !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>, %isBorderRegionPE: i1):
 // CHECK-NEXT:   %31 = "csl_wrapper.import"(%memcpy_params) <{module = "<memcpy/memcpy>", fields = [""]}> : (!csl.comptime_struct) -> !csl.imported_module
-// CHECK-NEXT:   %32 = "csl_wrapper.import"(%27, %29, %stencil_comms_params) <{module = "stencil_comms.csl", fields = ["pattern", "chunkSize", ""]}> : (i16, i16, !csl.comptime_struct) -> !csl.imported_module
+// CHECK-NEXT:   %32 = "csl_wrapper.import"(%27, %29, %stencil_comms_params) <{module = "stencil_comms.csl", fields = ["pattern", "chunkSize", ""]}> : (i16, i16, !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>) -> !csl.imported_module
 // CHECK-NEXT:   %33 = memref.alloc() : memref<512xf32>
 // CHECK-NEXT:   %34 = memref.alloc() : memref<512xf32>
 // CHECK-NEXT:   %c = memref.alloc() : memref<255xf32>
@@ -131,7 +131,7 @@ func.func private @timer_end(f64) -> f64
 // CHECK-NEXT: ^bb0(%41: i16, %42: i16, %43: i16, %44: i16, %45: i16, %46: i16, %47: i16, %48: i16, %49: i16):
 // CHECK-NEXT:   %50 = "csl_wrapper.import"(%43, %44) <{module = "<memcpy/get_params>", fields = ["width", "height"]}> : (i16, i16) -> !csl.imported_module
 // CHECK-NEXT:   %51 = "csl_wrapper.import"(%46, %43, %44) <{module = "routes.csl", fields = ["pattern", "peWidth", "peHeight"]}> : (i16, i16, i16) -> !csl.imported_module
-// CHECK-NEXT:   %52 = "csl.member_call"(%51, %41, %42, %43, %44, %46) <{field = "computeAllRoutes"}> : (!csl.imported_module, i16, i16, i16, i16, i16) -> !csl.comptime_struct
+// CHECK-NEXT:   %52 = "csl.member_call"(%51, %41, %42, %43, %44, %46) <{field = "computeAllRoutes"}> : (!csl.imported_module, i16, i16, i16, i16, i16) -> !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>
 // CHECK-NEXT:   %53 = "csl.member_call"(%50, %41) <{field = "get_params"}> : (!csl.imported_module, i16) -> !csl.comptime_struct
 // CHECK-NEXT:   %54 = arith.constant 1 : i16
 // CHECK-NEXT:   %55 = arith.subi %46, %54 : i16
@@ -144,11 +144,11 @@ func.func private @timer_end(f64) -> f64
 // CHECK-NEXT:   %62 = arith.ori %58, %59 : i1
 // CHECK-NEXT:   %63 = arith.ori %62, %60 : i1
 // CHECK-NEXT:   %64 = arith.ori %63, %61 : i1
-// CHECK-NEXT:   "csl_wrapper.yield"(%53, %52, %64) <{fields = ["memcpy_params", "stencil_comms_params", "isBorderRegionPE"]}> : (!csl.comptime_struct, !csl.comptime_struct, i1) -> ()
+// CHECK-NEXT:   "csl_wrapper.yield"(%53, %52, %64) <{fields = ["memcpy_params", "stencil_comms_params", "isBorderRegionPE"]}> : (!csl.comptime_struct, !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>, i1) -> ()
 // CHECK-NEXT: }, {
-// CHECK-NEXT: ^bb0(%65: i16, %66: i16, %67: i16, %68: i16, %69: i16, %70: i16, %71: i16, %memcpy_params_1: !csl.comptime_struct, %stencil_comms_params_1: !csl.comptime_struct, %isBorderRegionPE_1: i1):
+// CHECK-NEXT: ^bb0(%65: i16, %66: i16, %67: i16, %68: i16, %69: i16, %70: i16, %71: i16, %memcpy_params_1: !csl.comptime_struct, %stencil_comms_params_1: !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>, %isBorderRegionPE_1: i1):
 // CHECK-NEXT:   %72 = "csl_wrapper.import"(%memcpy_params_1) <{module = "<memcpy/memcpy>", fields = [""]}> : (!csl.comptime_struct) -> !csl.imported_module
-// CHECK-NEXT:   %73 = "csl_wrapper.import"(%68, %70, %stencil_comms_params_1) <{module = "stencil_comms.csl", fields = ["pattern", "chunkSize", ""]}> : (i16, i16, !csl.comptime_struct) -> !csl.imported_module
+// CHECK-NEXT:   %73 = "csl_wrapper.import"(%68, %70, %stencil_comms_params_1) <{module = "stencil_comms.csl", fields = ["pattern", "chunkSize", ""]}> : (i16, i16, !csl.comptime_struct<{eastRoute = !csl.comptime_struct, westRoute = !csl.comptime_struct, southRoute = !csl.comptime_struct, northRoute = !csl.comptime_struct, eastPatternId = i16, westPatternId = i16, southPatternId = i16, northPatternId = i16, eastSenderCount = i16, westSenderCount = i16, southSenderCount = i16, northSenderCount = i16}>) -> !csl.imported_module
 // CHECK-NEXT:   %in = memref.alloc() : memref<512xf32>
 // CHECK-NEXT:   %arg1 = memref.alloc() : memref<512xf32>
 // CHECK-NEXT:   %timers = memref.alloc() : memref<6xui16>

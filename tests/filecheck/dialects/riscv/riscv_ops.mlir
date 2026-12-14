@@ -650,11 +650,11 @@
 // CHECK-GENERIC-NEXT:      %fcvt_s_w = "riscv.fcvt.s.w"(%0) : (!riscv.reg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:      %fcvt_s_wu = "riscv.fcvt.s.wu"(%0) : (!riscv.reg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:      %fmv_w_x = "riscv.fmv.w.x"(%0) : (!riscv.reg) -> !riscv.freg
-// CHECK-GENERIC-NEXT:      %flw = "riscv.flw"(%0) <{immediate = 1 : i12}> : (!riscv.reg) -> !riscv.freg
+// CHECK-GENERIC-NEXT:      %flw = "riscv.flw"(%0) <{immediate = 1 : si12}> : (!riscv.reg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:      %flw_lo = "riscv.flw"(%0) <{immediate = "%lo(label)"}> : (!riscv.reg) -> !riscv.freg
-// CHECK-GENERIC-NEXT:      "riscv.fsw"(%0, %f0) <{immediate = 1 : i12}> : (!riscv.reg, !riscv.freg) -> ()
-// CHECK-GENERIC-NEXT:      %fld = "riscv.fld"(%0) <{immediate = 1 : i12}> : (!riscv.reg) -> !riscv.freg
-// CHECK-GENERIC-NEXT:      "riscv.fsd"(%0, %f0) <{immediate = 1 : i12}> : (!riscv.reg, !riscv.freg) -> ()
+// CHECK-GENERIC-NEXT:      "riscv.fsw"(%0, %f0) <{immediate = 1 : si12}> : (!riscv.reg, !riscv.freg) -> ()
+// CHECK-GENERIC-NEXT:      %fld = "riscv.fld"(%0) <{immediate = 1 : si12}> : (!riscv.reg) -> !riscv.freg
+// CHECK-GENERIC-NEXT:      "riscv.fsd"(%0, %f0) <{immediate = 1 : si12}> : (!riscv.reg, !riscv.freg) -> ()
 // CHECK-GENERIC-NEXT:      %fmv_d = "riscv.fmv.d"(%f0) : (!riscv.freg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:      %vfadd_s = "riscv.vfadd.s"(%f0, %f1) : (!riscv.freg, !riscv.freg) -> !riscv.freg
 // CHECK-GENERIC-NEXT:      %vfmul_s = "riscv.vfmul.s"(%f0, %f1) : (!riscv.freg, !riscv.freg) -> !riscv.freg

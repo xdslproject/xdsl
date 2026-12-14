@@ -57,6 +57,39 @@
 // CHECK-NEXT:    "test.op"(%apply_res_4) : (index) -> ()
 "test.op"(%apply_res) : (index) -> ()
 
+// CHECK-NEXT:    %mod_dim = "test.op"() : () -> index
+// CHECK-NEXT:    %mod_res = arith.constant 4 : index
+// CHECK-NEXT:    %mod_res_1 = arith.remsi %mod_dim, %mod_res : index
+// CHECK-NEXT:    %mod_res_2 = arith.constant 0 : index
+// CHECK-NEXT:    %mod_res_3 = arith.cmpi slt, %mod_res_1, %mod_res_2 : index
+// CHECK-NEXT:    %mod_res_4 = arith.addi %mod_res_1, %mod_res : index
+// CHECK-NEXT:    %mod_res_5 = arith.select %mod_res_3, %mod_res_4, %mod_res_1 : index
+%mod_dim = "test.op"() : () -> index
+%mod_res = affine.apply affine_map<(d0) -> (d0 mod 4)> (%mod_dim)
+
+// CHECK-NEXT:    "test.op"(%mod_res_5) : (index) -> ()
+"test.op"(%mod_res) : (index) -> ()
+
+// CHECK-NEXT:    %lb, %ub, %sym, %mi = "test.op"() : () -> (index, index, index, memref<10xindex>)
+// CHECK-NEXT:    %{{.*}} = arith.constant 2 : index
+// CHECK-NEXT:    %[[UB:.*]] = arith.addi %ub, %{{.*}} : index
+// CHECK-NEXT:    %[[STEP:.*]] = arith.constant 1 : index
+// CHECK-NEXT:    scf.for %i = %lb to %[[UB]] step %[[STEP]] {
+// CHECK-NEXT:      %[[C3:.*]] = arith.constant 3 : index
+// CHECK-NEXT:      %[[MUL:.*]] = arith.muli %sym, %[[C3]] : index
+// CHECK-NEXT:      %[[IDX:.*]] = arith.addi %i, %[[MUL]] : index
+// CHECK-NEXT:      memref.store %i, %mi[%[[IDX]]] : memref<10xindex>
+// CHECK-NEXT:      %[[LDIDX:.*]] = arith.addi %i, %sym : index
+// CHECK-NEXT:      %ld = memref.load %mi[%[[LDIDX]]] : memref<10xindex>
+// CHECK-NEXT:      "test.op"(%ld) : (index) -> ()
+// CHECK-NEXT:    }
+%lb, %ub, %sym, %mi = "test.op"() : () -> (index, index, index, memref<10xindex>)
+affine.for %i = %lb to affine_map<(d0) -> (d0 + 2)>(%ub) {
+  "affine.store"(%i, %mi, %i, %sym) <{"map" = affine_map<(d0)[s0] -> (d0 + s0 * 3)>}> : (index, memref<10xindex>, index, index) -> ()
+  %ld = "affine.load"(%mi, %i, %sym) <{"map" = affine_map<(d0)[s0] -> (d0 + s0)>}> : (memref<10xindex>, index, index) -> index
+  "test.op"(%ld) : (index) -> ()
+}
+
 // CHECK-NEXT:  }
 
 // CHECK-NOT: "affine.

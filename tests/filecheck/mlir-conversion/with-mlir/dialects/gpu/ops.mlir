@@ -68,6 +68,16 @@
                 %final = "arith.muli"(%sum, %dev) : (i32, i32) -> i32
                 "gpu.terminator"() : () -> ()
             }) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0>} : (index, index, index, index, index, index) -> ()
+            "gpu.launch"(%one, %one, %one, %one, %one, %one, %one, %one, %one) ({
+            ^bb0(%bx : index, %by : index, %bz : index,
+                %tx : index, %ty : index, %tz : index,
+                %num_bx : index, %num_by : index, %num_bz : index,
+                %num_tx : index, %num_ty : index, %num_tz : index,
+                %cx : index, %cy : index, %cz : index,
+                %num_cx : index, %num_cy : index, %num_cz : index):
+                %cluster_sum = "arith.addi"(%cx, %num_cx) : (index, index) -> index
+                "gpu.terminator"() : () -> ()
+            }) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>} : (index, index, index, index, index, index, index, index, index) -> ()
             "gpu.launch_func"(%n, %n, %n, %n, %n, %n, %one, %one, %one, %dev, %n) {operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>, "kernel" = @gpu::@foo} : (index, index, index, index, index, index, index, index, index, i32, index) -> ()
 
             "func.return"() : () -> ()
@@ -146,6 +156,16 @@
 // CHECK-NEXT:                 %{{.*}} = "arith.muli"(%{{.*}}, %{{.*}}) <{overflowFlags = #arith.overflow<none>}> : (i32, i32) -> i32
 // CHECK-NEXT:                 "gpu.terminator"() : () -> ()
 // CHECK-NEXT:             }) : (index, index, index, index, index, index) -> ()
+// CHECK-NEXT:             "gpu.launch"(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) <{operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>}> ({
+// CHECK-NEXT:             ^{{\S+}}(%{{\S+}}: index, %{{\S+}}: index, %{{\S+}}: index,
+// CHECK-SAME:                 %{{\S+}}: index, %{{\S+}}: index, %{{\S+}}: index,
+// CHECK-SAME:                 %{{\S+}}: index, %{{\S+}}: index, %{{\S+}}: index,
+// CHECK-SAME:                 %{{\S+}}: index, %{{\S+}}: index, %{{\S+}}: index,
+// CHECK-SAME:                 %[[CX:\S+]]: index, %{{\S+}}: index, %{{\S+}}: index,
+// CHECK-SAME:                 %[[NUM_CX:\S+]]: index, %{{\S+}}: index, %{{\S+}}: index):
+// CHECK-NEXT:                 %{{.*}} = "arith.addi"(%[[CX]], %[[NUM_CX]]) <{overflowFlags = #arith.overflow<none>}> : (index, index) -> index
+// CHECK-NEXT:                 "gpu.terminator"() : () -> ()
+// CHECK-NEXT:             }) : (index, index, index, index, index, index, index, index, index) -> ()
 // CHECK-NEXT:             "gpu.launch_func"(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) <{kernel = @gpu::@foo, operandSegmentSizes = array<i32: 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0>}> : (index, index, index, index, index, index, index, index, index, i32, index) -> ()
 
 // CHECK-NEXT:             "func.return"() : () -> ()
