@@ -41,13 +41,13 @@ class EmatchFunctions(InterpreterFunctions):
     """Used for hashconsing operations. When new operations are created, if they are identical to an existing operation,
     the existing operation is reused instead of creating a new one."""
 
-    eclass_union_find: DisjointSet[equivalence.AnyClassOp] = field(
-        default_factory=lambda: DisjointSet[equivalence.AnyClassOp]()
+    eclass_union_find: DisjointSet[equivalence.ClassOp] = field(
+        default_factory=lambda: DisjointSet[equivalence.ClassOp]()
     )
     """Union-find structure tracking which e-classes are equivalent and should be merged."""
 
-    worklist: list[equivalence.AnyClassOp] = field(
-        default_factory=list[equivalence.AnyClassOp]
+    worklist: list[equivalence.ClassOp] = field(
+        default_factory=list[equivalence.ClassOp]
     )
     """Worklist of e-classes that need to be processed for matching."""
 
@@ -82,7 +82,7 @@ class EmatchFunctions(InterpreterFunctions):
 
         if isinstance(val, OpResult):
             defining_op = val.owner
-            if isinstance(defining_op, equivalence.AnyClassOp):
+            if isinstance(defining_op, equivalence.ClassOp):
                 return (tuple(defining_op.operands),)
 
         # Value is not an eclass result, return it as a single-element tuple
@@ -109,7 +109,7 @@ class EmatchFunctions(InterpreterFunctions):
 
         if isinstance(val, OpResult):
             defining_op = val.owner
-            if isinstance(defining_op, equivalence.AnyClassOp):
+            if isinstance(defining_op, equivalence.ClassOp):
                 return (defining_op.operands[0],)
 
         # Value is not an eclass result, return it as-is
@@ -138,7 +138,7 @@ class EmatchFunctions(InterpreterFunctions):
 
         if val.has_one_use():
             user = val.get_user_of_unique_use()
-            if isinstance(user, equivalence.AnyClassOp):
+            if isinstance(user, equivalence.ClassOp):
                 return (user.result,)
 
         return (val,)
@@ -165,7 +165,7 @@ class EmatchFunctions(InterpreterFunctions):
             if (
                 val is not None
                 and (unique_use := val.get_unique_use()) is not None
-                and isinstance(user := unique_use.operation, equivalence.AnyClassOp)
+                and isinstance(user := unique_use.operation, equivalence.ClassOp)
             )
             else val
             for val in vals
@@ -175,13 +175,13 @@ class EmatchFunctions(InterpreterFunctions):
 
     def get_or_create_class(
         self, interpreter: Interpreter, val: SSAValue
-    ) -> equivalence.AnyClassOp:
+    ) -> equivalence.ClassOp:
         """
         Get the equivalence class for a value, creating one if it doesn't exist.
         """
         if isinstance(val, OpResult):
             # If val is defined by a ClassOp, return it
-            if isinstance(val.owner, equivalence.AnyClassOp):
+            if isinstance(val.owner, equivalence.ClassOp):
                 return val.owner
             insertpoint = InsertPoint.before(val.owner)
         else:
@@ -190,7 +190,7 @@ class EmatchFunctions(InterpreterFunctions):
 
         # If val has one use and it's a ClassOp, return it
         if (user := val.get_user_of_unique_use()) is not None:
-            if isinstance(user, equivalence.AnyClassOp):
+            if isinstance(user, equivalence.ClassOp):
                 return user
 
         # If the value is not part of an eclass yet, create one
@@ -210,8 +210,8 @@ class EmatchFunctions(InterpreterFunctions):
     def eclass_union(
         self,
         interpreter: Interpreter,
-        a: equivalence.AnyClassOp,
-        b: equivalence.AnyClassOp,
+        a: equivalence.ClassOp,
+        b: equivalence.ClassOp,
     ) -> bool:
         """
         Unions two eclasses, merging their operands and results.
@@ -228,23 +228,9 @@ class EmatchFunctions(InterpreterFunctions):
             b_lattice = analysis.get_lattice_element(b.result)
             a_lattice.meet(b_lattice)
 
-        if isinstance(a, equivalence.ConstantClassOp):
-            if isinstance(b, equivalence.ConstantClassOp):
-                assert a.value == b.value, (
-                    "Trying to union two different constant eclasses.",
-                )
-            to_keep, to_replace = a, b
-            self.eclass_union_find.union_left(to_keep, to_replace)
-        elif isinstance(b, equivalence.ConstantClassOp):
-            to_keep, to_replace = b, a
-            self.eclass_union_find.union_left(to_keep, to_replace)
-        else:
-            self.eclass_union_find.union(
-                a,
-                b,
-            )
-            to_keep = self.eclass_union_find.find(a)
-            to_replace = b if to_keep is a else a
+        self.eclass_union_find.union(a, b)
+        to_keep = self.eclass_union_find.find(a)
+        to_replace = b if to_keep is a else a
         # Operands need to be deduplicated because it can happen the same operand was
         # used by different parent eclasses after their children were merged:
         new_operands = OrderedSet(to_keep.operands)
@@ -349,7 +335,7 @@ class EmatchFunctions(InterpreterFunctions):
         self.known_ops[input_op] = input_op
         return (input_op,)
 
-    def repair(self, interpreter: Interpreter, eclass: equivalence.AnyClassOp):
+    def repair(self, interpreter: Interpreter, eclass: equivalence.ClassOp):
         """
         Repair an e-class by finding and merging duplicate parent operations.
 
@@ -377,7 +363,7 @@ class EmatchFunctions(InterpreterFunctions):
 
         for op1 in user_ops:
             # Skip eclass operations themselves
-            if isinstance(op1, equivalence.AnyClassOp):
+            if isinstance(op1, equivalence.ClassOp):
                 continue
 
             op2 = unique_parents.get(op1)
@@ -391,9 +377,7 @@ class EmatchFunctions(InterpreterFunctions):
         # Now perform all merges after we're done with the hash map
         for op1, op2 in to_merge:
             # Collect eclass pairs for ALL results before replacement
-            eclass_pairs: list[
-                tuple[equivalence.AnyClassOp, equivalence.AnyClassOp]
-            ] = []
+            eclass_pairs: list[tuple[equivalence.ClassOp, equivalence.ClassOp]] = []
             for res1, res2 in zip(op1.results, op2.results, strict=True):
                 eclass1 = self.get_or_create_class(interpreter, res1)
                 eclass2 = self.get_or_create_class(interpreter, res2)
@@ -415,7 +399,7 @@ class EmatchFunctions(InterpreterFunctions):
         # Update dataflow analysis for all parent operations
         eclass = self.eclass_union_find.find(eclass)
         for op in OrderedSet(use.operation for use in eclass.result.uses):
-            if isinstance(op, equivalence.AnyClassOp):
+            if isinstance(op, equivalence.ClassOp):
                 continue
 
             point = ProgramPoint.before(op)
@@ -445,7 +429,7 @@ class EmatchFunctions(InterpreterFunctions):
                         # Find the eclass for this result and add to worklist
                         if (op_use := op.results[0].first_use) is not None:
                             if isinstance(
-                                eclass_op := op_use.operation, equivalence.AnyClassOp
+                                eclass_op := op_use.operation, equivalence.ClassOp
                             ):
                                 self.worklist.append(eclass_op)
                         break  # Only need to add to worklist once per operation

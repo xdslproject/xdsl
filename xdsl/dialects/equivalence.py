@@ -11,8 +11,7 @@ from collections.abc import Sequence
 from typing import ClassVar
 
 from xdsl.dialects.builtin import IntAttr
-from xdsl.interfaces import HasFolderInterface
-from xdsl.ir import Attribute, Data, Dialect, OpResult, Region, SSAValue
+from xdsl.ir import Attribute, Data, Dialect, Region, SSAValue
 from xdsl.irdl import (
     AnyAttr,
     IRDLOperation,
@@ -22,7 +21,6 @@ from xdsl.irdl import (
     irdl_op_definition,
     lazy_traits_def,
     opt_prop_def,
-    prop_def,
     region_def,
     result_def,
     traits_def,
@@ -32,7 +30,6 @@ from xdsl.irdl import (
 from xdsl.parser import AttrParser
 from xdsl.printer import Printer
 from xdsl.traits import (
-    ConstantLike,
     HasParent,
     IsTerminator,
     Pure,
@@ -66,50 +63,9 @@ class CostAttr(Data[int]):
 
 
 @irdl_op_definition
-class ConstantClassOp(IRDLOperation, HasFolderInterface):
-    """
-    An e-class representing a known constant value.
-    For non-constant e-classes, use [ClassOp][xdsl.dialects.equivalence.ClassOp].
-    """
-
-    T: ClassVar = VarConstraint("T", AnyAttr())
-
-    irdl_options = (ParsePropInAttrDict(),)
-
-    name = "equivalence.const_class"
-
-    assembly_format = (
-        "$arguments ` ` `(` `constant` `=` $value `)` attr-dict `:` type($result)"
-    )
-    traits = traits_def(Pure(), ConstantLike())
-
-    arguments = var_operand_def(T)
-    result = result_def(T)
-    value = prop_def()
-    min_cost_index = opt_prop_def(IntAttr)
-
-    def fold(self) -> tuple[Attribute]:
-        return (self.value,)
-
-    def __init__(self, const_arg: OpResult):
-        if (value := ConstantLike.get_constant_value(const_arg)) is None:
-            raise DiagnosticException(
-                "The argument of a ConstantClass must be a `ConstantLike` operation implementing `HasFolderInterface`."
-            )
-
-        super().__init__(
-            operands=[const_arg],
-            result_types=[const_arg.type],
-            properties={"value": value},
-        )
-
-
-@irdl_op_definition
 class ClassOp(IRDLOperation):
     """
     An e-class representing a set of equivalent values.
-    E-classes that represent a constant value can instead
-    be represented by [ConstantClassOp][xdsl.dialects.equivalence.ConstantClassOp].
     """
 
     T: ClassVar = VarConstraint("T", AnyAttr())
@@ -164,13 +120,6 @@ class ClassOp(IRDLOperation):
                     )
 
 
-AnyClassOp = ClassOp | ConstantClassOp
-"""
-A type representing either a [regular e-class operation][xdsl.dialects.equivalence.ClassOp]
-or a [constant e-class operation][xdsl.dialects.equivalence.ConstantClassOp].
-"""
-
-
 @irdl_op_definition
 class GraphOp(IRDLOperation):
     name = "equivalence.graph"
@@ -213,7 +162,6 @@ Equivalence = Dialect(
     "equivalence",
     [
         ClassOp,
-        ConstantClassOp,
         YieldOp,
         GraphOp,
     ],

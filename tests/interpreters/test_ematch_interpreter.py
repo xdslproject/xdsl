@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass
 from typing import Any, Self, cast
 
@@ -11,8 +10,8 @@ from xdsl.analysis.sparse_analysis import (
     SparseForwardDataFlowAnalysis,
 )
 from xdsl.builder import ImplicitBuilder
-from xdsl.dialects import arith, ematch, equivalence, pdl, test
-from xdsl.dialects.builtin import IntegerAttr, ModuleOp, i32
+from xdsl.dialects import ematch, equivalence, pdl, test
+from xdsl.dialects.builtin import ModuleOp, i32
 from xdsl.interpreter import Interpreter
 from xdsl.interpreters.ematch import EmatchFunctions, NonPropagatingDataFlowSolver
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
@@ -345,94 +344,6 @@ def test_eclass_union_two_regular_classes():
     assert set(canonical.operands) == {v0, v1}
 
 
-def test_eclass_union_constant_with_regular():
-    """Union of ConstantClassOp with regular ClassOp keeps the constant as canonical."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        const_op = arith.ConstantOp(IntegerAttr(1, i32))
-        regular_op = test.TestOp(result_types=(i32,))
-
-        const_eclass = equivalence.ConstantClassOp(const_op.result)
-        regular_eclass = equivalence.ClassOp(regular_op.results[0], res_type=i32)
-
-    ematch_funcs.eclass_union_find.add(const_eclass)
-    ematch_funcs.eclass_union_find.add(regular_eclass)
-
-    result = ematch_funcs.eclass_union(interpreter, const_eclass, regular_eclass)
-    assert result is True
-
-    canonical = ematch_funcs.eclass_union_find.find(const_eclass)
-    assert isinstance(canonical, equivalence.ConstantClassOp)
-    assert canonical.value == IntegerAttr(1, i32)
-    assert set(canonical.operands) == {const_op.result, regular_op.results[0]}
-
-
-def test_eclass_union_regular_with_constant():
-    """Union with constant as second argument still keeps constant as canonical."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        regular_op = test.TestOp(result_types=(i32,))
-        const_op = arith.ConstantOp(IntegerAttr(42, i32))
-
-        regular_eclass = equivalence.ClassOp(regular_op.results[0], res_type=i32)
-        const_eclass = equivalence.ConstantClassOp(const_op.result)
-
-    ematch_funcs.eclass_union_find.add(regular_eclass)
-    ematch_funcs.eclass_union_find.add(const_eclass)
-
-    result = ematch_funcs.eclass_union(interpreter, regular_eclass, const_eclass)
-    assert result is True
-
-    canonical = ematch_funcs.eclass_union_find.find(regular_eclass)
-    assert isinstance(canonical, equivalence.ConstantClassOp)
-    assert canonical is const_eclass
-
-
-def test_eclass_union_two_same_constants():
-    """Union of two ConstantClassOps with the same value succeeds."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        const1 = arith.ConstantOp(IntegerAttr(5, i32))
-        const2 = arith.ConstantOp(IntegerAttr(5, i32))
-
-        const_eclass1 = equivalence.ConstantClassOp(const1.result)
-        const_eclass2 = equivalence.ConstantClassOp(const2.result)
-
-    ematch_funcs.eclass_union_find.add(const_eclass1)
-    ematch_funcs.eclass_union_find.add(const_eclass2)
-
-    result = ematch_funcs.eclass_union(interpreter, const_eclass1, const_eclass2)
-    assert result is True
-
-    canonical = ematch_funcs.eclass_union_find.find(const_eclass1)
-    assert isinstance(canonical, equivalence.ConstantClassOp)
-    assert set(canonical.operands) == {const1.result, const2.result}
-
-
-def test_eclass_union_two_different_constants_fails():
-    """Union of two ConstantClassOps with different values raises AssertionError."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        const1 = arith.ConstantOp(IntegerAttr(1, i32))
-        const2 = arith.ConstantOp(IntegerAttr(2, i32))
-
-        const_eclass1 = equivalence.ConstantClassOp(const1.result)
-        const_eclass2 = equivalence.ConstantClassOp(const2.result)
-
-    ematch_funcs.eclass_union_find.add(const_eclass1)
-    ematch_funcs.eclass_union_find.add(const_eclass2)
-
-    with pytest.raises(
-        AssertionError,
-        match=re.escape("Trying to union two different constant eclasses."),
-    ):
-        ematch_funcs.eclass_union(interpreter, const_eclass1, const_eclass2)
-
-
 def test_eclass_union_removes_uses_from_known_ops():
     """Uses of the replaced eclass are removed from known_ops before replacement."""
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
@@ -730,7 +641,7 @@ def test_repair_parent_is_none():
 
 
 def test_repair_skips_eclass_parents():
-    """repair skips parent operations that are themselves equivalence.AnyClassOp."""
+    """repair skips parent operations that are themselves equivalence.ClassOp."""
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
@@ -743,7 +654,7 @@ def test_repair_skips_eclass_parents():
     ematch_funcs.eclass_union_find.add(inner_eclass)
     ematch_funcs.eclass_union_find.add(outer_eclass)
 
-    # repair should skip the outer_eclass (it's an AnyClassOp) and not crash
+    # repair should skip the outer_eclass (it's an ClassOp) and not crash
     ematch_funcs.repair(interpreter, inner_eclass)
     assert not ematch_funcs.worklist
 
