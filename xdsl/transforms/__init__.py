@@ -303,6 +303,11 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return equivalence_restore_invariants.EquivalenceRestoreInvariantsPass
 
+    def get_equivalence_select_constants():
+        from xdsl.transforms import equivalence_select
+
+        return equivalence_select.EquivalenceSelectConstantsPass
+
     def get_equivalence_select_greedy():
         from xdsl.transforms import equivalence_select
 
@@ -740,6 +745,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "equivalence-graph-size": get_equivalence_graph_size,
         "equivalence-insert-graph": get_equivalence_insert_graph,
         "equivalence-restore-invariants": get_equivalence_restore_invariants,
+        "equivalence-select-constants": get_equivalence_select_constants,
         "equivalence-select-greedy": get_equivalence_select_greedy,
         "frontend-desymrefy": get_frontend_desymrefy,
         "function-constant-pinning": get_function_constant_pinning,

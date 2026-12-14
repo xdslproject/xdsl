@@ -6,6 +6,7 @@ from xdsl.context import Context
 from xdsl.dialects import builtin, equivalence
 from xdsl.ir import Operation, OpResult, SSAValue
 from xdsl.passes import ModulePass
+from xdsl.traits import ConstantLike
 
 NodeCostFn = Callable[[Operation], int]
 """Returns the base cost of an operation, or -1 if it has no cost."""
@@ -134,6 +135,22 @@ def select_greedy(
             class_op.min_cost_index = builtin.IntegerAttr(min_index, builtin.i64)
 
 
+def select_constants(graph: equivalence.GraphOp) -> None:
+    """
+    Select the first constant input of each e-class that does not have a
+    selection yet.
+    """
+    for class_op in graph.walk():
+        if not isinstance(class_op, equivalence.ClassOp):
+            continue
+        if class_op.min_cost_index is not None:
+            continue
+        for i, input in enumerate(class_op.inputs):
+            if isinstance(input, OpResult) and input.op.has_trait(ConstantLike):
+                class_op.min_cost_index = builtin.IntegerAttr(i, builtin.i64)
+                break
+
+
 @dataclass(frozen=True)
 class EquivalenceSelectGreedyPass(ModulePass):
     """
@@ -169,3 +186,19 @@ class EquivalenceSelectGreedyPass(ModulePass):
         for graph in op.walk():
             if isinstance(graph, equivalence.GraphOp):
                 select_greedy(graph, node_cost, self.attribute_name)
+
+
+class EquivalenceSelectConstantsPass(ModulePass):
+    """
+    Selects constant inputs in equivalence classes.
+
+    E-classes that already have a `min_cost_index`, or that have no input
+    produced by a constant operation, are left untouched.
+    """
+
+    name = "equivalence-select-constants"
+
+    def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:
+        for graph in op.walk():
+            if isinstance(graph, equivalence.GraphOp):
+                select_constants(graph)
