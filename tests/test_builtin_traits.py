@@ -533,33 +533,3 @@ def test_isolated_from_above():
     # Check that the inner one is indeed failing to verify.
     with pytest.raises(VerifyException, match=illegal_addiop_message):
         in_isolated.verify()
-
-
-def test_isolated_from_above_users_outside():
-    illegal_user_message = (
-        "arith.addi uses a value defined inside test.isolated_from_above but is "
-        "not inside it"
-    )
-
-    # A result used by an operation that was never inserted anywhere
-    cst = arith.ConstantOp.from_int_and_width(0, builtin.i32)
-    op = IsolatedFromAboveOp(regions=[Region(Block([cst]))])
-    op.verify()
-    arith.AddiOp(cst, cst)
-    with pytest.raises(VerifyException, match=re.escape(illegal_user_message)):
-        op.verify()
-
-    # A block argument used by an operation that was never inserted anywhere
-    block = Block(arg_types=[builtin.i32])
-    op = IsolatedFromAboveOp(regions=[Region(block)])
-    op.verify()
-    arith.AddiOp(block.args[0], block.args[0])
-    with pytest.raises(VerifyException, match=re.escape(illegal_user_message)):
-        op.verify()
-
-    # A result used inside a nested region is fine
-    cst = arith.ConstantOp.from_int_and_width(0, builtin.i32)
-    inner = IsolatedFromAboveOp(regions=[Region(Block([arith.AddiOp(cst, cst)]))])
-    op = IsolatedFromAboveOp(regions=[Region(Block([cst, inner]))])
-    # The inner operation still uses a value from above, which it reports itself
-    op.verify(verify_nested_ops=False)

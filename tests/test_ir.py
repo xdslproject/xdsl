@@ -1846,3 +1846,47 @@ def test_is_structurally_equivalent_result_types():
     assert op32.is_structurally_equivalent(op32prime)
     assert not op32.is_structurally_equivalent(op64)
     assert not op64.is_structurally_equivalent(op32)
+
+
+def test_result_used_outside_its_region():
+    message = (
+        "arith.addi uses a result of arith.constant but is not inside the region "
+        "that defines it"
+    )
+
+    # A user that was never inserted anywhere
+    cst = ConstantOp.from_int_and_width(0, i32)
+    op = test.TestOp(regions=[Region(Block([cst, test.TestTermOp()]))])
+    op.verify()
+    AddiOp(cst, cst)
+    with pytest.raises(VerifyException, match=re.escape(message)):
+        op.verify()
+
+    # A user in a sibling region
+    cst = ConstantOp.from_int_and_width(0, i32)
+    op = test.TestOp(
+        regions=[
+            Region(Block([cst, test.TestTermOp()])),
+            Region(Block([AddiOp(cst, cst), test.TestTermOp()])),
+        ]
+    )
+    with pytest.raises(VerifyException, match=re.escape(message)):
+        op.verify()
+
+    # A user in a nested region is fine
+    cst = ConstantOp.from_int_and_width(0, i32)
+    inner = test.TestOp(regions=[Region(Block([AddiOp(cst, cst), test.TestTermOp()]))])
+    op = test.TestOp(regions=[Region(Block([cst, inner, test.TestTermOp()]))])
+    op.verify()
+
+
+def test_block_argument_used_outside_its_region():
+    message = (
+        "arith.addi uses a block argument but is not inside the region of its block"
+    )
+    block = Block([test.TestTermOp()], arg_types=[i32])
+    op = test.TestOp(regions=[Region(block)])
+    op.verify()
+    AddiOp(block.args[0], block.args[0])
+    with pytest.raises(VerifyException, match=re.escape(message)):
+        op.verify()
