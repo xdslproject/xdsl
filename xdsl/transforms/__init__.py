@@ -288,11 +288,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return empty_tensor_to_alloc_tensor.EmptyTensorToAllocTensorPass
 
-    def get_eqsat_add_costs():
-        from xdsl.transforms import eqsat_add_costs
-
-        return eqsat_add_costs.EqsatAddCostsPass
-
     def get_eqsat_create_eclasses():
         from xdsl.transforms import eqsat_create_eclasses
 
@@ -720,7 +715,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "distribute-stencil": get_distribute_stencil,
         "dmp-to-mpi": get_dmp_to_mpi,
         "empty-tensor-to-alloc-tensor": get_empty_tensor_to_alloc_tensor,
-        "eqsat-add-costs": get_eqsat_add_costs,
         "eqsat-create-eclasses": get_eqsat_create_eclasses,
         "eqsat-serialize-egraph": get_eqsat_serialize_egraph,
         "frontend-desymrefy": get_frontend_desymrefy,
