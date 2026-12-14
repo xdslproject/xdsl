@@ -15,6 +15,7 @@
 // CHECK-NEXT: }
 
 // CHECK:      pdl_interp.func @matcher(%a: !pdl.value, %b: !pdl.value) {
+// CHECK-NEXT:   ematch.equivalent %a, %b
 // CHECK-NEXT:   ematch.are_equivalent %a, %b -> ^bb1, ^bb2
 // CHECK-NEXT: ^bb1:
 // CHECK-NEXT:   pdl_interp.finalize
@@ -37,6 +38,7 @@
 
 // CHECK-GENERIC:      "pdl_interp.func"() <{sym_name = "matcher", function_type = (!pdl.value, !pdl.value) -> ()}> ({
 // CHECK-GENERIC-NEXT: ^bb0(%a: !pdl.value, %b: !pdl.value):
+// CHECK-GENERIC-NEXT:   "ematch.equivalent"(%a, %b) : (!pdl.value, !pdl.value) -> ()
 // CHECK-GENERIC-NEXT:   "ematch.are_equivalent"(%a, %b) [^bb1, ^bb2] : (!pdl.value, !pdl.value) -> ()
 // CHECK-GENERIC-NEXT: ^bb1:
 // CHECK-GENERIC-NEXT:   "pdl_interp.finalize"() : () -> ()
@@ -66,6 +68,7 @@ func.func @main(%val: !pdl.value, %valrange: !pdl.range<value>, %op: !pdl.operat
 }
 
 pdl_interp.func @matcher(%a: !pdl.value, %b: !pdl.value) {
+    ematch.equivalent %a, %b
     ematch.are_equivalent %a, %b -> ^bb0, ^bb1
 ^bb0:
     pdl_interp.finalize
