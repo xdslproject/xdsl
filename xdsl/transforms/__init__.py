@@ -288,6 +288,11 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return empty_tensor_to_alloc_tensor.EmptyTensorToAllocTensorPass
 
+    def get_equivalence_restore_invariants():
+        from xdsl.transforms import equivalence_restore_invariants
+
+        return equivalence_restore_invariants.EquivalenceRestoreInvariantsPass
+
     def get_eqsat_create_eclasses():
         from xdsl.transforms import eqsat_create_eclasses
 
@@ -717,6 +722,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "empty-tensor-to-alloc-tensor": get_empty_tensor_to_alloc_tensor,
         "eqsat-create-eclasses": get_eqsat_create_eclasses,
         "eqsat-serialize-egraph": get_eqsat_serialize_egraph,
+        "equivalence-restore-invariants": get_equivalence_restore_invariants,
         "frontend-desymrefy": get_frontend_desymrefy,
         "function-constant-pinning": get_function_constant_pinning,
         "function-persist-arg-names": get_function_persist_arg_names,
