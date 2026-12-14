@@ -98,6 +98,15 @@ class EmatchFunctions(InterpreterFunctions):
     )
     """Worklist of e-classes that need to be processed for matching."""
 
+    defer_unions: bool = False
+    """When set, `ematch.union` queues its unions in `pending_unions` instead of
+    applying them, so that the IR is not changed while matching continues."""
+
+    pending_unions: list[tuple[SSAValue, SSAValue]] = field(
+        default_factory=list[tuple[SSAValue, SSAValue]]
+    )
+    """Unions queued by `ematch.union` while `defer_unions` is set."""
+
     analyses: list[SparseForwardDataFlowAnalysis[Lattice[Any]]] = field(
         default_factory=lambda: []
     )
@@ -287,6 +296,10 @@ class EmatchFunctions(InterpreterFunctions):
         if a == b:
             return
 
+        if self.defer_unions:
+            self.pending_unions.append((a, b))
+            return
+
         eclass_a = self.get_or_create_class(interpreter, a)
         eclass_b = self.get_or_create_class(interpreter, b)
 
@@ -442,6 +455,14 @@ class EmatchFunctions(InterpreterFunctions):
                 self.eclass_union_find.add(op)
             elif is_speculatable(op):
                 self.known_ops[op] = op
+
+    def process_pending_unions(self, interpreter: Interpreter) -> None:
+        """Apply the unions queued while `defer_unions` was set."""
+        defer, self.defer_unions = self.defer_unions, False
+        pending, self.pending_unions = self.pending_unions, []
+        for a, b in pending:
+            self.union_val(interpreter, a, b)
+        self.defer_unions = defer
 
     @impl_external("are_equivalent")
     def ext_are_equivalent(

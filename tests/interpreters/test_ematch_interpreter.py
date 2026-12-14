@@ -642,6 +642,32 @@ def test_are_equivalent():
     assert not check(v0, merged.result)
 
 
+def test_deferred_unions():
+    """With `defer_unions`, unions only happen in `process_pending_unions`."""
+    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
+    ematch_funcs.defer_unions = True
+
+    with ImplicitBuilder(block):
+        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v1 = test.TestOp(result_types=(i32,)).results[0]
+
+    interpreter.run_op(
+        ematch.UnionOp(
+            create_ssa_value(pdl.ValueType()), create_ssa_value(pdl.ValueType())
+        ),
+        (v0, v1),
+    )
+    assert not v0.uses
+    assert ematch_funcs.pending_unions == [(v0, v1)]
+
+    ematch_funcs.process_pending_unions(interpreter)
+    assert not ematch_funcs.pending_unions
+    assert ematch_funcs.defer_unions
+    eclass = v0.get_user_of_unique_use()
+    assert isinstance(eclass, equivalence.ClassOp)
+    assert tuple(eclass.inputs) == (v0, v1)
+
+
 def test_rebuild():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
