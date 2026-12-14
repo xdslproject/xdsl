@@ -167,13 +167,14 @@ class EmatchFunctions(InterpreterFunctions):
         self, interpreter: Interpreter, val: SSAValue
     ) -> equivalence.ClassOp:
         """
-        Get the equivalence class for a value, creating one if it doesn't exist.
+        Get the equivalence class for a value, creating one right after the value if
+        it doesn't exist.
         """
         if isinstance(val, OpResult):
             # If val is defined by a ClassOp, return it
             if isinstance(val.owner, equivalence.ClassOp):
                 return val.owner
-            insertpoint = InsertPoint.before(val.owner)
+            insertpoint = InsertPoint.after(val.owner)
         else:
             assert isinstance(val.owner, Block)
             insertpoint = InsertPoint.at_start(val.owner)
