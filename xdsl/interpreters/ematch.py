@@ -16,7 +16,10 @@ from xdsl.interpreter import (
     Interpreter,
     InterpreterFunctions,
     PythonValues,
+    Successor,
     impl,
+    impl_external,
+    impl_terminator,
     register_impls,
 )
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
@@ -397,6 +400,38 @@ class EmatchFunctions(InterpreterFunctions):
     ) -> PythonValues:
         return self.dedup(interpreter, args)
 
+    def are_equivalent(self, lhs: SSAValue, rhs: SSAValue) -> bool:
+        """
+        Two values are equivalent if they are the same value, or results of
+        e-classes that have been merged.
+        """
+        if lhs == rhs:
+            return True
+        if not isinstance(lhs, OpResult) or not isinstance(rhs, OpResult):
+            return False
+        lhs_class, rhs_class = lhs.owner, rhs.owner
+        if not isinstance(lhs_class, equivalence.ClassOp) or not isinstance(
+            rhs_class, equivalence.ClassOp
+        ):
+            return False
+        try:
+            return self.eclass_union_find.find(
+                lhs_class
+            ) is self.eclass_union_find.find(rhs_class)
+        except KeyError:
+            return False
+
+    @impl_terminator(ematch.AreEquivalentOp)
+    def run_are_equivalent(
+        self,
+        interpreter: Interpreter,
+        op: ematch.AreEquivalentOp,
+        args: tuple[Any, ...],
+    ):
+        lhs, rhs = args
+        dest = op.true_dest if self.are_equivalent(lhs, rhs) else op.false_dest
+        return Successor(dest, ()), ()
+
     def populate(self, root: Operation) -> None:
         """
         Register the e-classes nested in `root` with the union-find, and its
@@ -407,6 +442,13 @@ class EmatchFunctions(InterpreterFunctions):
                 self.eclass_union_find.add(op)
             elif is_speculatable(op):
                 self.known_ops[op] = op
+
+    @impl_external("are_equivalent")
+    def ext_are_equivalent(
+        self, interpreter: Interpreter, op: Operation, args: PythonValues
+    ) -> tuple[bool, PythonValues]:
+        lhs, rhs = args
+        return self.are_equivalent(lhs, rhs), ()
 
     def repair(self, interpreter: Interpreter, eclass: equivalence.ClassOp):
         """

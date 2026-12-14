@@ -15,7 +15,7 @@ from xdsl.dialects.builtin import ModuleOp, i32
 from xdsl.interpreter import Interpreter
 from xdsl.interpreters.ematch import EmatchFunctions, NonPropagatingDataFlowSolver
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
-from xdsl.ir import Block, Operation, Region
+from xdsl.ir import Block, Operation, Region, SSAValue
 from xdsl.pattern_rewriter import PatternRewriter
 from xdsl.utils.exceptions import InterpretationError
 from xdsl.utils.test_value import create_ssa_value
@@ -607,6 +607,39 @@ def test_dedup_not_speculatable():
     )
     assert result == (new_op,)
     assert new_op.parent is block
+
+
+def test_are_equivalent():
+    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
+
+    with ImplicitBuilder(block):
+        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v1 = test.TestOp(result_types=(i32,)).results[0]
+        v2 = test.TestOp(result_types=(i32,)).results[0]
+        class0 = equivalence.ClassOp(v0)
+        class1 = equivalence.ClassOp(v1)
+        class2 = equivalence.ClassOp(v2)
+    for c in (class0, class1, class2):
+        ematch_funcs.eclass_union_find.add(c)
+
+    caller = block.first_op
+    assert caller is not None
+
+    def check(lhs: SSAValue, rhs: SSAValue) -> bool:
+        passed, _ = interpreter.call_external("are_equivalent", caller, (lhs, rhs))
+        assert passed == ematch_funcs.are_equivalent(lhs, rhs)
+        return passed
+
+    assert check(v0, v0)
+    assert not check(v0, v1)
+    assert not check(class0.result, class1.result)
+
+    ematch_funcs.union_val(interpreter, v0, v1)
+    merged = ematch_funcs.eclass_union_find.find(class0)
+    assert check(merged.result, merged.result)
+    assert not check(merged.result, class2.result)
+    # A class member is only equivalent to itself, not to its class result.
+    assert not check(v0, merged.result)
 
 
 def test_rebuild():
