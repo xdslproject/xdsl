@@ -303,11 +303,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return eqsat_serialize_egraph.SerializeEGraph
 
-    def get_eqsat_extract():
-        from xdsl.transforms import eqsat_extract
-
-        return eqsat_extract.EqsatExtractPass
-
     def get_approximate_math_with_bitcast():
         from xdsl.transforms import approximate_math_with_bitcast
 
@@ -728,7 +723,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "eqsat-add-costs": get_eqsat_add_costs,
         "eqsat-create-eclasses": get_eqsat_create_eclasses,
         "eqsat-serialize-egraph": get_eqsat_serialize_egraph,
-        "eqsat-extract": get_eqsat_extract,
         "frontend-desymrefy": get_frontend_desymrefy,
         "function-constant-pinning": get_function_constant_pinning,
         "function-persist-arg-names": get_function_persist_arg_names,
