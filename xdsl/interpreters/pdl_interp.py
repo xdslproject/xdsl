@@ -531,6 +531,17 @@ class PDLInterpFunctions(InterpreterFunctions):
                 result.append(arg)
         return (tuple(result),)
 
+    @impl(pdl_interp.ApplyRewriteOp)
+    def run_apply_rewrite(
+        self,
+        interpreter: Interpreter,
+        op: pdl_interp.ApplyRewriteOp,
+        args: tuple[Any, ...],
+    ) -> tuple[Any, ...]:
+        results = interpreter.call_external(op.rewrite_name.data, op, args)
+        assert isinstance(results, tuple)
+        return cast(tuple[Any], results)
+
     @impl_terminator(pdl_interp.RecordMatchOp)
     def run_recordmatch(
         self,
