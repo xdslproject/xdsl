@@ -717,13 +717,13 @@ wheels = [
 
 [[package]]
 name = "heir-py"
-version = "2026.11.1"
+version = "2026.12.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7c/f2/3b2622b62041f5eba2e69d237101b85f33a32f6cd15f7b62a20632f85822/heir_py-2026.11.1.tar.gz", hash = "sha256:d7e7484190202ee5835cc1072222478554dcfd504f47e98a5630d55f19c471c1", size = 15975715, upload-time = "2026-11-01T01:52:02.709Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/90/adb2233de6ff4efa636001f27bb192ff7cfe7182b46012431dd94a75c5a6/heir_py-2026.12.1.tar.gz", hash = "sha256:3c8dfbd5ea965fdd3694daedd8dea75eb9c99160ec6021b9d109dd7920593e7b", size = 15809224, upload-time = "2026-12-01T02:25:39.281Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ad/36/17d56fe70525e71adbc91773aaeb6630d89114d1666d22aed36e38c535bf/heir_py-2026.11.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:d9830e76ffc779978f1391992c7035bb93b39bb7e08c00fb8d01828bcd670d35", size = 38207312, upload-time = "2026-11-01T01:51:54.352Z" },
-    { url = "https://files.pythonhosted.org/packages/8c/16/a8d0a1d602dffa9ccdc5f4783f164093c4b7f092930a46acc452722e5f03/heir_py-2026.11.1-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:7dd0e8428d2167854f48f9547ccd6ccd1960683988c486524cc5b1b5d17962d2", size = 32743077, upload-time = "2026-11-01T01:51:57.391Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/9f/44fb103a4bafb97081e72240297d2c9034b831640dddc83dcf66572fa7a1/heir_py-2026.11.1-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:2c76999bdf890c4132b3b603cd7cb7039c94775c543c3a986d9defd6fe0c266a", size = 34836839, upload-time = "2026-11-01T01:52:00.348Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/c6/75845b0c7fbd3747f9ca43501a01f3ee34dfe6f9c2d273c242ebef1e351d/heir_py-2026.12.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:9f44d4a7e193312afa37f2e9e7652de5b308d05fce3a981be2c52f15417479b2", size = 40118212, upload-time = "2026-12-01T02:25:25.693Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/88/049a92b4537ffa0e2d3dd049be53d974afb8ab4c6968dde8af5f747a16a9/heir_py-2026.12.1-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:cc46ce44a766f11b6d917c6d320df3c64b060b3e0072a55da9d20e0ac9b72604", size = 34088127, upload-time = "2026-12-01T02:25:30.487Z" },
+    { url = "https://files.pythonhosted.org/packages/95/5c/262fdecd33c5f2f082514115e2b93d8435b1a27d7d48c0e66c709a628abc/heir_py-2026.12.1-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:0eec81efbd455bb1cbb72b3916a7df0555134960b8b9c06f2fc010f1f75952a1", size = 36227287, upload-time = "2026-12-01T02:25:35.267Z" },
 ]
 
 [[package]]
@@ -2882,7 +2882,7 @@ requires-dist = [
     { name = "cffi", marker = "extra == 'llvm'", specifier = ">=2" },
     { name = "coverage", marker = "extra == 'dev'", specifier = "<8" },
     { name = "filecheck", marker = "extra == 'dev'", specifier = "==1.0.6" },
-    { name = "heir-py", marker = "extra == 'heir'", specifier = "==2026.11.1" },
+    { name = "heir-py", marker = "extra == 'heir'", specifier = "==2026.12.1" },
     { name = "immutabledict", specifier = "<4.3.2" },
     { name = "lit", marker = "extra == 'dev'", specifier = "<24" },
     { name = "llvmlite", marker = "extra == 'llvm'", specifier = "~=0.50.0" },
