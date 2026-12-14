@@ -32,8 +32,10 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import AttrParser
+from xdsl.pattern_rewriter import RewritePattern
 from xdsl.printer import Printer
 from xdsl.traits import (
+    HasCanonicalizationPatternsTrait,
     HasParent,
     IsTerminator,
     Pure,
@@ -68,6 +70,16 @@ class CostAttr(Data[int]):
             printer.print_int(self.data)
 
 
+class ClassOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
+    @classmethod
+    def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
+        from xdsl.transforms.canonicalization_patterns.equivalence import (
+            NormalizeClass,
+        )
+
+        return (NormalizeClass(),)
+
+
 @irdl_op_definition
 class ClassOp(IRDLOperation):
     """
@@ -75,6 +87,11 @@ class ClassOp(IRDLOperation):
 
     Optionally carries a `leader` operand for lazy union-find: when present,
     `leader` points to the canonical representative e-class.
+
+    The verifier only enforces the structural invariants. The normal form (a
+    class result is never an operand of another class, a class's operands are
+    used only by the class, and operands are unique) is established by the
+    canonicalization patterns and the `equivalence-restore-invariants` pass.
     """
 
     T: ClassVar = VarConstraint("T", AnyAttr())
@@ -88,7 +105,7 @@ class ClassOp(IRDLOperation):
 
     irdl_options = (AttrSizedOperandSegments(as_property=True),)
 
-    traits = traits_def(Pure())
+    traits = traits_def(Pure(), ClassOpHasCanonicalizationPatternsTrait())
 
     assembly_format = (
         "$inputs (`leader` $leader^)? "
@@ -135,26 +152,7 @@ class ClassOp(IRDLOperation):
 
     def verify_(self) -> None:
         if not self.inputs:
-            raise VerifyException("E-class operations must have at least one operand.")
-
-        for operand in self.inputs:
-            if isinstance(operand.owner, ClassOp):
-                # The two ops should have been merged into one.
-                raise VerifyException(
-                    "A result of an e-class operation cannot be used as an operand of "
-                    "another e-class."
-                )
-
-            if not operand.has_one_use():
-                if len(set(use.operation for use in operand.uses)) == 1:
-                    raise VerifyException(
-                        "E-class operands must only be used once by the e-class."
-                    )
-                else:
-                    raise VerifyException(
-                        "E-class operands must only be used by the e-class."
-                    )
-
+            raise VerifyException("must have at least one operand")
         if self.leader is not None and not isinstance(self.leader.owner, ClassOp):
             raise VerifyException("leader must be the result of a class operation")
 
