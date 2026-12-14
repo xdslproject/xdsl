@@ -721,6 +721,56 @@ func.func @if_lowering(%arg0: f64, %b0: !stencil.field<[0,7]x[0,7]x[0,7]xf64>, %
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
 
+  func.func @if_unrolled_lowering(%arg0: f64, %b0: !stencil.field<[0,8]x[0,8]x[0,8]xf64>)  attributes {"stencil.program"} {
+    %0 = stencil.apply(%arg1 = %arg0 : f64) -> (!stencil.temp<[0,8]x[0,8]x[0,8]xf64>) {
+      %true = "test.op"() : () -> i1
+      %1, %2 = scf.if %true -> (!stencil.result<f64>, !stencil.result<f64>) {
+        %3 = stencil.store_result %arg1 : !stencil.result<f64>
+        %4 = stencil.store_result %arg1 : !stencil.result<f64>
+        scf.yield %3, %4 : !stencil.result<f64>, !stencil.result<f64>
+      } else {
+        %5 = stencil.store_result %arg1 : !stencil.result<f64>
+        %6 = stencil.store_result %arg1 : !stencil.result<f64>
+        scf.yield %5, %6 : !stencil.result<f64>, !stencil.result<f64>
+      }
+      stencil.return %1, %2 unroll <[1, 2, 1]> : !stencil.result<f64>, !stencil.result<f64>
+    }
+    stencil.store %0 to %b0 (<[0, 0, 0], [8, 8, 8]>) : !stencil.temp<[0,8]x[0,8]x[0,8]xf64> to !stencil.field<[0,8]x[0,8]x[0,8]xf64>
+    func.return
+  }
+
+// CHECK:         func.func @if_unrolled_lowering(%arg0: f64, %b0: memref<8x8x8xf64>) attributes {stencil.program} {
+// CHECK-NEXT:      %b0_storeview = memref.subview %b0[0, 0, 0] [8, 8, 8] [1, 1, 1] : memref<8x8x8xf64> to memref<8x8x8xf64, strided<[64, 8, 1]>>
+// CHECK-NEXT:      %0 = arith.constant 0 : index
+// CHECK-NEXT:      %1 = arith.constant 0 : index
+// CHECK-NEXT:      %2 = arith.constant 0 : index
+// CHECK-NEXT:      %3 = arith.constant 1 : index
+// CHECK-NEXT:      %4 = arith.constant 2 : index
+// CHECK-NEXT:      %5 = arith.constant 1 : index
+// CHECK-NEXT:      %6 = arith.constant 8 : index
+// CHECK-NEXT:      %7 = arith.constant 8 : index
+// CHECK-NEXT:      %8 = arith.constant 8 : index
+// CHECK-NEXT:      "scf.parallel"(%0, %1, %2, %6, %7, %8, %3, %4, %5) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
+// CHECK-NEXT:      ^bb0(%9: index, %10: index, %11: index):
+// CHECK-NEXT:        %true = "test.op"() : () -> i1
+// CHECK-NEXT:        %12, %13 = scf.if %true -> (f64, f64) {
+// CHECK-NEXT:          memref.store %arg0, %b0_storeview[%9, %10, %11] : memref<8x8x8xf64, strided<[64, 8, 1]>>
+// CHECK-NEXT:          %14 = arith.constant 1 : index
+// CHECK-NEXT:          %15 = arith.addi %10, %14 : index
+// CHECK-NEXT:          memref.store %arg0, %b0_storeview[%9, %15, %11] : memref<8x8x8xf64, strided<[64, 8, 1]>>
+// CHECK-NEXT:          scf.yield %arg0, %arg0 : f64, f64
+// CHECK-NEXT:        } else {
+// CHECK-NEXT:          memref.store %arg0, %b0_storeview[%9, %10, %11] : memref<8x8x8xf64, strided<[64, 8, 1]>>
+// CHECK-NEXT:          %16 = arith.constant 1 : index
+// CHECK-NEXT:          %17 = arith.addi %10, %16 : index
+// CHECK-NEXT:          memref.store %arg0, %b0_storeview[%9, %17, %11] : memref<8x8x8xf64, strided<[64, 8, 1]>>
+// CHECK-NEXT:          scf.yield %arg0, %arg0 : f64, f64
+// CHECK-NEXT:        }
+// CHECK-NEXT:        scf.reduce
+// CHECK-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
+
   func.func @combine(%108: !stencil.field<?x?xf64>) {
     %109 = stencil.cast %108 : !stencil.field<?x?xf64> -> !stencil.field<[-3,67]x[-3,67]xf64>
     %110 = stencil.apply() -> (!stencil.temp<[1,33]x[2,66]xf64>) {
