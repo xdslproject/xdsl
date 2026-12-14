@@ -14,7 +14,7 @@ from xdsl.dialects.builtin import (
     i64,
 )
 from xdsl.dialects.riscv.abstract_ops import IWidth, LiOperation
-from xdsl.dialects.riscv.attrs import i12, si12
+from xdsl.dialects.riscv.attrs import si12
 from xdsl.dialects.utils import FastMathFlag
 from xdsl.ir import Operation, OpResult, SSAValue
 from xdsl.irdl import irdl_to_attr_constraint, isa
@@ -495,7 +495,7 @@ class LoadFloatWordWithKnownOffset(RewritePattern):
             and isinstance(op.immediate, IntegerAttr)
             and (
                 imm := _get_integer(
-                    op.rs1.op.immediate.value.data + op.immediate.value.data, i12
+                    op.rs1.op.immediate.value.data + op.immediate.value.data, si12
                 )
             )
             is not None
@@ -521,7 +521,7 @@ class StoreFloatWordWithKnownOffset(RewritePattern):
             and isinstance(op.rs1.op.immediate, IntegerAttr)
             and (
                 imm := _get_integer(
-                    op.rs1.op.immediate.value.data + op.immediate.value.data, i12
+                    op.rs1.op.immediate.value.data + op.immediate.value.data, si12
                 )
             )
             is not None
@@ -547,7 +547,7 @@ class LoadDoubleWithKnownOffset(RewritePattern):
             and isinstance(op.immediate, IntegerAttr)
             and (
                 imm := _get_integer(
-                    op.rs1.op.immediate.value.data + op.immediate.value.data, i12
+                    op.rs1.op.immediate.value.data + op.immediate.value.data, si12
                 )
             )
             is not None
@@ -573,7 +573,7 @@ class StoreDoubleWithKnownOffset(RewritePattern):
             and isinstance(op.rs1.op.immediate, IntegerAttr)
             and (
                 imm := _get_integer(
-                    op.rs1.op.immediate.value.data + op.immediate.value.data, i12
+                    op.rs1.op.immediate.value.data + op.immediate.value.data, si12
                 )
             )
             is not None
@@ -838,18 +838,13 @@ def _get_integer(
     value: int, type: _IntegerAttrTypeT
 ) -> IntegerAttr[_IntegerAttrTypeT] | None:
     """
-    Return an `IntegerAttr` with the given value and type, or `None` if the type
-    cannot hold the value unchanged. This covers values outside the range of the
-    type, and values that a signless type would wrap into its signed range (e.g.
-    4000 as `i12` becomes -96).
+    Return an `IntegerAttr` with the given value and type, or `None` if the value
+    is outside the range of the type.
     """
     try:
-        attr = IntegerAttr(value, type)
+        return IntegerAttr(value, type)
     except ValueError:
         return None
-    if attr.value.data != value:
-        return None
-    return attr
 
 
 _I32_I64_CONSTRAINT = irdl_to_attr_constraint(
