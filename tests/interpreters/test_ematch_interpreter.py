@@ -14,8 +14,7 @@ from xdsl.builder import ImplicitBuilder
 from xdsl.dialects import arith, ematch, equivalence, pdl, test
 from xdsl.dialects.builtin import IntegerAttr, ModuleOp, i32
 from xdsl.interpreter import Interpreter
-from xdsl.interpreters.ematch import EmatchFunctions
-from xdsl.interpreters.eqsat_pdl_interp import NonPropagatingDataFlowSolver
+from xdsl.interpreters.ematch import EmatchFunctions, NonPropagatingDataFlowSolver
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
 from xdsl.ir import Block, Operation, Region
 from xdsl.pattern_rewriter import PatternRewriter

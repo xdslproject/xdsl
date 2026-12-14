@@ -6,9 +6,7 @@ from typing import Any
 from ordered_set import OrderedSet
 
 from xdsl.analysis.dataflow import (
-    AnalysisState,
     ChangeResult,
-    DataFlowSolver,
     ProgramPoint,
 )
 from xdsl.analysis.sparse_analysis import Lattice, SparseForwardDataFlowAnalysis
@@ -33,16 +31,6 @@ from xdsl.utils.disjoint_set import DisjointSet
 from xdsl.utils.exceptions import InterpretationError
 from xdsl.utils.hints import isa
 from xdsl.utils.scoped_dict import ScopedDict
-
-
-@dataclass
-class NonPropagatingDataFlowSolver(DataFlowSolver):
-    propagate: bool = field(default=False)
-
-    def propagate_if_changed(self, state: AnalysisState, changed: ChangeResult) -> None:
-        if not self.propagate:
-            return
-        super().propagate_if_changed(state, changed)
 
 
 @dataclass

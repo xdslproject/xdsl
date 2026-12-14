@@ -9,10 +9,8 @@ from xdsl.context import Context
 from xdsl.dialects import arith, eqsat_pdl_interp, equivalence, func, pdl, test
 from xdsl.dialects.builtin import ModuleOp, i32, i64
 from xdsl.interpreter import Interpreter
-from xdsl.interpreters.eqsat_pdl_interp import (
-    EqsatPDLInterpFunctions,
-    NonPropagatingDataFlowSolver,
-)
+from xdsl.interpreters.ematch import NonPropagatingDataFlowSolver
+from xdsl.interpreters.eqsat_pdl_interp import EqsatPDLInterpFunctions
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
 from xdsl.ir import Attribute, Block, Operation, Region, SSAValue
 from xdsl.irdl import (
