@@ -151,7 +151,11 @@ def _find_result_store(result: SSAValue) -> tuple[StoreResultOp, ...]:
 
 
 def _insert_index(
-    rewriter: PatternRewriter, dim: int, rank: int, offset: int = 0
+    rewriter: PatternRewriter,
+    dim: int,
+    rank: int,
+    offset: int = 0,
+    insertion_point: InsertPoint | None = None,
 ) -> SSAValue:
     """
     Insert the index of the current stencil position along `dim`, shifted by `offset`.
@@ -163,14 +167,16 @@ def _insert_index(
                 "offset": IndexAttr.from_indices(*([0] * rank)),
             },
             result_types=[builtin.IndexType()],
-        )
+        ),
+        insertion_point,
     ).idx
     if offset == 0:
         return index
     constant = rewriter.insert(
-        arith.ConstantOp.from_int_and_width(offset, builtin.IndexType())
+        arith.ConstantOp.from_int_and_width(offset, builtin.IndexType()),
+        insertion_point,
     )
-    return rewriter.insert(arith.AddiOp(index, constant)).result
+    return rewriter.insert(arith.AddiOp(index, constant), insertion_point).result
 
 
 @dataclass
@@ -218,15 +224,19 @@ class ReturnOpToMemRef(RewritePattern):
 
             for k, offset in enumerate(product(*(range(u) for u in unroll))):
                 arg = op.arg[j * unroll_factor + k]
-                indices = [
-                    _insert_index(rewriter, i, n_dims, offset[i]) for i in range(n_dims)
-                ]
 
                 if isinstance(arg.type, ResultType):
                     result_owner = _find_result_store(arg)
                     for owner in result_owner:
                         if owner.arg:
                             if target is not None:
+                                # The store replaces the store_result, which may be
+                                # nested in a region, so its indices go right before it.
+                                at_owner = InsertPoint.before(owner)
+                                indices = [
+                                    _insert_index(rewriter, i, n_dims, x, at_owner)
+                                    for i, x in enumerate(offset)
+                                ]
                                 store = memref.StoreOp.get(owner.arg, target, indices)
                             else:
                                 store = list[Operation]()
@@ -240,6 +250,10 @@ class ReturnOpToMemRef(RewritePattern):
                             rewriter.replace(owner, dummy)
 
                 elif target is not None:
+                    indices = [
+                        _insert_index(rewriter, i, n_dims, x)
+                        for i, x in enumerate(offset)
+                    ]
                     rewriter.insert(memref.StoreOp.get(arg, target, indices))
 
         rewriter.erase(op)
