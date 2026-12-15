@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from xdsl.context import Context
@@ -7,6 +6,7 @@ from xdsl.dialects.builtin import DictionaryAttr, ModuleOp, StringAttr
 from xdsl.ir import Attribute, Operation, SSAValue
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
+    GreedyRewritePatternApplier,
     PatternRewriter,
     PatternRewriteWalker,
     RewritePattern,
@@ -53,12 +53,6 @@ def _struct_fields(val: SSAValue) -> _StructFields | None:
     )
 
 
-def _erase_if_unused(rewriter: PatternRewriter, vals: Sequence[SSAValue]):
-    for v in vals:
-        if isinstance(op := v.owner, csl.ConstStructOp) and not v.uses:
-            rewriter.erase(op)
-
-
 @dataclass(frozen=True)
 class DropConcatStructPattern(RewritePattern):
     """
@@ -71,13 +65,16 @@ class DropConcatStructPattern(RewritePattern):
         a, b = op.this_struct, op.another_struct
         if _is_empty_struct(a) or _is_empty_struct(b):
             rewriter.replace(op, [], [b if _is_empty_struct(a) else a])
-            _erase_if_unused(rewriter, (a, b))
             return
 
         if (a_fields := _struct_fields(a)) is None or (
             b_fields := _struct_fields(b)
         ) is None:
-            return
+            raise PassFailedException(
+                f"Cannot drop {op.name}: the fields of its operands are not "
+                f"known, annotate their !{csl.ComptimeStructType.name} type with "
+                "the fields"
+            )
 
         if dup := set(a_fields.names()) & set(b_fields.names()):
             raise PassFailedException(
@@ -91,19 +88,13 @@ class DropConcatStructPattern(RewritePattern):
             items=DictionaryAttr(items) if items else None,
         )
         rewriter.replace(op, [*a_fields.new_ops, *b_fields.new_ops, merged])
-        _erase_if_unused(rewriter, (a, b))
 
 
 @dataclass(frozen=True)
-class CslDropConcatStruct(ModulePass):
+class CSLDropConcatStructPass(ModulePass):
     name = "csl-drop-concat-struct"
 
     def apply(self, ctx: Context, op: ModuleOp) -> None:
-        PatternRewriteWalker(DropConcatStructPattern()).rewrite_module(op)
-        for concat in op.walk():
-            if isinstance(concat, csl.ConcatStructOp):
-                raise PassFailedException(
-                    f"Cannot drop {concat.name}: the fields of its operands are not "
-                    f"known, annotate their !{csl.ComptimeStructType.name} type with "
-                    "the fields"
-                )
+        PatternRewriteWalker(
+            GreedyRewritePatternApplier([DropConcatStructPattern()])
+        ).rewrite_module(op)

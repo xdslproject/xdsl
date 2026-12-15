@@ -253,7 +253,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_csl_drop_concat_struct():
         from xdsl.transforms import csl_drop_concat_struct
 
-        return csl_drop_concat_struct.CslDropConcatStruct
+        return csl_drop_concat_struct.CSLDropConcatStructPass
 
     def get_csl_stencil_bufferize():
         from xdsl.transforms import csl_stencil_bufferize
