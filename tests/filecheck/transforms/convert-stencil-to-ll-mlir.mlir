@@ -347,6 +347,50 @@ builtin.module {
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
 
+  func.func @stencil_store_loaded(%in: !stencil.field<[0,8]xf64>, %out: !stencil.field<[-1,9]xf64>) {
+    %t = stencil.load %in : !stencil.field<[0,8]xf64> -> !stencil.temp<[2,6]xf64>
+    stencil.store %t to %out (<[2], [6]>) : !stencil.temp<[2,6]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK:         func.func @stencil_store_loaded(%in: memref<8xf64>, %out: memref<10xf64>) {
+// CHECK-NEXT:      %0 = memref.subview %in[2] [4] [1] : memref<8xf64> to memref<4xf64, strided<[1], offset: 2>>
+// CHECK-NEXT:      %1 = memref.subview %out[3] [4] [1] : memref<10xf64> to memref<4xf64, strided<[1], offset: 3>>
+// CHECK-NEXT:      "memref.copy"(%0, %1) : (memref<4xf64, strided<[1], offset: 2>>, memref<4xf64, strided<[1], offset: 3>>) -> ()
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
+
+  func.func @stencil_buffer_loaded(%f: !stencil.field<[0,8]xf64>) {
+    %t = stencil.load %f : !stencil.field<[0,8]xf64> -> !stencil.temp<[1,8]xf64>
+    %b = stencil.buffer %t : !stencil.temp<[1,8]xf64> -> !stencil.field<[1,8]xf64>
+    stencil.apply(%x = %b : !stencil.field<[1,8]xf64>) outs (%f : !stencil.field<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[1,8]xf64>
+      stencil.return %v : f64
+    } to <[0], [7]>
+    func.return
+  }
+
+// CHECK:         func.func @stencil_buffer_loaded(%f: memref<8xf64>) {
+// CHECK-NEXT:      %b = memref.alloc() : memref<7xf64, strided<[1], offset: -1>>
+// CHECK-NEXT:      %0 = memref.subview %f[1] [7] [1] : memref<8xf64> to memref<7xf64, strided<[1], offset: 1>>
+// CHECK-NEXT:      "memref.copy"(%0, %b) : (memref<7xf64, strided<[1], offset: 1>>, memref<7xf64, strided<[1], offset: -1>>) -> ()
+// CHECK-NEXT:      %1 = memref.subview %f[0] [8] [1] : memref<8xf64> to memref<8xf64, strided<[1]>>
+// CHECK-NEXT:      %x = memref.subview %b[-1] [7] [1] : memref<7xf64, strided<[1], offset: -1>> to memref<7xf64, strided<[1], offset: -1>>
+// CHECK-NEXT:      %2 = arith.constant 0 : index
+// CHECK-NEXT:      %3 = arith.constant 1 : index
+// CHECK-NEXT:      %4 = arith.constant 7 : index
+// CHECK-NEXT:      "scf.parallel"(%2, %4, %3) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
+// CHECK-NEXT:      ^bb0(%5: index):
+// CHECK-NEXT:        %v = arith.constant 1 : index
+// CHECK-NEXT:        %v_1 = arith.addi %5, %v : index
+// CHECK-NEXT:        %v_2 = memref.load %x[%v_1] : memref<7xf64, strided<[1], offset: -1>>
+// CHECK-NEXT:        memref.store %v_2, %1[%5] : memref<8xf64, strided<[1]>>
+// CHECK-NEXT:        scf.reduce
+// CHECK-NEXT:      }) : (index, index, index) -> ()
+// CHECK-NEXT:      memref.dealloc %b : memref<7xf64, strided<[1], offset: -1>>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
+
   func.func @stencil_two_stores(%59: !stencil.field<[-4,68]xf64>, %60: !stencil.field<[-4,68]xf64>, %61: !stencil.field<[-4,68]xf64>) {
     %62 = stencil.load %59 : !stencil.field<[-4,68]xf64> -> !stencil.temp<[0,64]xf64>
     %63 = stencil.apply(%64 = %62 : !stencil.temp<[0,64]xf64>) -> (!stencil.temp<[1,65]xf64>) {

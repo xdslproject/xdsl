@@ -474,6 +474,13 @@ class AtomicRMWOp(IRDLOperation):
 
     traits = traits_def(MemoryWriteEffect(), MemoryReadEffect())
 
+    def verify_(self) -> None:
+        memref_type = cast(MemRefType, self.memref.type)
+        if memref_type.get_num_dims() != len(self.indices):
+            raise VerifyException(
+                "expects the number of subscripts to be equal to memref rank"
+            )
+
 
 @irdl_op_definition
 class DeallocOp(IRDLOperation):

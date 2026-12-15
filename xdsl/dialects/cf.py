@@ -47,6 +47,21 @@ from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
 
+def verify_successor_args(
+    operands: Sequence[SSAValue], successor: Block, index: int
+) -> None:
+    if len(operands) != len(successor.args):
+        raise VerifyException(
+            f"branch has {len(operands)} operands for successor #{index}, but "
+            f"target block has {len(successor.args)}"
+        )
+    for i, (operand, arg) in enumerate(zip(operands, successor.args, strict=True)):
+        if operand.type != arg.type:
+            raise VerifyException(
+                f"type mismatch for bb argument #{i} of successor #{index}"
+            )
+
+
 class AssertHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
     @classmethod
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
@@ -104,6 +119,9 @@ class BranchOp(IRDLOperation):
 
     assembly_format = "$successor (`(` $arguments^ `:` type($arguments) `)`)? attr-dict"
 
+    def verify_(self) -> None:
+        verify_successor_args(self.arguments, self.successor, 0)
+
 
 class ConditionalBranchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
     @classmethod
@@ -160,6 +178,10 @@ class ConditionalBranchOp(IRDLOperation):
     $else_block (`(` $else_arguments^ `:` type($else_arguments) `)`)?
     attr-dict
     """
+
+    def verify_(self) -> None:
+        verify_successor_args(self.then_arguments, self.then_block, 0)
+        verify_successor_args(self.else_arguments, self.else_block, 1)
 
 
 class SwitchOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
@@ -401,8 +423,9 @@ class SwitchOp(IRDLOperation):
 
         return tuple(cases)
 
-    # Copying the verification in mlir, does not check that arguments have correct type
     def verify_(self) -> None:
+        verify_successor_args(self.default_operands, self.default_block, 0)
+
         if not self.case_values:
             if not self.case_blocks:
                 return
@@ -426,6 +449,16 @@ class SwitchOp(IRDLOperation):
             raise VerifyException(
                 "Lengths of case operand segment sizes do not sum to the number of case operands"
             )
+
+        if len(self.case_operand_segments) != len(self.case_blocks):
+            raise VerifyException(
+                f"number of case operand segments should match number of case blocks ({len(self.case_blocks)})"
+            )
+
+        for i, (operands, block) in enumerate(
+            zip(self.case_operand, self.case_blocks, strict=True), start=1
+        ):
+            verify_successor_args(operands, block, i)
 
 
 Cf = Dialect(

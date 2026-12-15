@@ -1594,3 +1594,13 @@ def test_deprecated_enum_attribute_imports_are_available():
 
     assert EnumAttribute is NewEnumAttribute
     assert EnumType is NewEnumType
+
+
+def test_is_structurally_equivalent_result_types():
+    val = create_ssa_value(i32)
+    op32 = test.TestOp.create(operands=[val], result_types=[i32])
+    op32prime = test.TestOp.create(operands=[val], result_types=[i32])
+    op64 = test.TestOp.create(operands=[val], result_types=[i64])
+    assert op32.is_structurally_equivalent(op32prime)
+    assert not op32.is_structurally_equivalent(op64)
+    assert not op64.is_structurally_equivalent(op32)

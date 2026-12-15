@@ -689,3 +689,60 @@ scf.for %outer = %c0 to %c8 step %c1 {
 // CHECK-NEXT:     "test.op"() : () -> ()
 // CHECK-NEXT:   }
 // CHECK-NEXT: }
+
+// -----
+
+// Loops over integer types keep their bound type when flattened.
+%i0 = arith.constant 0 : i32
+%i1 = arith.constant 1 : i32
+%i3 = arith.constant 3 : i32
+%i4 = arith.constant 4 : i32
+scf.for %outer = %i0 to %i4 step %i1 : i32 {
+    scf.for %inner = %i0 to %i3 step %i1 : i32 {
+        "test.op"() : () -> ()
+    }
+}
+// CHECK:      %i4 = arith.constant 4 : i32
+// CHECK-NEXT: %[[FACTOR:.*]] = arith.constant 3 : i32
+// CHECK-NEXT: %[[UB:.*]] = arith.muli %i4, %[[FACTOR]] : i32
+// CHECK-NEXT: scf.for %inner = %i0 to %[[UB]] step %i1 : i32 {
+// CHECK-NEXT:   "test.op"() : () -> ()
+// CHECK-NEXT: }
+
+// -----
+
+// Not flattened: the loops iterate over different types.
+%c0 = arith.constant 0 : index
+%c1 = arith.constant 1 : index
+%c4 = arith.constant 4 : index
+%i0 = arith.constant 0 : i32
+%i1 = arith.constant 1 : i32
+%i3 = arith.constant 3 : i32
+scf.for %outer = %c0 to %c4 step %c1 {
+    scf.for %inner = %i0 to %i3 step %i1 : i32 {
+        "test.op"() : () -> ()
+    }
+}
+// CHECK:      scf.for %outer = %c0 to %c4 step %c1 {
+// CHECK-NEXT:   scf.for %inner = %i0 to %i3 step %i1 : i32 {
+// CHECK-NEXT:     "test.op"() : () -> ()
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
+
+// -----
+
+// Not flattened: 100 * 4 does not fit in i8, so the flattened loop would wrap.
+%j0 = arith.constant 0 : i8
+%j1 = arith.constant 1 : i8
+%j4 = arith.constant 4 : i8
+%j100 = arith.constant 100 : i8
+scf.for %outer = %j0 to %j100 step %j1 : i8 {
+    scf.for %inner = %j0 to %j4 step %j1 : i8 {
+        "test.op"() : () -> ()
+    }
+}
+// CHECK:      scf.for %outer = %j0 to %j100 step %j1 : i8 {
+// CHECK-NEXT:   scf.for %inner = %j0 to %j4 step %j1 : i8 {
+// CHECK-NEXT:     "test.op"() : () -> ()
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
