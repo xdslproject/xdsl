@@ -237,14 +237,11 @@ class ReturnOpToMemRef(RewritePattern):
                                     _insert_index(rewriter, i, n_dims, x, at_owner)
                                     for i, x in enumerate(offset)
                                 ]
-                                store = memref.StoreOp.get(owner.arg, target, indices)
-                            else:
-                                store = list[Operation]()
-                            rewriter.replace(
-                                owner,
-                                store,
-                                new_results=[owner.arg],
-                            )
+                                rewriter.insert(
+                                    memref.StoreOp.get(owner.arg, target, indices),
+                                    at_owner,
+                                )
+                            rewriter.replace(owner, [], [owner.arg])
                         else:
                             dummy = UnrealizedConversionCastOp.get([], [arg.type.elem])
                             rewriter.replace(owner, dummy)
@@ -412,23 +409,23 @@ class AllocOpToMemRef(RewritePattern):
 class ApplyOpFieldSubviews(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ApplyOp, rewriter: PatternRewriter, /):
-        args = [
-            field_subview(arg) if isinstance(arg.type, FieldType) else arg
-            for arg in op.args
-        ]
-        if args == list(op.args):
+        if not any(isinstance(arg.type, FieldType) for arg in op.args):
             return
 
+        args = [
+            rewriter.insert(field_subview(arg)).result
+            if isinstance(arg.type, FieldType)
+            else arg
+            for arg in op.args
+        ]
         new_apply = ApplyOp.create(
-            operands=[SSAValue.get(arg) for arg in args] + list(op.dest),
+            operands=[*args, *op.dest],
             result_types=[r.type for r in op.res],
             regions=[op.detach_region(0)],
             attributes=op.attributes,
             properties=op.properties,
         )
-        rewriter.replace(
-            op, [*(arg for arg in args if isinstance(arg, Operation)), new_apply]
-        )
+        rewriter.replace(op, new_apply)
 
 
 @dataclass
@@ -462,26 +459,15 @@ class ApplyOpToParallel(RewritePattern):
             unroll = [i for i in unroll]
 
         # Then create the corresponding scf.parallel
-        boilerplate_ops = [
-            *(
-                lowerBounds := [
+        lowerBounds, steps, upperBounds = (
+            [
+                rewriter.insert(
                     arith.ConstantOp.from_int_and_width(x, builtin.IndexType())
-                    for x in lb
-                ]
-            ),
-            *(
-                steps := [
-                    arith.ConstantOp.from_int_and_width(x, builtin.IndexType())
-                    for x in unroll
-                ]
-            ),
-            *(
-                upperBounds := [
-                    arith.ConstantOp.from_int_and_width(x, builtin.IndexType())
-                    for x in ub
-                ]
-            ),
-        ]
+                ).result
+                for x in values
+            ]
+            for values in (lb, unroll, ub)
+        )
 
         # Generate an outer parallel loop as well as two inner sequential
         # loops. The inner sequential loops ensure that the computational
@@ -495,25 +481,23 @@ class ApplyOpToParallel(RewritePattern):
         )
         for index in body.walk():
             if isinstance(index, IndexOp):
-                offset = list(index.offset)
-                ops: list[Operation] = []
-                res: list[SSAValue] = [body.args[index.dim.value.data]]
-                if offset[index.dim.value.data] != 0:
-                    ops = [
-                        cst := arith.ConstantOp.from_int_and_width(
-                            offset[index.dim.value.data], builtin.IndexType()
+                dim = index.dim.value.data
+                res: SSAValue = body.args[dim]
+                if (offset := list(index.offset)[dim]) != 0:
+                    at_index = InsertPoint.before(index)
+                    cst = rewriter.insert(
+                        arith.ConstantOp.from_int_and_width(
+                            offset, builtin.IndexType()
                         ),
-                        add := arith.AddiOp(body.args[index.dim.value.data], cst),
-                    ]
-                    res = [add.result]
-                rewriter.replace(index, ops, res)
+                        at_index,
+                    )
+                    res = rewriter.insert(arith.AddiOp(res, cst), at_index).result
+                    cst.result.name_hint = index.idx.name_hint
+                rewriter.replace(index, [], [res])
 
         # Get the maybe updated results
         new_results = self.return_targets[op] if op in self.return_targets else []
-        # Replace with the loop and necessary constants.
-        assert isa(boilerplate_ops, list[Operation])
-        rewriter.insert([*boilerplate_ops, p])
-        rewriter.replace(op, [], new_results)
+        rewriter.replace(op, p, new_results)
 
 
 @dataclass
@@ -570,11 +554,9 @@ class StencilStoreToSubview(RewritePattern):
         if isinstance(load := temp.owner, LoadOp):
             lb, ub = op.bounds.lb, op.bounds.ub
             assert isa(load.field, SSAValue[FieldType[Attribute]])
-            source = _field_subview(load.field, lb, ub)
-            dest = _field_subview(field, lb, ub)
-            rewriter.replace(
-                op, [source, dest, memref.CopyOp(source.result, dest.result)], []
-            )
+            source = rewriter.insert(_field_subview(load.field, lb, ub))
+            dest = rewriter.insert(_field_subview(field, lb, ub))
+            rewriter.replace(op, memref.CopyOp(source.result, dest.result), [])
             return
 
         assert isa(temp.type, TempType[Attribute])
