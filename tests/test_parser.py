@@ -210,7 +210,8 @@ def test_resolve_operand_conflicting_type(
 
 
 @pytest.mark.parametrize(
-    "name_spelling, expected", [("0", "previous"), ("_0", "previous"), ("x_1", "x")]
+    "name_spelling, expected",
+    [("0", "previous"), ("_0", "previous"), ("x_1", "x"), ("x_1_1", "x")],
 )
 def test_register_ssa_definition_name_hint(name_spelling: str, expected: str):
     parser = Parser(Context(), f"%{name_spelling}")
