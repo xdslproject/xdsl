@@ -183,21 +183,6 @@ class Parser(AttrParser):
         value = self.parse_attribute()
         self.attribute_aliases[type_or_attr_name] = value
 
-    def _get_block_from_name(self, block_name: Span) -> Block:
-        """
-        This function takes a span containing a block id (like `^bb42`) and returns a block.
-
-        If the block definition was not seen yet, we create a forward declaration.
-        """
-        name_spelling = block_name.text[1:]
-        if name_spelling not in self.blocks:
-            self.forward_block_references[name_spelling].append(block_name)
-            block = Block()
-            if name_hint := Block.extract_valid_name_hint(name_spelling):
-                block.name_hint = name_hint
-            self.blocks[name_spelling] = (block, None)
-        return self.blocks[name_spelling][0]
-
     def _parse_optional_block_arg_list(self, block: Block):
         """
         Parse a block argument list, if present, and add them to the block.
