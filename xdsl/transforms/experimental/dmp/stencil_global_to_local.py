@@ -607,6 +607,15 @@ class DistributeStencilPass(DmpDecompositionPass):
         "3d-grid": dmp.GridSlice3dAttr,
     }
 
+    SLICED_DIMS: ClassVar[dict[str, int]] = {
+        "2d-grid": 2,
+        "3d-grid": 3,
+    }
+    """
+    Number of leading dimensions each strategy slices, which is also the number of
+    entries it expects in `slices`.
+    """
+
     slices: tuple[int, ...]
     """
     Number of slices to decompose the input into
@@ -626,6 +635,12 @@ class DistributeStencilPass(DmpDecompositionPass):
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:
         if self.strategy not in self.STRATEGIES:
             raise ValueError(f"Unknown strategy: {self.strategy}")
+        sliced_dims_count = self.SLICED_DIMS[self.strategy]
+        if len(self.slices) != sliced_dims_count:
+            raise PassFailedException(
+                f"distribute-stencil strategy {self.strategy} expects "
+                f"{sliced_dims_count} slices, got {len(self.slices)}"
+            )
         strategy = self.STRATEGIES[self.strategy](self.slices)
 
         if self.restrict_domain:
@@ -641,6 +656,9 @@ class DistributeStencilPass(DmpDecompositionPass):
                         f"distribute-stencil does not support {child_op.name} "
                         f"along sliced dimension {dim}"
                     )
+            for store in op.walk():
+                if isinstance(store, stencil.StoreOp):
+                    self._verify_store_bounds(store, sliced_dims_count)
 
         rewrites: list[RewritePattern] = [
             AddHaloExchangeOps(strategy),
@@ -653,6 +671,30 @@ class DistributeStencilPass(DmpDecompositionPass):
             GreedyRewritePatternApplier(rewrites),
             apply_recursively=False,
         ).rewrite_module(op)
+
+    def _verify_store_bounds(self, store: stencil.StoreOp, sliced_dims_count: int):
+        """
+        Reject stores whose bounds `ChangeStoreOpSizes` cannot split into equal
+        rank-local blocks.
+        """
+        lb = tuple(integer_attr.data for integer_attr in store.bounds.lb.array.data)
+        ub = tuple(integer_attr.data for integer_attr in store.bounds.ub.array.data)
+        if any(lb):
+            raise PassFailedException(
+                f"distribute-stencil requires store bounds that start at 0, got "
+                f"lower bound {list(lb)}"
+            )
+        if len(ub) < sliced_dims_count:
+            raise PassFailedException(
+                f"distribute-stencil strategy {self.strategy} requires stores with at "
+                f"least {sliced_dims_count} dimensions, got {len(ub)}"
+            )
+        for dim, (size, count) in enumerate(zip(ub, self.slices)):
+            if size % count:
+                raise PassFailedException(
+                    f"distribute-stencil cannot split size {size} of dimension {dim} "
+                    f"into {count} equal slices"
+                )
 
 
 @dataclass(frozen=True)
