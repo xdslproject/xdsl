@@ -77,19 +77,22 @@ class Builder(BuilderListener):
         """
         The hint for unnamed inserted results, or an empty string for no hint.
         Assigning None is deprecated; use an empty string to clear the hint.
+        Accepted hints are stored unchanged; use SSAValue.extract_valid_name_hint
+        to normalize a spelling before assignment.
         """
         return self._name_hint
 
     @name_hint.setter
-    def name_hint(self, name: str | None) -> None:
-        if name is None:
+    def name_hint(self, name_hint: str | None) -> None:
+        if name_hint is None:
             warnings.warn(
                 "Setting name_hint to None is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
-            name = ""
-        self._name_hint = SSAValue.extract_valid_name_hint(name)
+            name_hint = ""
+        SSAValue.validate_name_hint(name_hint)
+        self._name_hint = name_hint
 
     def insert(
         self,
