@@ -54,41 +54,126 @@ from xdsl.utils.mlir_lexer import MLIRLexer
 
 @dataclass
 class _NameAllocator:
-    """Reserve complete names in one namespace, not just their hint prefixes."""
+    """Allocate unique spellings from name hints in one namespace."""
 
     default_prefix: str
-    used: set[str] = field(default_factory=set)
+    used_spellings: set[str] = field(default_factory=set)
     next_index: dict[str, int] = field(default_factory=dict)
 
     def copy(self) -> _NameAllocator:
         return _NameAllocator(
-            self.default_prefix, self.used.copy(), self.next_index.copy()
+            self.default_prefix, self.used_spellings.copy(), self.next_index.copy()
         )
 
-    def _try_reserve(self, name: str) -> bool:
-        if name in self.used:
-            return False
-        self.used.add(name)
-        return True
-
-    def _format(self, base: str, index: int) -> str:
-        match base, index:
+    def _format(self, hint: str, index: int) -> str:
+        match hint, index:
             case "", _:
                 return f"{self.default_prefix}{index}"
             case _, 0:
-                return base
+                return hint
             case _, _:
-                return f"{base}_{index}"
+                return f"{hint}_{index}"
 
-    def allocate(self, base: str) -> str:
-        """Allocate a name from a base that can legally take an `_N` suffix."""
-        index = self.next_index.get(base, 0)
-        name = self._format(base, index)
-        while not self._try_reserve(name):
+    def allocate(self, hint: str) -> str:
+        """Reserve a spelling for the given hint, using the default prefix if empty."""
+        index = self.next_index.get(hint, 0)
+        spelling = self._format(hint, index)
+        while spelling in self.used_spellings:
             index += 1
-            name = self._format(base, index)
-        self.next_index[base] = index + 1
-        return name
+            spelling = self._format(hint, index)
+        self.used_spellings.add(spelling)
+        self.next_index[hint] = index + 1
+        return spelling
+
+
+class SSANameState:
+    """
+    Assign and cache name spellings for SSA values and blocks.
+
+    This state chooses a spelling from each IR object's name hint, leaving the
+    hint unchanged.
+    Spellings exclude the leading `%` or `^`.
+
+    Once assigned, spellings are cached for the lifetime of this state.
+
+    Corresponds to MLIR's `SSANameState`
+    """
+
+    _ssa_value_spellings: dict[SSAValue, str]
+    """
+    Printed names of values, including an optional disambiguating index for values with
+    the same name hint.
+    """
+    _block_spellings: dict[Block, str]
+    """
+    Printed names of blocks, including an optional disambiguating index for blocks with
+    the same name hint.
+    """
+    _ssa_allocators: list[_NameAllocator]
+    """
+    Allocator per `IsolatedFromAbove` scope.
+    Inner allocators contain the contents of outer allocators to prevent shadowing of
+    SSA value names.
+    """
+    _block_allocators: dict[Region | None, _NameAllocator]
+    """
+    Allocator per region, and a separate allocator for blocks without a parent region.
+    """
+
+    def __init__(self) -> None:
+        self._ssa_value_spellings = {}
+        self._block_spellings = {}
+        self._ssa_allocators = [_NameAllocator("")]
+        self._block_allocators = defaultdict(lambda: _NameAllocator("bb"))
+
+    def get_ssa_value_name_spelling(self, value: SSAValue) -> str:
+        """
+        Get or assign the spelling of an SSA value in the current scope.
+        Values without hints receive consecutive numbers in order of first lookup.
+        """
+        try:
+            return self._ssa_value_spellings[value]
+        except KeyError:
+            spelling = self._ssa_allocators[-1].allocate(value.name_hint)
+            self._ssa_value_spellings[value] = spelling
+            return spelling
+
+    def _assign_block_name_spellings(self, region: Region) -> None:
+        """Assign names in region order, even when a successor is printed first."""
+        allocator = self._block_allocators[region]
+        for block in region.blocks:
+            if block in self._block_spellings:
+                # Already populated region, nothing to do
+                return
+            self._block_spellings[block] = allocator.allocate(block.name_hint)
+            if block.name_hint:
+                # To skip over hint positions, reserve the default name
+                allocator.allocate("")
+
+    def get_block_name_spelling(self, block: Block) -> str:
+        """Fetch a block name, assigning one on a cache miss."""
+        # A printer may be reused to print the same region more than once, in which
+        # case the blocks already have names and must keep them.
+        try:
+            return self._block_spellings[block]
+        except KeyError:
+            if block.parent is None:
+                self._block_spellings[block] = self._block_allocators[None].allocate(
+                    block.name_hint
+                )
+            else:
+                # Match MLIR by assigning block names in region order before successors
+                # are printed.
+                self._assign_block_name_spellings(block.parent)
+            return self._block_spellings[block]
+
+    def enter_scope(self) -> None:
+        """Start an isolated SSA scope with all enclosing spellings reserved."""
+        self._ssa_allocators.append(self._ssa_allocators[-1].copy())
+
+    def exit_scope(self) -> None:
+        """Restore the enclosing allocator so sibling scopes can reuse spellings."""
+        self._ssa_allocators.pop()
 
 
 @dataclass(eq=False, repr=False, init=False)
@@ -101,27 +186,8 @@ class Printer(BasePrinter[str]):
     diagnostic: Diagnostic
     printing_location: bool
 
-    # Maps SSA values and blocks to their allocated names.
-    _ssa_printed_names: dict[SSAValue, str]
-    """
-    Printed names of values, including an optional disambiguating index for values with
-    the same name hint.
-    """
-    _block_printed_names: dict[Block, str]
-    """
-    Printed names of blocks, including an optional disambiguating index for blocks with
-    the same name hint.
-    """
-    _ssa_name_allocators: list[_NameAllocator]
-    """
-    Allocator per `IsolatedFromAbove` scope.
-    Inner allocators contain the contents of outer allocators to prevent shadowing of
-    SSA value names.
-    """
-    _block_name_allocators: dict[Region | None, _NameAllocator]
-    """
-    Allocator per region, and a separate allocator for blocks without a parent region.
-    """
+    ssa_name_state: SSANameState
+    """Maps SSA values and blocks to their allocated name spelling."""
 
     _dialect_resources: dict[str, set[str]]
     """Resources that were referenced in the IR."""
@@ -145,10 +211,7 @@ class Printer(BasePrinter[str]):
         self.diagnostic = Diagnostic() if diagnostic is None else diagnostic
         self.printing_location = printing_location
 
-        self._ssa_printed_names = {}
-        self._block_printed_names = {}
-        self._ssa_name_allocators = [_NameAllocator("")]
-        self._block_name_allocators = defaultdict(lambda: _NameAllocator("bb"))
+        self.ssa_name_state = SSANameState()
 
         self._dialect_resources = (
             {} if _dialect_resources is None else _dialect_resources
@@ -182,66 +245,19 @@ class Printer(BasePrinter[str]):
         self.print_string(" = ")
 
     def print_ssa_value(self, value: SSAValue) -> str:
-        """
-        Print an SSA value in the printer. This assigns a name to the value if the value
-        does not have one in the current printing context.
-        If the value has a name hint, it will use it as a prefix, and otherwise assign
-        a number as the name. Numbers are assigned in order.
-
-        Returns the name used for printing the value.
-        """
-        try:
-            name = self._ssa_printed_names[value]
-        except KeyError:
-            name = self._ssa_name_allocators[-1].allocate(value.name_hint)
-            self._ssa_printed_names[value] = name
-
-        self.print_string(f"%{name}")
-        return name
+        """Print an SSA value and return its name spelling without the leading `%`."""
+        spelling = self.ssa_name_state.get_ssa_value_name_spelling(value)
+        self.print_string(f"%{spelling}")
+        return spelling
 
     def print_operand(self, operand: SSAValue) -> None:
         self.print_ssa_value(operand)
 
-    def _populate_region_block_names(self, region: Region) -> None:
-        """Assign names in region order, even when a successor is printed first."""
-        allocator = self._block_name_allocators[region]
-        for block in region.blocks:
-            if block in self._block_printed_names:
-                # Already populated region, nothing to do
-                break
-            name_hint = block.name_hint
-            name = allocator.allocate(name_hint)
-            if name_hint:
-                # To skip over hint positions, reserve the default name
-                allocator.allocate("")
-            self._block_printed_names[block] = name
-
-    def _get_block_name(self, block: Block) -> str:
-        """Fetch a block name, assigning one on a cache miss."""
-        try:
-            return self._block_printed_names[block]
-        except KeyError:
-            if block.parent is None:
-                allocator = self._block_name_allocators[block.parent]
-                name = allocator.allocate(block.name_hint)
-                self._block_printed_names[block] = name
-                return name
-            else:
-                self._populate_region_block_names(block.parent)
-                return self._block_printed_names[block]
-
     def print_block_name(self, block: Block) -> str:
-        """
-        Print a block name in the printer. This assigns a name to the block if the block
-        does not have one in the current printing context.
-        If the block has a name hint, it will use it as a prefix, and otherwise assign
-        "bb" followed by a number as the name. Numbers are assigned in order.
-
-        Returns the name used for printing the block.
-        """
-        name = self._get_block_name(block)
-        self.print_string(f"^{name}")
-        return name
+        """Print a block name and return its spelling without the leading `^`."""
+        spelling = self.ssa_name_state.get_block_name_spelling(block)
+        self.print_string(f"^{spelling}")
+        return spelling
 
     def print_block(
         self,
@@ -299,12 +315,6 @@ class Printer(BasePrinter[str]):
         * If `print_empty_block` is False, empty entry blocks are not printed.
         * If `print_block_terminators` is False, the block terminators are not printed.
         """
-        # Match MLIR by assigning block names in region order before successors are
-        # printed.
-        # A printer may be reused to print the same region more than once, in which
-        # case the blocks already have names and must keep them.
-        self._populate_region_block_names(region)
-
         # Empty region
         with self.in_braces():
             if (entry_block := region.blocks.first) is None:
@@ -626,21 +636,12 @@ class Printer(BasePrinter[str]):
             self.print_attribute(op.location)
 
     def enter_scope(self) -> None:
-        """
-        Creates a new naming context for printed SSA value names, used for printing
-        regions that are `IsolatedFromAbove`.
-        Names of values printed within this scope are discarded when `exit_scope` is
-        called.
-        This allows e.g. `func.func` bodies to have overlapping value names, as one
-        function body cannot reference a value defined in another function.
-        """
-        self._ssa_name_allocators.append(self._ssa_name_allocators[-1].copy())
+        """Enter an isolated SSA scope for printing an `IsolatedFromAbove` operation."""
+        self.ssa_name_state.enter_scope()
 
     def exit_scope(self) -> None:
-        """
-        Restore the previous naming context for SSA values.
-        """
-        self._ssa_name_allocators.pop()
+        """Restore the enclosing SSA scope."""
+        self.ssa_name_state.exit_scope()
 
     def print_op(self, op: Operation) -> None:
         scope = bool(op.get_traits_of_type(IsolatedFromAbove))
