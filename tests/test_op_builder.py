@@ -208,10 +208,12 @@ def test_builder_name_hint_listener():
     op.results[0].name_hint = "world"
     assert b.insert(op).results[0].name_hint == "world"
 
+    b.name_hint = "1"
+    assert b.name_hint == ""
     with pytest.raises(
-        ValueError, match=re.escape("Invalid SSAValue name format `1`.")
+        ValueError, match=re.escape("Invalid SSAValue name hint format `1hello`.")
     ):
-        b.name_hint = "1"
+        b.name_hint = "1hello"
 
     b.name_hint = ""
     assert b.name_hint == ""

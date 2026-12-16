@@ -193,7 +193,7 @@ class Parser(AttrParser):
         if name not in self.blocks:
             self.forward_block_references[name].append(block_name)
             block = Block()
-            if Block.is_valid_name(name) and not Block.is_default_name_spelling(name):
+            if Block.is_valid_name_spelling(name):
                 block.name_hint = name  # setter verifies validity
             self.blocks[name] = (block, None)
         return self.blocks[name][0]
@@ -502,7 +502,7 @@ class Parser(AttrParser):
                     )
                 value.replace_all_uses_with(result)
 
-        if SSAValue.is_valid_name(name):
+        if SSAValue.is_valid_name_spelling(name):
             for val in values:
                 val.name_hint = name
 
