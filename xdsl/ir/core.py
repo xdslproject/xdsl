@@ -606,11 +606,9 @@ class IRWithName(ABC):
     @classmethod
     def extract_valid_name_hint(cls, name_spelling: str | None) -> str | None:
         """
-        If the spelling is valid, removes all trailing `_N` disambiguation suffixes.
-        An empty string is returned for `""`, ASCII decimal inputs, and default
-        spellings.
+        Strip all trailing `_N` disambiguation suffixes from the spelling.
+        Return an empty string if the result is not a valid name hint.
         Passing None is deprecated and returns None.
-        Raises ValueError otherwise.
         """
         if name_spelling is None:
             warnings.warn(
@@ -619,13 +617,6 @@ class IRWithName(ABC):
                 stacklevel=2,
             )
             return
-        if not name_spelling:
-            return ""
-        if not cls.is_valid_name_spelling(name_spelling):
-            raise ValueError(
-                f"Invalid {cls.__name__} name hint format `{name_spelling}`.",
-                r"Make sure name hints contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
-            )
 
         name_hint = _NAME_HINT_SUFFIX_PATTERN.sub("", name_spelling)
         return name_hint if cls.is_valid_name_hint(name_hint) else ""
