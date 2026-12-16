@@ -60,12 +60,10 @@ from .attrs import (
     UI6,
     UI12,
     FastMathFlagsAttr,
-    ImmediateI12,
     ImmediateI20,
     ImmediateSI12,
     ImmediateSI20,
     ImmediateUI5,
-    i12,
     i20,
     si12,
     si20,
@@ -264,7 +262,7 @@ class RsRsImmFloatOperation(RISCVInstruction, ABC):
 
     rs1 = operand_def(IntRegisterType)
     rs2 = operand_def(FloatRegisterType)
-    immediate = prop_def(IntegerAttr[I12])
+    immediate = prop_def(IntegerAttr[SI12])
 
     assembly_format = (
         "$rs1 `,` $rs2 `,` $immediate attr-dict `:` `(` type(operands) `)` `->` `(` `)`"
@@ -274,12 +272,12 @@ class RsRsImmFloatOperation(RISCVInstruction, ABC):
         self,
         rs1: OperandArg,
         rs2: OperandArg,
-        immediate: int | IntegerAttr[I12] | str | StringAttr,
+        immediate: int | IntegerAttr[SI12] | str | StringAttr,
         *,
         comment: str | StringAttr | None = None,
     ):
         if isinstance(immediate, int):
-            immediate = IntegerAttr(immediate, i12)
+            immediate = IntegerAttr(immediate, si12)
         elif isinstance(immediate, str):
             immediate = StringAttr(immediate)
         if isinstance(comment, str):
@@ -306,24 +304,24 @@ class RdRsImmFloatOperation(RISCVInstruction, ABC):
 
     rd = result_def(FloatRegisterType)
     rs1 = operand_def(IntRegisterType)
-    immediate = prop_def(IntegerAttr[I12] | StringAttr)
+    immediate = prop_def(IntegerAttr[SI12] | StringAttr)
 
     assembly_format = (
-        "$rs1 `,` custom<ImmediateI12>($immediate) attr-dict `:` "
+        "$rs1 `,` custom<ImmediateSI12>($immediate) attr-dict `:` "
         "functional-type(operands, results)"
     )
-    custom_directives = (ImmediateI12,)
+    custom_directives = (ImmediateSI12,)
 
     def __init__(
         self,
         rs1: OperandArg,
-        immediate: int | IntegerAttr[I12] | str | StringAttr,
+        immediate: int | IntegerAttr[SI12] | str | StringAttr,
         *,
         rd: FloatRegisterType = Registers.UNALLOCATED_FLOAT,
         comment: str | StringAttr | None = None,
     ):
         if isinstance(immediate, int):
-            immediate = IntegerAttr(immediate, i12)
+            immediate = IntegerAttr(immediate, si12)
         elif isinstance(immediate, str):
             immediate = StringAttr(immediate)
 

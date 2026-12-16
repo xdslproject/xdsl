@@ -53,7 +53,6 @@ ui6: UI6 = IntegerType(6, Signedness.UNSIGNED)
 ui12: UI12 = IntegerType(12, Signedness.UNSIGNED)
 si20: SI20 = IntegerType(20, Signedness.SIGNED)
 si12: SI12 = IntegerType(12, Signedness.SIGNED)
-i12: I12 = IntegerType(12, Signedness.SIGNLESS)
 i20: I20 = IntegerType(20, Signedness.SIGNLESS)
 
 
@@ -105,10 +104,6 @@ class _Immediate(CustomDirective, abc.ABC):
         assert isa(immediate, IntegerAttr | StringAttr)
         state.print_whitespace(printer)
         print_immediate_value(printer, immediate)
-
-
-class ImmediateI12(_Immediate):
-    INTEGER_TYPE = i12
 
 
 class ImmediateSI12(_Immediate):

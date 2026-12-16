@@ -102,9 +102,15 @@ riscv.addi %0, 2048 : (!riscv.reg) -> !riscv.reg
 
 // -----
 
-riscv.flw %0, 4096 : (!riscv.reg) -> !riscv.freg
+riscv.flw %0, 2048 : (!riscv.reg) -> !riscv.freg
 
-// CHECK: Integer value 4096 is out of range for type i12 which supports values in the range [-2048, 4096)
+// CHECK: Integer value 2048 is out of range for type si12 which supports values in the range [-2048, 2048)
+
+// -----
+
+riscv.fld %0, -2049 : (!riscv.reg) -> !riscv.freg
+
+// CHECK: Integer value -2049 is out of range for type si12 which supports values in the range [-2048, 2048)
 
 // -----
 
