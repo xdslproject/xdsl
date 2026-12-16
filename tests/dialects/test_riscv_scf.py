@@ -9,8 +9,8 @@ from xdsl.backend.riscv.register_allocation import RegisterAllocatorLivenessBloc
 from xdsl.backend.riscv.register_stack import RiscvRegisterStack
 from xdsl.builder import ImplicitBuilder
 from xdsl.dialects import riscv, riscv_scf, test
-from xdsl.dialects.builtin import IntegerAttr, IntegerType, Signedness
-from xdsl.dialects.riscv.attrs import I12
+from xdsl.dialects.builtin import IntegerAttr
+from xdsl.dialects.riscv.attrs import SI12, si12
 from xdsl.traits import (
     EffectInstance,
     MemoryEffect,
@@ -21,18 +21,16 @@ from xdsl.traits import (
 )
 from xdsl.utils.test_value import create_ssa_value
 
-i12: I12 = IntegerType(12, Signedness.SIGNLESS)
-
 
 @pytest.mark.parametrize("loop_cls", [riscv_scf.ForOp, riscv_scf.RofOp])
 @pytest.mark.parametrize(
-    "step", [IntegerAttr(1, i12), create_ssa_value(riscv.Registers.A2)]
+    "step", [IntegerAttr(1, si12), create_ssa_value(riscv.Registers.A2)]
 )
 @pytest.mark.parametrize("iter_arg_types", [(), (riscv.Registers.T0,)])
 @pytest.mark.parametrize("gen_block", [True, False])
 def test_for_rof_init(
     loop_cls: type[riscv_scf.ForOp | riscv_scf.RofOp],
-    step: IntegerAttr[I12] | ir.SSAValue,
+    step: IntegerAttr[SI12] | ir.SSAValue,
     iter_arg_types: tuple[ir.Attribute, ...],
     gen_block: bool,
 ):
@@ -78,7 +76,7 @@ def test_for_rof_allocate_bounds(
 ):
     reg = riscv.Registers.UNALLOCATED_INT
     start, stop = (create_ssa_value(reg) for _ in range(2))
-    op = loop_cls(start, stop, IntegerAttr(1, i12), ())
+    op = loop_cls(start, stop, IntegerAttr(1, si12), ())
     op.body.block.add_op(riscv_scf.YieldOp())
     allocator = RegisterAllocatorLivenessBlockNaive(
         RiscvRegisterStack(allow_infinite=True)
@@ -215,7 +213,7 @@ def test_effect_traits():
 def test_riscv_scf_for_update_liveness_not_implemented():
     start = create_ssa_value(riscv.Registers.A0)
     stop = create_ssa_value(riscv.Registers.A1)
-    op = riscv_scf.ForOp(start, stop, IntegerAttr(1, i12), ())
+    op = riscv_scf.ForOp(start, stop, IntegerAttr(1, si12), ())
     ctx = VerifyLivenessContext(set())
     with pytest.raises(
         NotImplementedError, match="does not yet implement update_liveness"
