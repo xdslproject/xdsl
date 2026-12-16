@@ -232,6 +232,9 @@ class ArrayAttr(
     def __iter__(self) -> Iterator[AttributeCovT]:
         return iter(self.data)
 
+    def __getitem__(self, index: int) -> AttributeCovT:
+        return self.data[index]
+
 
 @dataclass(frozen=True)
 class ArrayOfConstraint(AttrConstraint[ArrayAttr[AttributeCovT]]):

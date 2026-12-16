@@ -1121,7 +1121,7 @@ def test_symbol_ref_attr_get_from_symbol_ref_attr():
     assert SymbolRefAttr.get(ref) is ref
 
 
-def test_array_len_and_iter_attr():
+def test_array_len_iter_and_getitem_attr():
     arr = ArrayAttr([IntAttr(i) for i in range(10)])
 
     assert len(arr) == 10
@@ -1129,6 +1129,10 @@ def test_array_len_and_iter_attr():
 
     # check that it is iterable
     assert tuple(arr) == arr.data
+
+    # indexing must work
+    for i in range(10):
+        assert arr[i].data == i
 
 
 @pytest.mark.parametrize(
