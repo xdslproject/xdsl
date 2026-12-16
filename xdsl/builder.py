@@ -89,7 +89,7 @@ class Builder(BuilderListener):
                 stacklevel=2,
             )
             name = ""
-        self._name_hint = SSAValue.extract_valid_name(name)
+        self._name_hint = SSAValue.extract_valid_name_hint(name)
 
     def insert(
         self,
