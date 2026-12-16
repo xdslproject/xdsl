@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 
 import pytest
 
@@ -13,7 +14,7 @@ from xdsl.dialects.builtin import (
     StringAttr,
     i32,
 )
-from xdsl.dialects.riscv.attrs import ui5, ui12
+from xdsl.dialects.riscv.attrs import si12, ui5, ui12
 from xdsl.parser import Parser
 from xdsl.traits import (
     MemoryEffect,
@@ -249,6 +250,34 @@ def test_immediate_jalr_inst():
         riscv.ops.JalrOp(a1, -(1 << 12) - 2, rd=riscv.Registers.A0)
 
     riscv.ops.JalrOp(a1, (1 << 11) - 1, rd=riscv.Registers.A0)
+
+
+def test_immediate_float_load_store_inst():
+    # flw/fsw/fld/fsd - 12-bits signed offset, same as lw/sw
+    lb, ub = Signedness.SIGNED.value_range(12)
+    a1 = create_ssa_value(riscv.Registers.A1)
+    ft0 = create_ssa_value(riscv.Registers.FT0)
+
+    makers: tuple[
+        Callable[
+            [int], riscv.ops.FLwOp | riscv.ops.FLdOp | riscv.ops.FSwOp | riscv.ops.FSdOp
+        ],
+        ...,
+    ] = (
+        lambda imm: riscv.ops.FLwOp(a1, imm),
+        lambda imm: riscv.ops.FLdOp(a1, imm),
+        lambda imm: riscv.ops.FSwOp(a1, ft0, imm),
+        lambda imm: riscv.ops.FSdOp(a1, ft0, imm),
+    )
+    for make_op in makers:
+        with pytest.raises(ValueError, match="out of range for type si12"):
+            make_op(ub)
+
+        with pytest.raises(ValueError, match="out of range for type si12"):
+            make_op(lb - 1)
+
+        assert make_op(ub - 1).immediate == IntegerAttr(ub - 1, si12)
+        assert make_op(lb).immediate == IntegerAttr(lb, si12)
 
 
 def test_float_register():

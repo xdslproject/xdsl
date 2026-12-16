@@ -89,7 +89,7 @@ class Builder(BuilderListener):
                 stacklevel=2,
             )
             name = ""
-        self._name_hint = SSAValue.extract_valid_name(name)
+        self._name_hint = SSAValue.extract_valid_name_hint(name)
 
     def insert(
         self,
@@ -117,7 +117,7 @@ class Builder(BuilderListener):
             if self._name_hint:
                 for result in op_.results:
                     if not result.name_hint:
-                        result._name = self._name_hint  # pyright: ignore[reportPrivateUsage]
+                        result._name_hint = self._name_hint  # pyright: ignore[reportPrivateUsage]
             self.handle_operation_insertion(op_)
 
         return op

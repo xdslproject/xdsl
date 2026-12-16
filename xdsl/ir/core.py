@@ -506,7 +506,17 @@ _NAME_HINT_SUFFIX_PATTERN = re.compile(r"(?:_[0-9]+)+$")
 
 @dataclass(eq=False)
 class IRWithName(ABC):
-    _name: str = field(init=False, default="")
+    """
+    An IR object with a name hint used to choose its textual name spelling.
+
+    Multiple objects with the same hint are printed with distinct spellings in the
+    textual format.
+    When the name hint is empty, spellings are printed with the default format.
+    When non-empty name hints collide, a `_1`, `_2`, ... suffix is appended.
+    When parsing, such suffixes are removed.
+    """
+
+    _name_hint: str = field(init=False, default="")
 
     @property
     def name_hint(self) -> str:
@@ -515,9 +525,10 @@ class IRWithName(ABC):
 
         Assign an empty string to clear the hint, and use truthiness to test whether
         a hint is present. Assigning None is deprecated and also clears the hint.
-        All trailing numeric suffixes are stripped when assigning a hint.
+        Assignment strips trailing numeric suffixes and clears the hint for
+        numeric and default spellings.
         """
-        return self._name
+        return self._name_hint
 
     @name_hint.setter
     def name_hint(self, name: str | None) -> None:
@@ -528,7 +539,7 @@ class IRWithName(ABC):
                 stacklevel=2,
             )
             name = ""
-        self._name = self.extract_valid_name(name)
+        self._name_hint = self.extract_valid_name_hint(name)
 
     @staticmethod
     @abstractmethod
@@ -536,54 +547,89 @@ class IRWithName(ABC):
         """Whether the spelling matches the default format used for an empty name hint."""
 
     @classmethod
-    def is_valid_name(cls, name: str | None) -> bool:
+    @deprecated("Please use is_valid_name_spelling(name_spelling)")
+    def is_valid_name(cls, name: str) -> bool:
+        """Deprecated alias for is_valid_name_spelling."""
+        return cls.is_valid_name_spelling(name)
+
+    @staticmethod
+    def is_valid_name_spelling(name_spelling: str) -> bool:
         """
-        Returns `True` for an empty hint or a valid non-numeric identifier.
-        Passing None is deprecated, but still returns `True`.
+        Whether the spelling is a syntactically valid SSA value or block identifier.
+
+        Spellings exclude the leading `%` or `^` and any SSA value tuple index.
+        Numeric spellings are valid. An empty string is not a valid spelling.
         """
-        if name is None:
-            warnings.warn(
-                "Passing None to is_valid_name is deprecated. Use an empty string instead.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            return True
-        return not name or (
-            SUFFIX_ID.fullmatch(name) is not None and not name.isdecimal()
+        return SUFFIX_ID.fullmatch(name_spelling) is not None
+
+    @classmethod
+    def is_valid_name_hint(cls, name_hint: str) -> bool:
+        """
+        Whether the hint is valid for storage without normalization.
+
+        An empty string represents no hint. Non-empty hints must be valid
+        non-numeric spellings without trailing disambiguation suffixes.
+        Default names are not valid hints.
+        """
+        return not name_hint or (
+            cls.is_valid_name_spelling(name_hint)
+            and not name_hint.isdecimal()
+            and not cls.is_default_name_spelling(name_hint)
+            and _NAME_HINT_SUFFIX_PATTERN.search(name_hint) is None
         )
 
     @overload
     @classmethod
+    @deprecated("Please use extract_valid_name_hint(name_spelling)")
     def extract_valid_name(cls, name: str) -> str: ...
 
     @overload
     @classmethod
-    @deprecated("Pass an empty string instead of None to extract_valid_name.")
+    @deprecated(
+        "Please use extract_valid_name_hint with an empty string instead of None."
+    )
     def extract_valid_name(cls, name: None) -> None: ...
 
     @classmethod
+    @deprecated("Please use extract_valid_name_hint(name_spelling)")
     def extract_valid_name(cls, name: str | None) -> str | None:
+        return None if name is None else cls.extract_valid_name_hint(name)
+
+    @overload
+    @classmethod
+    def extract_valid_name_hint(cls, name_spelling: str) -> str: ...
+
+    @overload
+    @classmethod
+    @deprecated("Pass an empty string instead of None to extract_valid_name_hint.")
+    def extract_valid_name_hint(cls, name_spelling: None) -> None: ...
+
+    @classmethod
+    def extract_valid_name_hint(cls, name_spelling: str | None) -> str | None:
         """
-        If the name is valid, removes all trailing `_N` disambiguation suffixes.
-        An empty string represents no hint. Passing None is deprecated and returns None.
+        If the spelling is valid, removes all trailing `_N` disambiguation suffixes.
+        An empty string is returned for `""`, ASCII decimal inputs, and default
+        spellings.
+        Passing None is deprecated and returns None.
         Raises ValueError otherwise.
         """
-        if name is None:
+        if name_spelling is None:
             warnings.warn(
-                "Passing None to extract_valid_name is deprecated. Use an empty string instead.",
+                "Passing None to extract_valid_name_hint is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
             return
-        if not name:
+        if not name_spelling:
             return ""
-        if not cls.is_valid_name(name):
+        if not cls.is_valid_name_spelling(name_spelling):
             raise ValueError(
-                f"Invalid {cls.__name__} name format `{name}`.",
-                r"Make sure names contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
+                f"Invalid {cls.__name__} name hint format `{name_spelling}`.",
+                r"Make sure name hints contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
             )
 
-        return _NAME_HINT_SUFFIX_PATTERN.sub("", name)
+        name_hint = _NAME_HINT_SUFFIX_PATTERN.sub("", name_spelling)
+        return name_hint if cls.is_valid_name_hint(name_hint) else ""
 
 
 @dataclass(eq=False)

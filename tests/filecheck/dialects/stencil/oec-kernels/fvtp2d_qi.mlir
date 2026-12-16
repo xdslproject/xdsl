@@ -355,12 +355,12 @@ func.func @fvtp2d_qi(%arg0: !stencil.field<?x?x?xf64>, %arg1: !stencil.field<?x?
 // SHAPE-NEXT:    }
 
 // MLIR:         func.func @fvtp2d_qi(%arg0: memref<?x?x?xf64>, %arg1: memref<?x?x?xf64>, %arg2: memref<?x?x?xf64>, %arg3: memref<?x?x?xf64>, %arg4: memref<?x?x?xf64>, %arg5: memref<?x?x?xf64>, %arg6: memref<?x?x?xf64>) attributes {stencil.program} {
-// MLIR-NEXT:      %arg8 = memref.alloc() : memref<64x67x64xf64, strided<[4288, 64, 1], offset: 64>>
-// MLIR-NEXT:      %arg9 = memref.alloc() : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      %arg10 = memref.alloc() : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      %arg11 = memref.alloc() : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      %arg12 = memref.alloc() : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      %arg9_1 = memref.alloc() : memref<64x65x64xf64, strided<[4160, 64, 1]>>
+// MLIR-NEXT:      %arg8 = memref.alloc() : memref<64x67x64xf64>
+// MLIR-NEXT:      %arg9 = memref.alloc() : memref<64x66x64xf64>
+// MLIR-NEXT:      %arg10 = memref.alloc() : memref<64x66x64xf64>
+// MLIR-NEXT:      %arg11 = memref.alloc() : memref<64x66x64xf64>
+// MLIR-NEXT:      %arg12 = memref.alloc() : memref<64x66x64xf64>
+// MLIR-NEXT:      %arg9_1 = memref.alloc() : memref<64x65x64xf64>
 // MLIR-NEXT:      %0 = "memref.cast"(%arg0) : (memref<?x?x?xf64>) -> memref<72x72x72xf64>
 // MLIR-NEXT:      %1 = "memref.cast"(%arg1) : (memref<?x?x?xf64>) -> memref<72x72x72xf64>
 // MLIR-NEXT:      %2 = "memref.cast"(%arg2) : (memref<?x?x?xf64>) -> memref<72x72x72xf64>
@@ -370,7 +370,7 @@ func.func @fvtp2d_qi(%arg0: !stencil.field<?x?x?xf64>, %arg1: !stencil.field<?x?
 // MLIR-NEXT:      %6 = memref.subview %5[4, 4, 4] [64, 64, 64] [1, 1, 1] : memref<72x72x72xf64> to memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
 // MLIR-NEXT:      %7 = "memref.cast"(%arg6) : (memref<?x?x?xf64>) -> memref<72x72x72xf64>
 // MLIR-NEXT:      %arg8_1 = memref.subview %7[4, 4, 4] [64, 65, 64] [1, 1, 1] : memref<72x72x72xf64> to memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:      %8 = memref.subview %0[4, 4, 4] [64, 70, 64] [1, 1, 1] : memref<72x72x72xf64> to memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:      %8 = memref.subview %0[4, 1, 4] [64, 70, 64] [1, 1, 1] : memref<72x72x72xf64> to memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
 // MLIR-NEXT:      %9 = memref.subview %1[4, 4, 4] [64, 65, 64] [1, 1, 1] : memref<72x72x72xf64> to memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
 // MLIR-NEXT:      %10 = memref.subview %2[4, 4, 4] [64, 64, 64] [1, 1, 1] : memref<72x72x72xf64> to memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
 // MLIR-NEXT:      %11 = memref.subview %3[4, 4, 4] [64, 65, 64] [1, 1, 1] : memref<72x72x72xf64> to memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
@@ -391,161 +391,181 @@ func.func @fvtp2d_qi(%arg0: !stencil.field<?x?x?xf64>, %arg1: !stencil.field<?x?
 // MLIR-NEXT:        %twelve = arith.constant 1.200000e+01 : f64
 // MLIR-NEXT:        %25 = arith.divf %seven, %twelve : f64
 // MLIR-NEXT:        %26 = arith.divf %one, %twelve : f64
-// MLIR-NEXT:        %27 = arith.constant -1 : index
+// MLIR-NEXT:        %27 = arith.constant 2 : index
 // MLIR-NEXT:        %28 = arith.addi %23, %27 : index
-// MLIR-NEXT:        %29 = memref.load %8[%22, %28, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %30 = memref.load %8[%22, %23, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %31 = arith.addf %29, %30 : f64
-// MLIR-NEXT:        %32 = arith.constant -2 : index
-// MLIR-NEXT:        %33 = arith.addi %23, %32 : index
-// MLIR-NEXT:        %34 = memref.load %8[%22, %33, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %35 = arith.constant 1 : index
-// MLIR-NEXT:        %36 = arith.addi %23, %35 : index
-// MLIR-NEXT:        %37 = memref.load %8[%22, %36, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %38 = arith.addf %34, %37 : f64
-// MLIR-NEXT:        %39 = arith.mulf %25, %31 : f64
-// MLIR-NEXT:        %40 = arith.mulf %26, %38 : f64
-// MLIR-NEXT:        %41 = arith.addf %39, %40 : f64
-// MLIR-NEXT:        memref.store %41, %arg8[%22, %23, %24] : memref<64x67x64xf64, strided<[4288, 64, 1], offset: 64>>
+// MLIR-NEXT:        %29 = memref.load %8[%22, %28, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:        %30 = arith.constant 3 : index
+// MLIR-NEXT:        %31 = arith.addi %23, %30 : index
+// MLIR-NEXT:        %32 = memref.load %8[%22, %31, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:        %33 = arith.addf %29, %32 : f64
+// MLIR-NEXT:        %34 = arith.constant 1 : index
+// MLIR-NEXT:        %35 = arith.addi %23, %34 : index
+// MLIR-NEXT:        %36 = memref.load %8[%22, %35, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:        %37 = arith.constant 4 : index
+// MLIR-NEXT:        %38 = arith.addi %23, %37 : index
+// MLIR-NEXT:        %39 = memref.load %8[%22, %38, %24] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:        %40 = arith.addf %36, %39 : f64
+// MLIR-NEXT:        %41 = arith.mulf %25, %33 : f64
+// MLIR-NEXT:        %42 = arith.mulf %26, %40 : f64
+// MLIR-NEXT:        %43 = arith.addf %41, %42 : f64
+// MLIR-NEXT:        %44 = arith.constant 1 : index
+// MLIR-NEXT:        %45 = arith.addi %23, %44 : index
+// MLIR-NEXT:        memref.store %43, %arg8[%22, %45, %24] : memref<64x67x64xf64>
 // MLIR-NEXT:        scf.reduce
 // MLIR-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
-// MLIR-NEXT:      %42 = arith.constant 0 : index
-// MLIR-NEXT:      %43 = arith.constant -1 : index
-// MLIR-NEXT:      %44 = arith.constant 0 : index
-// MLIR-NEXT:      %45 = arith.constant 1 : index
-// MLIR-NEXT:      %46 = arith.constant 1 : index
-// MLIR-NEXT:      %47 = arith.constant 1 : index
-// MLIR-NEXT:      %48 = arith.constant 64 : index
-// MLIR-NEXT:      %49 = arith.constant 65 : index
-// MLIR-NEXT:      %50 = arith.constant 64 : index
-// MLIR-NEXT:      "scf.parallel"(%42, %43, %44, %48, %49, %50, %45, %46, %47) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
-// MLIR-NEXT:      ^bb0(%51: index, %52: index, %53: index):
+// MLIR-NEXT:      %46 = arith.constant 0 : index
+// MLIR-NEXT:      %47 = arith.constant -1 : index
+// MLIR-NEXT:      %48 = arith.constant 0 : index
+// MLIR-NEXT:      %49 = arith.constant 1 : index
+// MLIR-NEXT:      %50 = arith.constant 1 : index
+// MLIR-NEXT:      %51 = arith.constant 1 : index
+// MLIR-NEXT:      %52 = arith.constant 64 : index
+// MLIR-NEXT:      %53 = arith.constant 65 : index
+// MLIR-NEXT:      %54 = arith.constant 64 : index
+// MLIR-NEXT:      "scf.parallel"(%46, %47, %48, %52, %53, %54, %49, %50, %51) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
+// MLIR-NEXT:      ^bb0(%55: index, %56: index, %57: index):
 // MLIR-NEXT:        %zero = arith.constant 0.000000e+00 : f64
 // MLIR-NEXT:        %one_1 = arith.constant 1.000000e+00 : f64
-// MLIR-NEXT:        %54 = memref.load %arg8[%51, %52, %53] : memref<64x67x64xf64, strided<[4288, 64, 1], offset: 64>>
-// MLIR-NEXT:        %55 = memref.load %8[%51, %52, %53] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %56 = arith.subf %54, %55 : f64
-// MLIR-NEXT:        %57 = arith.constant 1 : index
-// MLIR-NEXT:        %58 = arith.addi %52, %57 : index
-// MLIR-NEXT:        %59 = memref.load %arg8[%51, %58, %53] : memref<64x67x64xf64, strided<[4288, 64, 1], offset: 64>>
-// MLIR-NEXT:        %60 = arith.subf %59, %55 : f64
-// MLIR-NEXT:        %61 = arith.addf %56, %60 : f64
-// MLIR-NEXT:        %62 = arith.mulf %56, %60 : f64
-// MLIR-NEXT:        %63 = arith.cmpf olt, %62, %zero : f64
-// MLIR-NEXT:        %64 = arith.select %63, %one_1, %zero : f64
-// MLIR-NEXT:        memref.store %56, %arg9[%51, %52, %53] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:        memref.store %60, %arg10[%51, %52, %53] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:        memref.store %61, %arg11[%51, %52, %53] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:        memref.store %64, %arg12[%51, %52, %53] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
+// MLIR-NEXT:        %58 = arith.constant 1 : index
+// MLIR-NEXT:        %59 = arith.addi %56, %58 : index
+// MLIR-NEXT:        %60 = memref.load %arg8[%55, %59, %57] : memref<64x67x64xf64>
+// MLIR-NEXT:        %61 = arith.constant 3 : index
+// MLIR-NEXT:        %62 = arith.addi %56, %61 : index
+// MLIR-NEXT:        %63 = memref.load %8[%55, %62, %57] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:        %64 = arith.subf %60, %63 : f64
+// MLIR-NEXT:        %65 = arith.constant 2 : index
+// MLIR-NEXT:        %66 = arith.addi %56, %65 : index
+// MLIR-NEXT:        %67 = memref.load %arg8[%55, %66, %57] : memref<64x67x64xf64>
+// MLIR-NEXT:        %68 = arith.subf %67, %63 : f64
+// MLIR-NEXT:        %69 = arith.addf %64, %68 : f64
+// MLIR-NEXT:        %70 = arith.mulf %64, %68 : f64
+// MLIR-NEXT:        %71 = arith.cmpf olt, %70, %zero : f64
+// MLIR-NEXT:        %72 = arith.select %71, %one_1, %zero : f64
+// MLIR-NEXT:        %73 = arith.constant 1 : index
+// MLIR-NEXT:        %74 = arith.addi %56, %73 : index
+// MLIR-NEXT:        memref.store %64, %arg9[%55, %74, %57] : memref<64x66x64xf64>
+// MLIR-NEXT:        %75 = arith.constant 1 : index
+// MLIR-NEXT:        %76 = arith.addi %56, %75 : index
+// MLIR-NEXT:        memref.store %68, %arg10[%55, %76, %57] : memref<64x66x64xf64>
+// MLIR-NEXT:        %77 = arith.constant 1 : index
+// MLIR-NEXT:        %78 = arith.addi %56, %77 : index
+// MLIR-NEXT:        memref.store %69, %arg11[%55, %78, %57] : memref<64x66x64xf64>
+// MLIR-NEXT:        %79 = arith.constant 1 : index
+// MLIR-NEXT:        %80 = arith.addi %56, %79 : index
+// MLIR-NEXT:        memref.store %72, %arg12[%55, %80, %57] : memref<64x66x64xf64>
 // MLIR-NEXT:        scf.reduce
 // MLIR-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
-// MLIR-NEXT:      %65 = arith.constant 0 : index
-// MLIR-NEXT:      %66 = arith.constant 0 : index
-// MLIR-NEXT:      %67 = arith.constant 0 : index
-// MLIR-NEXT:      %68 = arith.constant 1 : index
-// MLIR-NEXT:      %69 = arith.constant 1 : index
-// MLIR-NEXT:      %70 = arith.constant 1 : index
-// MLIR-NEXT:      %71 = arith.constant 64 : index
-// MLIR-NEXT:      %72 = arith.constant 65 : index
-// MLIR-NEXT:      %73 = arith.constant 64 : index
-// MLIR-NEXT:      "scf.parallel"(%65, %66, %67, %71, %72, %73, %68, %69, %70) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
-// MLIR-NEXT:      ^bb0(%74: index, %75: index, %76: index):
+// MLIR-NEXT:      %81 = arith.constant 0 : index
+// MLIR-NEXT:      %82 = arith.constant 0 : index
+// MLIR-NEXT:      %83 = arith.constant 0 : index
+// MLIR-NEXT:      %84 = arith.constant 1 : index
+// MLIR-NEXT:      %85 = arith.constant 1 : index
+// MLIR-NEXT:      %86 = arith.constant 1 : index
+// MLIR-NEXT:      %87 = arith.constant 64 : index
+// MLIR-NEXT:      %88 = arith.constant 65 : index
+// MLIR-NEXT:      %89 = arith.constant 64 : index
+// MLIR-NEXT:      "scf.parallel"(%81, %82, %83, %87, %88, %89, %84, %85, %86) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
+// MLIR-NEXT:      ^bb0(%90: index, %91: index, %92: index):
 // MLIR-NEXT:        %zero_1 = arith.constant 0.000000e+00 : f64
 // MLIR-NEXT:        %one_2 = arith.constant 1.000000e+00 : f64
-// MLIR-NEXT:        %77 = arith.constant -1 : index
-// MLIR-NEXT:        %78 = arith.addi %75, %77 : index
-// MLIR-NEXT:        %79 = memref.load %arg12[%74, %78, %76] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:        %80 = arith.cmpf oeq, %79, %zero_1 : f64
-// MLIR-NEXT:        %81 = arith.select %80, %one_2, %zero_1 : f64
-// MLIR-NEXT:        %82 = memref.load %arg12[%74, %75, %76] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:        %83 = arith.mulf %82, %81 : f64
-// MLIR-NEXT:        %84 = arith.addf %79, %83 : f64
-// MLIR-NEXT:        %85 = memref.load %9[%74, %75, %76] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %86 = arith.cmpf ogt, %85, %zero_1 : f64
-// MLIR-NEXT:        %87 = scf.if %86 -> (f64) {
-// MLIR-NEXT:          %88 = arith.constant -1 : index
-// MLIR-NEXT:          %89 = arith.addi %75, %88 : index
-// MLIR-NEXT:          %90 = memref.load %arg10[%74, %89, %76] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:          %91 = arith.constant -1 : index
-// MLIR-NEXT:          %92 = arith.addi %75, %91 : index
-// MLIR-NEXT:          %93 = memref.load %arg11[%74, %92, %76] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:          %94 = arith.mulf %85, %93 : f64
-// MLIR-NEXT:          %95 = arith.subf %90, %94 : f64
-// MLIR-NEXT:          %96 = arith.subf %one_2, %85 : f64
-// MLIR-NEXT:          %97 = arith.mulf %96, %95 : f64
-// MLIR-NEXT:          scf.yield %97 : f64
-// MLIR-NEXT:        } else {
-// MLIR-NEXT:          %98 = memref.load %arg9[%74, %75, %76] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:          %99 = memref.load %arg11[%74, %75, %76] : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:          %100 = arith.mulf %85, %99 : f64
-// MLIR-NEXT:          %101 = arith.addf %98, %100 : f64
-// MLIR-NEXT:          %102 = arith.addf %one_2, %85 : f64
-// MLIR-NEXT:          %103 = arith.mulf %102, %101 : f64
-// MLIR-NEXT:          scf.yield %103 : f64
-// MLIR-NEXT:        }
-// MLIR-NEXT:        %104 = arith.mulf %87, %84 : f64
-// MLIR-NEXT:        %105 = scf.if %86 -> (f64) {
-// MLIR-NEXT:          %106 = arith.constant -1 : index
-// MLIR-NEXT:          %107 = arith.addi %75, %106 : index
-// MLIR-NEXT:          %108 = memref.load %8[%74, %107, %76] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:          %109 = arith.addf %108, %104 : f64
+// MLIR-NEXT:        %93 = memref.load %arg12[%90, %91, %92] : memref<64x66x64xf64>
+// MLIR-NEXT:        %94 = arith.cmpf oeq, %93, %zero_1 : f64
+// MLIR-NEXT:        %95 = arith.select %94, %one_2, %zero_1 : f64
+// MLIR-NEXT:        %96 = arith.constant 1 : index
+// MLIR-NEXT:        %97 = arith.addi %91, %96 : index
+// MLIR-NEXT:        %98 = memref.load %arg12[%90, %97, %92] : memref<64x66x64xf64>
+// MLIR-NEXT:        %99 = arith.mulf %98, %95 : f64
+// MLIR-NEXT:        %100 = arith.addf %93, %99 : f64
+// MLIR-NEXT:        %101 = memref.load %9[%90, %91, %92] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:        %102 = arith.cmpf ogt, %101, %zero_1 : f64
+// MLIR-NEXT:        %103 = scf.if %102 -> (f64) {
+// MLIR-NEXT:          %104 = memref.load %arg10[%90, %91, %92] : memref<64x66x64xf64>
+// MLIR-NEXT:          %105 = memref.load %arg11[%90, %91, %92] : memref<64x66x64xf64>
+// MLIR-NEXT:          %106 = arith.mulf %101, %105 : f64
+// MLIR-NEXT:          %107 = arith.subf %104, %106 : f64
+// MLIR-NEXT:          %108 = arith.subf %one_2, %101 : f64
+// MLIR-NEXT:          %109 = arith.mulf %108, %107 : f64
 // MLIR-NEXT:          scf.yield %109 : f64
 // MLIR-NEXT:        } else {
-// MLIR-NEXT:          %110 = memref.load %8[%74, %75, %76] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:          %111 = arith.addf %110, %104 : f64
-// MLIR-NEXT:          scf.yield %111 : f64
+// MLIR-NEXT:          %110 = arith.constant 1 : index
+// MLIR-NEXT:          %111 = arith.addi %91, %110 : index
+// MLIR-NEXT:          %112 = memref.load %arg9[%90, %111, %92] : memref<64x66x64xf64>
+// MLIR-NEXT:          %113 = arith.constant 1 : index
+// MLIR-NEXT:          %114 = arith.addi %91, %113 : index
+// MLIR-NEXT:          %115 = memref.load %arg11[%90, %114, %92] : memref<64x66x64xf64>
+// MLIR-NEXT:          %116 = arith.mulf %101, %115 : f64
+// MLIR-NEXT:          %117 = arith.addf %112, %116 : f64
+// MLIR-NEXT:          %118 = arith.addf %one_2, %101 : f64
+// MLIR-NEXT:          %119 = arith.mulf %118, %117 : f64
+// MLIR-NEXT:          scf.yield %119 : f64
 // MLIR-NEXT:        }
-// MLIR-NEXT:        memref.store %105, %arg8_1[%74, %75, %76] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:        %120 = arith.mulf %103, %100 : f64
+// MLIR-NEXT:        %121 = scf.if %102 -> (f64) {
+// MLIR-NEXT:          %122 = arith.constant 2 : index
+// MLIR-NEXT:          %123 = arith.addi %91, %122 : index
+// MLIR-NEXT:          %124 = memref.load %8[%90, %123, %92] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:          %125 = arith.addf %124, %120 : f64
+// MLIR-NEXT:          scf.yield %125 : f64
+// MLIR-NEXT:        } else {
+// MLIR-NEXT:          %126 = arith.constant 3 : index
+// MLIR-NEXT:          %127 = arith.addi %91, %126 : index
+// MLIR-NEXT:          %128 = memref.load %8[%90, %127, %92] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:          %129 = arith.addf %128, %120 : f64
+// MLIR-NEXT:          scf.yield %129 : f64
+// MLIR-NEXT:        }
+// MLIR-NEXT:        memref.store %121, %arg8_1[%90, %91, %92] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
 // MLIR-NEXT:        scf.reduce
 // MLIR-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
-// MLIR-NEXT:      %112 = arith.constant 0 : index
-// MLIR-NEXT:      %113 = arith.constant 0 : index
-// MLIR-NEXT:      %114 = arith.constant 0 : index
-// MLIR-NEXT:      %115 = arith.constant 1 : index
-// MLIR-NEXT:      %116 = arith.constant 1 : index
-// MLIR-NEXT:      %117 = arith.constant 1 : index
-// MLIR-NEXT:      %118 = arith.constant 64 : index
-// MLIR-NEXT:      %119 = arith.constant 65 : index
-// MLIR-NEXT:      %120 = arith.constant 64 : index
-// MLIR-NEXT:      "scf.parallel"(%112, %113, %114, %118, %119, %120, %115, %116, %117) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
-// MLIR-NEXT:      ^bb0(%121: index, %122: index, %123: index):
-// MLIR-NEXT:        %124 = memref.load %11[%121, %122, %123] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %125 = memref.load %arg8_1[%121, %122, %123] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %126 = arith.mulf %124, %125 : f64
-// MLIR-NEXT:        memref.store %126, %arg9_1[%121, %122, %123] : memref<64x65x64xf64, strided<[4160, 64, 1]>>
+// MLIR-NEXT:      %130 = arith.constant 0 : index
+// MLIR-NEXT:      %131 = arith.constant 0 : index
+// MLIR-NEXT:      %132 = arith.constant 0 : index
+// MLIR-NEXT:      %133 = arith.constant 1 : index
+// MLIR-NEXT:      %134 = arith.constant 1 : index
+// MLIR-NEXT:      %135 = arith.constant 1 : index
+// MLIR-NEXT:      %136 = arith.constant 64 : index
+// MLIR-NEXT:      %137 = arith.constant 65 : index
+// MLIR-NEXT:      %138 = arith.constant 64 : index
+// MLIR-NEXT:      "scf.parallel"(%130, %131, %132, %136, %137, %138, %133, %134, %135) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
+// MLIR-NEXT:      ^bb0(%139: index, %140: index, %141: index):
+// MLIR-NEXT:        %142 = memref.load %11[%139, %140, %141] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:        %143 = memref.load %arg8_1[%139, %140, %141] : memref<64x65x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:        %144 = arith.mulf %142, %143 : f64
+// MLIR-NEXT:        memref.store %144, %arg9_1[%139, %140, %141] : memref<64x65x64xf64>
 // MLIR-NEXT:        scf.reduce
 // MLIR-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
-// MLIR-NEXT:      %127 = arith.constant 0 : index
-// MLIR-NEXT:      %128 = arith.constant 0 : index
-// MLIR-NEXT:      %129 = arith.constant 0 : index
-// MLIR-NEXT:      %130 = arith.constant 1 : index
-// MLIR-NEXT:      %131 = arith.constant 1 : index
-// MLIR-NEXT:      %132 = arith.constant 1 : index
-// MLIR-NEXT:      %133 = arith.constant 64 : index
-// MLIR-NEXT:      %134 = arith.constant 64 : index
-// MLIR-NEXT:      %135 = arith.constant 64 : index
-// MLIR-NEXT:      "scf.parallel"(%127, %128, %129, %133, %134, %135, %130, %131, %132) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
-// MLIR-NEXT:      ^bb0(%136: index, %137: index, %138: index):
-// MLIR-NEXT:        %139 = memref.load %8[%136, %137, %138] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %140 = memref.load %12[%136, %137, %138] : memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %141 = arith.mulf %139, %140 : f64
-// MLIR-NEXT:        %142 = memref.load %arg9_1[%136, %137, %138] : memref<64x65x64xf64, strided<[4160, 64, 1]>>
-// MLIR-NEXT:        %143 = arith.constant 1 : index
-// MLIR-NEXT:        %144 = arith.addi %137, %143 : index
-// MLIR-NEXT:        %145 = memref.load %arg9_1[%136, %144, %138] : memref<64x65x64xf64, strided<[4160, 64, 1]>>
-// MLIR-NEXT:        %146 = arith.subf %142, %145 : f64
-// MLIR-NEXT:        %147 = arith.addf %141, %146 : f64
-// MLIR-NEXT:        %148 = memref.load %10[%136, %137, %138] : memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
-// MLIR-NEXT:        %149 = arith.divf %147, %148 : f64
-// MLIR-NEXT:        memref.store %149, %6[%136, %137, %138] : memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:      %145 = arith.constant 0 : index
+// MLIR-NEXT:      %146 = arith.constant 0 : index
+// MLIR-NEXT:      %147 = arith.constant 0 : index
+// MLIR-NEXT:      %148 = arith.constant 1 : index
+// MLIR-NEXT:      %149 = arith.constant 1 : index
+// MLIR-NEXT:      %150 = arith.constant 1 : index
+// MLIR-NEXT:      %151 = arith.constant 64 : index
+// MLIR-NEXT:      %152 = arith.constant 64 : index
+// MLIR-NEXT:      %153 = arith.constant 64 : index
+// MLIR-NEXT:      "scf.parallel"(%145, %146, %147, %151, %152, %153, %148, %149, %150) <{operandSegmentSizes = array<i32: 3, 3, 3, 0>}> ({
+// MLIR-NEXT:      ^bb0(%154: index, %155: index, %156: index):
+// MLIR-NEXT:        %157 = arith.constant 3 : index
+// MLIR-NEXT:        %158 = arith.addi %155, %157 : index
+// MLIR-NEXT:        %159 = memref.load %8[%154, %158, %156] : memref<64x70x64xf64, strided<[5184, 72, 1], offset: 20812>>
+// MLIR-NEXT:        %160 = memref.load %12[%154, %155, %156] : memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:        %161 = arith.mulf %159, %160 : f64
+// MLIR-NEXT:        %162 = memref.load %arg9_1[%154, %155, %156] : memref<64x65x64xf64>
+// MLIR-NEXT:        %163 = arith.constant 1 : index
+// MLIR-NEXT:        %164 = arith.addi %155, %163 : index
+// MLIR-NEXT:        %165 = memref.load %arg9_1[%154, %164, %156] : memref<64x65x64xf64>
+// MLIR-NEXT:        %166 = arith.subf %162, %165 : f64
+// MLIR-NEXT:        %167 = arith.addf %161, %166 : f64
+// MLIR-NEXT:        %168 = memref.load %10[%154, %155, %156] : memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
+// MLIR-NEXT:        %169 = arith.divf %167, %168 : f64
+// MLIR-NEXT:        memref.store %169, %6[%154, %155, %156] : memref<64x64x64xf64, strided<[5184, 72, 1], offset: 21028>>
 // MLIR-NEXT:        scf.reduce
 // MLIR-NEXT:      }) : (index, index, index, index, index, index, index, index, index) -> ()
-// MLIR-NEXT:      memref.dealloc %arg9_1 : memref<64x65x64xf64, strided<[4160, 64, 1]>>
-// MLIR-NEXT:      memref.dealloc %arg12 : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      memref.dealloc %arg11 : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      memref.dealloc %arg10 : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      memref.dealloc %arg9 : memref<64x66x64xf64, strided<[4224, 64, 1], offset: 64>>
-// MLIR-NEXT:      memref.dealloc %arg8 : memref<64x67x64xf64, strided<[4288, 64, 1], offset: 64>>
+// MLIR-NEXT:      memref.dealloc %arg9_1 : memref<64x65x64xf64>
+// MLIR-NEXT:      memref.dealloc %arg12 : memref<64x66x64xf64>
+// MLIR-NEXT:      memref.dealloc %arg11 : memref<64x66x64xf64>
+// MLIR-NEXT:      memref.dealloc %arg10 : memref<64x66x64xf64>
+// MLIR-NEXT:      memref.dealloc %arg9 : memref<64x66x64xf64>
+// MLIR-NEXT:      memref.dealloc %arg8 : memref<64x67x64xf64>
 // MLIR-NEXT:      func.return
 // MLIR-NEXT:    }
 

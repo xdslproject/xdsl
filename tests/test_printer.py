@@ -665,16 +665,17 @@ def test_print_block_name_collisions():
         pytest.param(("", "bb0", ""), id="default-before-hint"),
     ],
 )
-def test_print_default_block_name_collisions(hints: tuple[str, str, str]):
-    """Avoid collisions between explicit hints and default block names."""
+def test_print_default_block_name_spellings(hints: tuple[str, str, str]):
+    """Default block spellings are discarded when extracting hints."""
     blocks = [Block() for _ in hints]
     for block, hint in zip(blocks, hints):
         block.name_hint = hint
+    assert all(not block.name_hint for block in blocks)
 
     region = Region(blocks)
     printer = Printer(stream=StringIO())
     names = tuple(printer.print_block_name(block) for block in region.blocks)
-    assert len(set(names)) == len(region.blocks)
+    assert names == ("bb0", "bb1", "bb2")
     assert tuple(printer.print_block_name(block) for block in region.blocks) == names
 
 
