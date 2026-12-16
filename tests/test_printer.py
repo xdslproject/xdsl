@@ -54,7 +54,7 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import AttrParser, Parser
-from xdsl.printer import Printer
+from xdsl.printer import Printer, SSANameState
 from xdsl.syntax_printer import SyntaxPrinter
 from xdsl.utils.color_printer import ColorPrinter
 from xdsl.utils.colors import Colors
@@ -436,6 +436,35 @@ def test_print_clashing_names():
     assert_print_op(module, expected)
 
 
+@pytest.mark.parametrize(
+    "hint, first_spelling, second_spelling",
+    [("", "bb0", "bb1"), ("entry", "entry", "entry_1")],
+)
+def test_get_block_name_spelling(hint: str, first_spelling: str, second_spelling: str):
+    """Block spellings follow region order even when queried in reverse."""
+    first, second = Region([Block(), Block()]).blocks
+    first.name_hint = second.name_hint = hint
+    state = SSANameState()
+
+    assert state.get_block_name_spelling(second) == second_spelling
+    assert state.get_block_name_spelling(first) == first_spelling
+    assert state.get_block_name_spelling(second) == second_spelling
+    assert first.name_hint == second.name_hint == hint
+
+
+def test_ssa_name_state_block_namespaces():
+    """Each region has a namespace, and detached blocks share another one."""
+    state = SSANameState()
+    for _ in range(2):
+        first, second = Region([Block(), Block()]).blocks
+        first.name_hint = "entry"
+        assert state.get_block_name_spelling(second) == "bb1"
+        assert state.get_block_name_spelling(first) == "entry"
+
+    assert state.get_block_name_spelling(Block()) == "bb0"
+    assert state.get_block_name_spelling(Block()) == "bb1"
+
+
 def test_print_empty_block_name_hint():
     first = Block()
     second = Block()
@@ -585,6 +614,16 @@ def test_print_region():
         io.getvalue()
         == """{\n^bb0(%0: i32, %1: i32):\n  "test.op"(%1) : (i32) -> ()\n}"""
     )
+
+
+def test_print_region_defers_block_spelling():
+    """Printing a region with an implicit entry block leaves its spelling unassigned."""
+    block = Block([test.TestTermOp()])
+    printer = Printer(stream=StringIO())
+    printer.print_region(Region(block))
+
+    block.name_hint = "entry"
+    assert printer.print_block_name(block) == "entry"
 
 
 @pytest.mark.parametrize("print_successor_first", [False, True])
@@ -1279,6 +1318,47 @@ def test_symbol_ref(attr: SymbolRefAttr, expected: str):
     printed = StringIO()
     Printer(printed).print_attribute(attr)
     assert printed.getvalue() == expected
+
+
+@pytest.mark.parametrize(
+    "hint, first_spelling, second_spelling",
+    [("", "0", "1"), ("value", "value", "value_1")],
+)
+def test_get_ssa_value_name_spelling(
+    hint: str, first_spelling: str, second_spelling: str
+):
+    """SSA spellings follow first lookup order and leave the hints unchanged."""
+    first = create_ssa_value(i32)
+    second = create_ssa_value(i32)
+    first.name_hint = second.name_hint = hint
+    state = SSANameState()
+
+    assert state.get_ssa_value_name_spelling(first) == first_spelling
+    assert state.get_ssa_value_name_spelling(second) == second_spelling
+    assert state.get_ssa_value_name_spelling(first) == first_spelling
+    assert first.name_hint == second.name_hint == hint
+
+
+def test_ssa_name_state_scopes():
+    """Sibling scopes can reuse spellings while enclosing spellings stay reserved."""
+    outer, left, right = Block(arg_types=[i32, i32, i32]).args
+    outer.name_hint = left.name_hint = right.name_hint = "x"
+    state = SSANameState()
+    assert state.get_ssa_value_name_spelling(outer) == "x"
+    for inner in (left, right):
+        state.enter_scope()
+        assert state.get_ssa_value_name_spelling(inner) == "x_1"
+        state.exit_scope()
+
+    assert state.get_ssa_value_name_spelling(left) == "x_1"
+
+
+def test_printers_have_independent_name_states():
+    """Each printer starts with fresh block and SSA value spellings."""
+    for _ in range(2):
+        stream = StringIO()
+        Printer(stream=stream).print_block(Block(arg_types=[i32]))
+        assert stream.getvalue() == "\n^bb0(%0: i32):"
 
 
 def test_get_printed_name():
