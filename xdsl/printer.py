@@ -99,13 +99,32 @@ class SSANameState:
     Corresponds to MLIR's `SSANameState`
     """
 
+    _ssa_value_spellings: dict[SSAValue, str]
+    """
+    Printed names of values, including an optional disambiguating index for values with
+    the same name hint.
+    """
+    _block_spellings: dict[Block, str]
+    """
+    Printed names of blocks, including an optional disambiguating index for blocks with
+    the same name hint.
+    """
+    _ssa_allocators: list[_NameAllocator]
+    """
+    Allocator per `IsolatedFromAbove` scope.
+    Inner allocators contain the contents of outer allocators to prevent shadowing of
+    SSA value names.
+    """
+    _block_allocators: dict[Region | None, _NameAllocator]
+    """
+    Allocator per region, and a separate allocator for blocks without a parent region.
+    """
+
     def __init__(self) -> None:
-        self._ssa_value_spellings: dict[SSAValue, str] = {}
-        self._block_spellings: dict[Block, str] = {}
+        self._ssa_value_spellings = {}
+        self._block_spellings = {}
         self._ssa_allocators = [_NameAllocator("")]
-        self._block_allocators: dict[Region | None, _NameAllocator] = defaultdict(
-            lambda: _NameAllocator("bb")
-        )
+        self._block_allocators = defaultdict(lambda: _NameAllocator("bb"))
 
     def get_ssa_value_name_spelling(self, value: SSAValue) -> str:
         """
@@ -120,22 +139,21 @@ class SSANameState:
             return spelling
 
     def _assign_block_name_spellings(self, region: Region) -> None:
-        """Assign block name spellings in region order."""
+        """Assign names in region order, even when a successor is printed first."""
         allocator = self._block_allocators[region]
         for block in region.blocks:
             if block in self._block_spellings:
+                # Already populated region, nothing to do
                 return
             self._block_spellings[block] = allocator.allocate(block.name_hint)
             if block.name_hint:
-                # Reserve the default spelling for this position in the region.
+                # To skip over hint positions, reserve the default name
                 allocator.allocate("")
 
     def get_block_name_spelling(self, block: Block) -> str:
-        """
-        Get or assign the spelling of a block in its region.
-        Blocks without hints use `bb` followed by their index in the region.
-        Detached blocks share a separate namespace.
-        """
+        """Fetch a block name, assigning one on a cache miss."""
+        # A printer may be reused to print the same region more than once, in which
+        # case the blocks already have names and must keep them.
         try:
             return self._block_spellings[block]
         except KeyError:
@@ -144,6 +162,8 @@ class SSANameState:
                     block.name_hint
                 )
             else:
+                # Match MLIR by assigning block names in region order before successors
+                # are printed.
                 self._assign_block_name_spellings(block.parent)
             return self._block_spellings[block]
 
@@ -167,7 +187,7 @@ class Printer(BasePrinter[str]):
     printing_location: bool
 
     ssa_name_state: SSANameState
-    """Name spellings shared by all SSA value and block references in this printer."""
+    """Maps SSA values and blocks to their allocated name spelling."""
 
     _dialect_resources: dict[str, set[str]]
     """Resources that were referenced in the IR."""
