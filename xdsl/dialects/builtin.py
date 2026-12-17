@@ -232,7 +232,7 @@ class ArrayAttr(
     def __iter__(self) -> Iterator[AttributeCovT]:
         return iter(self.data)
 
-    def __getitem__(self, index: int) -> AttributeCovT:
+    def __getitem__(self, index: int | slice) -> AttributeCovT:
         return self.data[index]
 
 
