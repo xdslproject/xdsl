@@ -41,6 +41,7 @@ from xdsl.transforms.csl_stencil_set_global_coeffs import (
     get_coeff_api_ops,
     get_dir_and_distance_ops,
 )
+from xdsl.utils.exceptions import PassFailedException
 from xdsl.utils.hints import isa
 
 
@@ -120,8 +121,11 @@ class LowerApplyOp(RewritePattern):
             and isinstance(alloc := op.accumulator.op, memref.AllocOp)
             and alloc.parent_block() is not program_block
         ):
-            assert not alloc.dynamic_sizes, "not implemented"
-            assert not alloc.symbol_operands, "not implemented"
+            if alloc.dynamic_sizes or alloc.symbol_operands:
+                raise PassFailedException(
+                    "Cannot hoist an accumulator buffer with dynamic sizes or "
+                    "symbol operands out of the enclosing function"
+                )
             rewriter.insert(
                 hoisted := alloc.clone(), InsertPoint.at_start(program_block)
             )
