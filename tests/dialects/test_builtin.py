@@ -1135,9 +1135,7 @@ def test_array_len_iter_and_getitem_attr():
         assert arr[i].data == i
     assert arr[-1].data == 9
 
-    off = 2
-    for i, attr in enumerate(arr[off:5]):
-        assert attr.data == i + off
+    assert arr[2:5] == (IntAttr(2), IntAttr(3), IntAttr(4))
 
 
 @pytest.mark.parametrize(
