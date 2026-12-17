@@ -41,6 +41,7 @@ from xdsl.transforms.csl_stencil_set_global_coeffs import (
     get_coeff_api_ops,
     get_dir_and_distance_ops,
 )
+from xdsl.utils.exceptions import PassFailedException
 from xdsl.utils.hints import isa
 
 
@@ -111,6 +112,24 @@ class LowerApplyOp(RewritePattern):
         assert parent_func, (
             "Expected csl_stencil.apply to be inside a func.func or csl.func"
         )
+
+        # the accumulator is used in both callbacks, so a buffer allocated in the
+        # enclosing function is hoisted to the program module
+        program_block = module_wrapper_op.program_module.block
+        if (
+            isinstance(op.accumulator, OpResult)
+            and isinstance(alloc := op.accumulator.op, memref.AllocOp)
+            and alloc.parent_block() is not program_block
+        ):
+            if alloc.dynamic_sizes or alloc.symbol_operands:
+                raise PassFailedException(
+                    "Cannot hoist an accumulator buffer with dynamic sizes or "
+                    "symbol operands out of the enclosing function"
+                )
+            rewriter.insert(
+                hoisted := alloc.clone(), InsertPoint.at_start(program_block)
+            )
+            rewriter.replace(alloc, [], new_results=[hoisted.memref])
 
         # set up csl funcs
         chunk_fn = csl.FuncOp(
