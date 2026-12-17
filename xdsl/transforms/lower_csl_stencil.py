@@ -112,6 +112,21 @@ class LowerApplyOp(RewritePattern):
             "Expected csl_stencil.apply to be inside a func.func or csl.func"
         )
 
+        # the accumulator is used in both callbacks, so a buffer allocated in the
+        # enclosing function is hoisted to the program module
+        program_block = module_wrapper_op.program_module.block
+        if (
+            isinstance(op.accumulator, OpResult)
+            and isinstance(alloc := op.accumulator.op, memref.AllocOp)
+            and alloc.parent_block() is not program_block
+        ):
+            assert not alloc.dynamic_sizes, "not implemented"
+            assert not alloc.symbol_operands, "not implemented"
+            rewriter.insert(
+                hoisted := alloc.clone(), InsertPoint.at_start(program_block)
+            )
+            rewriter.replace(alloc, [], new_results=[hoisted.memref])
+
         # set up csl funcs
         chunk_fn = csl.FuncOp(
             "receive_chunk_cb" + str(self.count), FunctionType.from_lists([i16], [])
