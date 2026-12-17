@@ -130,8 +130,8 @@ func.func @generic_access(%a: !stencil.field<[-1,9]x[-1,9]xf64>, %b: !stencil.fi
 func.func @dyn_diagonal(%a: !stencil.field<[-1,9]x[-1,9]xf64>, %b: !stencil.field<[-1,9]x[-1,9]xf64>) {
   %t = stencil.load %a : !stencil.field<[-1,9]x[-1,9]xf64> -> !stencil.temp<?x?xf64>
   %r = stencil.apply(%x = %t : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
-    %i = stencil.index 0 <[0, 0]>
-    %j = stencil.index 1 <[0, 0]>
+    %i = arith.constant 0 : index
+    %j = arith.constant 0 : index
     %0 = stencil.dyn_access %x[%i, %j] in <[-1, -1]> : <[1, 1]> : !stencil.temp<?x?xf64>
     stencil.return %0 : f64
   }
@@ -178,8 +178,8 @@ func.func @buffered(%a: !stencil.field<[-1,9]x[-1,9]xf64>, %b: !stencil.field<[-
 func.func @dyn_one_dim(%a: !stencil.field<[-1,9]x[-1,9]xf64>, %b: !stencil.field<[-1,9]x[-1,9]xf64>) {
   %t = stencil.load %a : !stencil.field<[-1,9]x[-1,9]xf64> -> !stencil.temp<?x?xf64>
   %r = stencil.apply(%x = %t : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
-    %i = stencil.index 0 <[0, 0]>
-    %j = stencil.index 1 <[0, 0]>
+    %i = arith.constant 0 : index
+    %j = arith.constant 0 : index
     %0 = stencil.dyn_access %x[%i, %j] in <[-1, 0]> : <[1, 0]> : !stencil.temp<?x?xf64>
     stencil.return %0 : f64
   }
