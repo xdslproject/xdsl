@@ -71,6 +71,8 @@ class LowerHaloExchangeToMpi(RewritePattern):
     def match_and_rewrite(self, op: dmp.SwapOp, rewriter: PatternRewriter, /):
         exchanges = list(op.swaps)
 
+        if not isinstance(op.input_stencil.type, stencil.StencilType):
+            return
         input_type = cast(stencil.StencilType[Attribute], op.input_stencil.type)
 
         # Shape inference gives the exchanges of a field with fewer dimensions
