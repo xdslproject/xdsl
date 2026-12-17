@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from typing import ClassVar, Self, cast
 
@@ -392,21 +391,22 @@ class ReshapeOp(IRDLOperation):
                 "element types of source and result tensor types should be the same"
             )
 
-        source_type = source_type.get_shape()
         shape_type = shape_type.get_shape()
-        res_type = res_type.get_shape()
 
         if len(shape_type) != 1:
             raise VerifyException("shape tensor must have a rank one")
 
-        # concerns the case of static reshaping
-        if math.prod(source_type) != math.prod(res_type):
+        if (
+            source_type.has_static_shape()
+            and res_type.has_static_shape()
+            and source_type.element_count() != res_type.element_count()
+        ):
             raise VerifyException(
                 "source and result tensor should have the same number of elements"
             )
 
         shape_size = shape_type[0]
-        if shape_size != len(res_type):
+        if shape_size != res_type.get_num_dims():
             raise VerifyException(
                 "length of shape operand differs from the result's tensor rank"
             )

@@ -9,6 +9,8 @@
 %extract1 = tensor.extract %tensor[%index, %index1] : tensor<?x?xf32>
 %insert1 = tensor.insert %extract1 into %tensor[%index, %index1] : tensor<?x?xf32>
 %fromelements = tensor.from_elements %index, %index1 : tensor<2xindex>
+%reshape_dynamic = tensor.reshape %cast1(%fromelements) : (tensor<4x4xf32>, tensor<2xindex>) -> tensor<?x4xf32>
+%reshape_static = tensor.reshape %reshape_dynamic(%fromelements) : (tensor<?x4xf32>, tensor<2xindex>) -> tensor<4x4xf32>
 %extract_slice1 = tensor.extract_slice %cast1[0, 1] [2, 2] [1, 1] : tensor<4x4xf32> to tensor<2x2xf32>
 %extract_slice2 = tensor.extract_slice %cast1[%index, 1] [2, %index1] [1, 1] : tensor<4x4xf32> to tensor<2x?xf32>
 %extract_slice3 = tensor.extract_slice %cast1[0, 1] [2, 2] [1, 1] {hello = "world"} : tensor<4x4xf32> to tensor<2x2xf32>
@@ -50,6 +52,8 @@
 // CHECK-NEXT:   %extract1 = tensor.extract %tensor[%index, %index1] : tensor<?x?xf32>
 // CHECK-NEXT:   %insert1 = tensor.insert %extract1 into %tensor[%index, %index1] : tensor<?x?xf32>
 // CHECK-NEXT:   %fromelements = tensor.from_elements %index, %index1 : tensor<2xindex>
+// CHECK-NEXT:   %reshape_dynamic = tensor.reshape %cast1(%fromelements) : (tensor<4x4xf32>, tensor<2xindex>) -> tensor<?x4xf32>
+// CHECK-NEXT:   %reshape_static = tensor.reshape %reshape_dynamic(%fromelements) : (tensor<?x4xf32>, tensor<2xindex>) -> tensor<4x4xf32>
 // CHECK-NEXT:   %extract_slice1 = tensor.extract_slice %cast1[0, 1] [2, 2] [1, 1] : tensor<4x4xf32> to tensor<2x2xf32>
 // CHECK-NEXT:   %extract_slice2 = tensor.extract_slice %cast1[%index, 1] [2, %index1] [1, 1] : tensor<4x4xf32> to tensor<2x?xf32>
 // CHECK-NEXT:   %extract_slice3 = tensor.extract_slice %cast1[0, 1] [2, 2] [1, 1] {hello = "world"} : tensor<4x4xf32> to tensor<2x2xf32>
@@ -87,6 +91,8 @@
 // CHECK-GENERIC-NEXT:   %extract1 = "tensor.extract"(%tensor, %index, %index1) : (tensor<?x?xf32>, index, index) -> f32
 // CHECK-GENERIC-NEXT:   %insert1 = "tensor.insert"(%extract1, %tensor, %index, %index1) : (f32, tensor<?x?xf32>, index, index) -> tensor<?x?xf32>
 // CHECK-GENERIC-NEXT:   %fromelements = "tensor.from_elements"(%index, %index1) : (index, index) -> tensor<2xindex>
+// CHECK-GENERIC-NEXT:   %reshape_dynamic = "tensor.reshape"(%cast1, %fromelements) : (tensor<4x4xf32>, tensor<2xindex>) -> tensor<?x4xf32>
+// CHECK-GENERIC-NEXT:   %reshape_static = "tensor.reshape"(%reshape_dynamic, %fromelements) : (tensor<?x4xf32>, tensor<2xindex>) -> tensor<4x4xf32>
 // CHECK-GENERIC-NEXT:   %extract_slice1 = "tensor.extract_slice"(%cast1) <{static_offsets = array<i64: 0, 1>, static_sizes = array<i64: 2, 2>, static_strides = array<i64: 1, 1>, operandSegmentSizes = array<i32: 1, 0, 0, 0>}> : (tensor<4x4xf32>) -> tensor<2x2xf32>
 // CHECK-GENERIC-NEXT:   %extract_slice2 = "tensor.extract_slice"(%cast1, %index, %index1) <{static_offsets = array<i64: -9223372036854775808, 1>, static_sizes = array<i64: 2, -9223372036854775808>, static_strides = array<i64: 1, 1>, operandSegmentSizes = array<i32: 1, 1, 1, 0>}> : (tensor<4x4xf32>, index, index) -> tensor<2x?xf32>
 // CHECK-GENERIC-NEXT:   %extract_slice3 = "tensor.extract_slice"(%cast1) <{static_offsets = array<i64: 0, 1>, static_sizes = array<i64: 2, 2>, static_strides = array<i64: 1, 1>, operandSegmentSizes = array<i32: 1, 0, 0, 0>}> {hello = "world"} : (tensor<4x4xf32>) -> tensor<2x2xf32>

@@ -58,11 +58,15 @@ class TensorFunctions(InterpreterFunctions):
         assert isinstance(input, ShapedArray)
         result_type = op.result.type
         assert isinstance(result_type, TensorType)
-        static_shape = list(result_type.get_shape())
-        assert static_shape is not None
-        if static_shape != new_shape.data:
+        shape = new_shape.data
+        if len(shape) != result_type.get_num_dims() or any(
+            expected != DYNAMIC_INDEX and expected != actual
+            for expected, actual in zip(result_type.get_shape(), shape, strict=True)
+        ):
             raise InterpretationError("Mismatch between static shape and new shape")
-        result = ShapedArray(input.data_ptr, static_shape)
+        if any(dim < 0 for dim in shape) or math.prod(shape) != input.size:
+            raise InterpretationError("Invalid reshape dimensions for input size")
+        result = ShapedArray(input.data_ptr, shape)
         return (result,)
 
     @impl(tensor.InsertOp)
