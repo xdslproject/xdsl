@@ -1133,7 +1133,7 @@ def test_array_len_iter_and_getitem_attr():
     # indexing must work
     for i in range(10):
         assert arr[i].data == i
-
+    assert arr[-1].data == 9
 
 @pytest.mark.parametrize(
     "attr, dims, scalable_dims, num_scalable_dims",
