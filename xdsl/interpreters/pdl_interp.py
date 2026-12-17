@@ -515,6 +515,22 @@ class PDLInterpFunctions(InterpreterFunctions):
 
         return Successor(terminator, ()), any_results
 
+    @impl(pdl_interp.CreateRangeOp)
+    def run_create_range(
+        self,
+        interpreter: Interpreter,
+        op: pdl_interp.CreateRangeOp,
+        args: tuple[Any, ...],
+    ) -> tuple[Any, ...]:
+        """Concatenate the arguments, flattening the ranges among them."""
+        result: list[Any] = []
+        for arg_type, arg in zip(op.arguments.types, args, strict=True):
+            if isinstance(arg_type, RangeType):
+                result.extend(cast(tuple[Any, ...], arg))
+            else:
+                result.append(arg)
+        return (tuple(result),)
+
     @impl_terminator(pdl_interp.RecordMatchOp)
     def run_recordmatch(
         self,
