@@ -1135,6 +1135,10 @@ def test_array_len_iter_and_getitem_attr():
         assert arr[i].data == i
     assert arr[-1].data == 9
 
+    off = 2
+    for i, attr in enumerate(arr[off:5]):
+        assert attr.data == i + off
+
 
 @pytest.mark.parametrize(
     "attr, dims, scalable_dims, num_scalable_dims",

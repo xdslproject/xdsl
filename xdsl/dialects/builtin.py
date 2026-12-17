@@ -232,6 +232,10 @@ class ArrayAttr(
     def __iter__(self) -> Iterator[AttributeCovT]:
         return iter(self.data)
 
+    @overload
+    def __getitem__(self, index: slice) -> tuple[AttributeCovT, ...]: ...
+    @overload
+    def __getitem__(self, index: int) -> AttributeCovT: ...
     def __getitem__(
         self, index: int | slice
     ) -> AttributeCovT | tuple[AttributeCovT, ...]:
