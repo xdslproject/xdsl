@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass
 from typing import Any, Self, cast
 
@@ -11,13 +10,12 @@ from xdsl.analysis.sparse_analysis import (
     SparseForwardDataFlowAnalysis,
 )
 from xdsl.builder import ImplicitBuilder
-from xdsl.dialects import arith, ematch, equivalence, pdl, test
-from xdsl.dialects.builtin import IntegerAttr, ModuleOp, i32
+from xdsl.dialects import ematch, equivalence, pdl, test
+from xdsl.dialects.builtin import ModuleOp, i32
 from xdsl.interpreter import Interpreter
-from xdsl.interpreters.ematch import EmatchFunctions
-from xdsl.interpreters.eqsat_pdl_interp import NonPropagatingDataFlowSolver
+from xdsl.interpreters.ematch import EmatchFunctions, NonPropagatingDataFlowSolver
 from xdsl.interpreters.pdl_interp import PDLInterpFunctions
-from xdsl.ir import Block, Operation, Region
+from xdsl.ir import Block, Operation, Region, SSAValue
 from xdsl.pattern_rewriter import PatternRewriter
 from xdsl.utils.exceptions import InterpretationError
 from xdsl.utils.test_value import create_ssa_value
@@ -346,94 +344,6 @@ def test_eclass_union_two_regular_classes():
     assert set(canonical.operands) == {v0, v1}
 
 
-def test_eclass_union_constant_with_regular():
-    """Union of ConstantClassOp with regular ClassOp keeps the constant as canonical."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        const_op = arith.ConstantOp(IntegerAttr(1, i32))
-        regular_op = test.TestOp(result_types=(i32,))
-
-        const_eclass = equivalence.ConstantClassOp(const_op.result)
-        regular_eclass = equivalence.ClassOp(regular_op.results[0], res_type=i32)
-
-    ematch_funcs.eclass_union_find.add(const_eclass)
-    ematch_funcs.eclass_union_find.add(regular_eclass)
-
-    result = ematch_funcs.eclass_union(interpreter, const_eclass, regular_eclass)
-    assert result is True
-
-    canonical = ematch_funcs.eclass_union_find.find(const_eclass)
-    assert isinstance(canonical, equivalence.ConstantClassOp)
-    assert canonical.value == IntegerAttr(1, i32)
-    assert set(canonical.operands) == {const_op.result, regular_op.results[0]}
-
-
-def test_eclass_union_regular_with_constant():
-    """Union with constant as second argument still keeps constant as canonical."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        regular_op = test.TestOp(result_types=(i32,))
-        const_op = arith.ConstantOp(IntegerAttr(42, i32))
-
-        regular_eclass = equivalence.ClassOp(regular_op.results[0], res_type=i32)
-        const_eclass = equivalence.ConstantClassOp(const_op.result)
-
-    ematch_funcs.eclass_union_find.add(regular_eclass)
-    ematch_funcs.eclass_union_find.add(const_eclass)
-
-    result = ematch_funcs.eclass_union(interpreter, regular_eclass, const_eclass)
-    assert result is True
-
-    canonical = ematch_funcs.eclass_union_find.find(regular_eclass)
-    assert isinstance(canonical, equivalence.ConstantClassOp)
-    assert canonical is const_eclass
-
-
-def test_eclass_union_two_same_constants():
-    """Union of two ConstantClassOps with the same value succeeds."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        const1 = arith.ConstantOp(IntegerAttr(5, i32))
-        const2 = arith.ConstantOp(IntegerAttr(5, i32))
-
-        const_eclass1 = equivalence.ConstantClassOp(const1.result)
-        const_eclass2 = equivalence.ConstantClassOp(const2.result)
-
-    ematch_funcs.eclass_union_find.add(const_eclass1)
-    ematch_funcs.eclass_union_find.add(const_eclass2)
-
-    result = ematch_funcs.eclass_union(interpreter, const_eclass1, const_eclass2)
-    assert result is True
-
-    canonical = ematch_funcs.eclass_union_find.find(const_eclass1)
-    assert isinstance(canonical, equivalence.ConstantClassOp)
-    assert set(canonical.operands) == {const1.result, const2.result}
-
-
-def test_eclass_union_two_different_constants_fails():
-    """Union of two ConstantClassOps with different values raises AssertionError."""
-    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
-
-    with ImplicitBuilder(block):
-        const1 = arith.ConstantOp(IntegerAttr(1, i32))
-        const2 = arith.ConstantOp(IntegerAttr(2, i32))
-
-        const_eclass1 = equivalence.ConstantClassOp(const1.result)
-        const_eclass2 = equivalence.ConstantClassOp(const2.result)
-
-    ematch_funcs.eclass_union_find.add(const_eclass1)
-    ematch_funcs.eclass_union_find.add(const_eclass2)
-
-    with pytest.raises(
-        AssertionError,
-        match=re.escape("Trying to union two different constant eclasses."),
-    ):
-        ematch_funcs.eclass_union(interpreter, const_eclass1, const_eclass2)
-
-
 def test_eclass_union_removes_uses_from_known_ops():
     """Uses of the replaced eclass are removed from known_ops before replacement."""
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
@@ -650,8 +560,8 @@ def test_dedup():
 
     with ImplicitBuilder(block):
         # Create two structurally identical operations
-        existing_op = test.TestOp(result_types=(i32,))
-        new_op = test.TestOp(result_types=(i32,))
+        existing_op = test.TestPureOp(result_types=(i32,))
+        new_op = test.TestPureOp(result_types=(i32,))
 
     ematch_funcs.known_ops[existing_op] = existing_op
 
@@ -670,7 +580,7 @@ def test_dedup_no_duplicate():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
-        op = test.TestOp(result_types=(i32,))
+        op = test.TestPureOp(result_types=(i32,))
 
     # No existing equivalent in known_ops
     result = interpreter.run_op(
@@ -681,19 +591,96 @@ def test_dedup_no_duplicate():
     assert op in ematch_funcs.known_ops
 
 
+def test_dedup_not_speculatable():
+    """Operations that are not speculatable are never deduplicated."""
+    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
+
+    with ImplicitBuilder(block):
+        existing_op = test.TestOp(result_types=(i32,))
+        new_op = test.TestOp(result_types=(i32,))
+
+    ematch_funcs.known_ops[existing_op] = existing_op
+
+    result = interpreter.run_op(
+        ematch.DedupOp(create_ssa_value(pdl.OperationType())),
+        (new_op,),
+    )
+    assert result == (new_op,)
+    assert new_op.parent is block
+
+
+def test_are_equivalent():
+    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
+
+    with ImplicitBuilder(block):
+        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v1 = test.TestOp(result_types=(i32,)).results[0]
+        v2 = test.TestOp(result_types=(i32,)).results[0]
+        class0 = equivalence.ClassOp(v0)
+        class1 = equivalence.ClassOp(v1)
+        class2 = equivalence.ClassOp(v2)
+    for c in (class0, class1, class2):
+        ematch_funcs.eclass_union_find.add(c)
+
+    caller = block.first_op
+    assert caller is not None
+
+    def check(lhs: SSAValue, rhs: SSAValue) -> bool:
+        passed, _ = interpreter.call_external("are_equivalent", caller, (lhs, rhs))
+        assert passed == ematch_funcs.are_equivalent(lhs, rhs)
+        return passed
+
+    assert check(v0, v0)
+    assert not check(v0, v1)
+    assert not check(class0.result, class1.result)
+
+    ematch_funcs.union_val(interpreter, v0, v1)
+    merged = ematch_funcs.eclass_union_find.find(class0)
+    assert check(merged.result, merged.result)
+    assert not check(merged.result, class2.result)
+    # A class member is only equivalent to itself, not to its class result.
+    assert not check(v0, merged.result)
+
+
+def test_deferred_unions():
+    """With `defer_unions`, unions only happen in `process_pending_unions`."""
+    interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
+    ematch_funcs.defer_unions = True
+
+    with ImplicitBuilder(block):
+        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v1 = test.TestOp(result_types=(i32,)).results[0]
+
+    interpreter.run_op(
+        ematch.UnionOp(
+            create_ssa_value(pdl.ValueType()), create_ssa_value(pdl.ValueType())
+        ),
+        (v0, v1),
+    )
+    assert not v0.uses
+    assert ematch_funcs.pending_unions == [(v0, v1)]
+
+    ematch_funcs.process_pending_unions(interpreter)
+    assert not ematch_funcs.pending_unions
+    assert ematch_funcs.defer_unions
+    eclass = v0.get_user_of_unique_use()
+    assert isinstance(eclass, equivalence.ClassOp)
+    assert tuple(eclass.inputs) == (v0, v1)
+
+
 def test_rebuild():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
         # Create an eclass with one value
-        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v0 = test.TestPureOp(result_types=(i32,)).results[0]
 
     eclass_c = ematch_funcs.get_or_create_class(interpreter, v0)
 
     with ImplicitBuilder(block):
         # Create two identical operations using the eclass result
-        op1 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
-        op2 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
+        op1 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
+        op2 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
 
     # Create eclasses for op1 and op2's results
     eclass_a = ematch_funcs.get_or_create_class(interpreter, op1.results[0])
@@ -731,7 +718,7 @@ def test_repair_parent_is_none():
 
 
 def test_repair_skips_eclass_parents():
-    """repair skips parent operations that are themselves equivalence.AnyClassOp."""
+    """repair skips parent operations that are themselves equivalence.ClassOp."""
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
@@ -744,7 +731,7 @@ def test_repair_skips_eclass_parents():
     ematch_funcs.eclass_union_find.add(inner_eclass)
     ematch_funcs.eclass_union_find.add(outer_eclass)
 
-    # repair should skip the outer_eclass (it's an AnyClassOp) and not crash
+    # repair should skip the outer_eclass (it's an ClassOp) and not crash
     ematch_funcs.repair(interpreter, inner_eclass)
     assert not ematch_funcs.worklist
 
@@ -754,16 +741,16 @@ def test_repair_same_eclass_deduplicates_operands():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
-        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v0 = test.TestPureOp(result_types=(i32,)).results[0]
 
     eclass_c = ematch_funcs.get_or_create_class(interpreter, v0)
 
     with ImplicitBuilder(block):
-        op1 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
-        op2 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
+        op1 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
+        op2 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
 
     # Put both op1 and op2 results into the SAME eclass
-    _shared_val = test.TestOp(result_types=(i32,)).results[0]
+    _shared_val = test.TestPureOp(result_types=(i32,)).results[0]
     eclass_shared = ematch_funcs.get_or_create_class(interpreter, op1.results[0])
     # Manually add op2's result as an operand of the same eclass
     eclass_shared.set_operands([op1.results[0], op2.results[0], op1.results[0]])
@@ -781,13 +768,13 @@ def test_repair_merges_duplicate_parents():
     interpreter, ematch_funcs, block = _make_interpreter_with_rewriter()
 
     with ImplicitBuilder(block):
-        v0 = test.TestOp(result_types=(i32,)).results[0]
+        v0 = test.TestPureOp(result_types=(i32,)).results[0]
 
     eclass_c = ematch_funcs.get_or_create_class(interpreter, v0)
 
     with ImplicitBuilder(block):
-        op1 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
-        op2 = test.TestOp(operands=(eclass_c.result,), result_types=(i32,))
+        op1 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
+        op2 = test.TestPureOp(operands=(eclass_c.result,), result_types=(i32,))
 
     eclass_a = ematch_funcs.get_or_create_class(interpreter, op1.results[0])
     eclass_b = ematch_funcs.get_or_create_class(interpreter, op2.results[0])

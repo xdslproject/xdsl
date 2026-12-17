@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from xdsl.dialects.builtin import I32, IntegerAttr, i32
 from xdsl.dialects.pdl import (
     OperationType,
     RangeType,
@@ -14,6 +15,7 @@ from xdsl.irdl import (
     IRDLOperation,
     irdl_op_definition,
     operand_def,
+    prop_def,
     result_def,
     successor_def,
     traits_def,
@@ -171,6 +173,57 @@ class AreEquivalentOp(IRDLOperation):
         super().__init__(operands=[lhs, rhs], successors=[true_dest, false_dest])
 
 
+@irdl_op_definition
+class EquivalentOp(IRDLOperation):
+    """
+    The `match` dialect counterpart of `ematch.are_equivalent`: a test that
+    succeeds if the two values belong to the same e-class, and otherwise fails
+    the enclosing scope.
+    """
+
+    name = "ematch.equivalent"
+    lhs = operand_def(ValueType)
+    rhs = operand_def(ValueType)
+
+    assembly_format = "$lhs `,` $rhs attr-dict"
+
+    def __init__(self, lhs: SSAValue, rhs: SSAValue) -> None:
+        super().__init__(operands=[lhs, rhs])
+
+
+@irdl_op_definition
+class IsArgOp(IRDLOperation):
+    """
+    Constrain a matched value to be (equivalent to) the block argument at a given
+    index of the function containing the e-graph. On success, control branches to
+    the true destination, otherwise to the false destination.
+    """
+
+    name = "ematch.is_arg"
+    traits = traits_def(IsTerminator())
+    value = operand_def(ValueType)
+    index = prop_def(IntegerAttr[I32])
+    true_dest = successor_def()
+    false_dest = successor_def()
+
+    assembly_format = "$value `,` $index attr-dict `->` $true_dest `,` $false_dest"
+
+    def __init__(
+        self,
+        value: SSAValue,
+        index: int | IntegerAttr[I32],
+        true_dest: Block,
+        false_dest: Block,
+    ) -> None:
+        if isinstance(index, int):
+            index = IntegerAttr(index, i32)
+        super().__init__(
+            operands=[value],
+            properties={"index": index},
+            successors=[true_dest, false_dest],
+        )
+
+
 Ematch = Dialect(
     "ematch",
     [
@@ -181,5 +234,7 @@ Ematch = Dialect(
         UnionOp,
         DedupOp,
         AreEquivalentOp,
+        EquivalentOp,
+        IsArgOp,
     ],
 )

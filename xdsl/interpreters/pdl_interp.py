@@ -515,6 +515,36 @@ class PDLInterpFunctions(InterpreterFunctions):
 
         return Successor(terminator, ()), any_results
 
+    @impl(pdl_interp.CreateRangeOp)
+    def run_create_range(
+        self,
+        interpreter: Interpreter,
+        op: pdl_interp.CreateRangeOp,
+        args: tuple[Any, ...],
+    ) -> tuple[Any, ...]:
+        """Concatenate the arguments, flattening the ranges among them."""
+        result: list[Any] = []
+        for arg_type, arg in zip(op.arguments.types, args, strict=True):
+            if isinstance(arg_type, RangeType):
+                result.extend(cast(tuple[Any, ...], arg))
+            else:
+                result.append(arg)
+        return (tuple(result),)
+
+    @impl(pdl_interp.ApplyRewriteOp)
+    def run_apply_rewrite(
+        self,
+        interpreter: Interpreter,
+        op: pdl_interp.ApplyRewriteOp,
+        args: tuple[Any, ...],
+    ) -> tuple[Any, ...]:
+        """
+        Native rewrites are implemented via `impl_external`, with the same
+        signature as native constraints. Their success flag is ignored.
+        """
+        _, results = interpreter.call_external(op.rewrite_name.data, op, args)
+        return tuple(results)
+
     @impl_terminator(pdl_interp.RecordMatchOp)
     def run_recordmatch(
         self,

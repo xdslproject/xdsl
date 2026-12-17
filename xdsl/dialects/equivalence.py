@@ -2,6 +2,9 @@
 An embedding of equivalence classes in IR, for use in equality saturation with
 non-destructive rewrites.
 
+`equivalence.graph` holds an unordered region of operations, and
+`equivalence.class` groups values that are known to be equivalent.
+
 See the overview [notebook](https://docs.xdsl.dev/marimo/equivalence.html).
 """
 
@@ -10,155 +13,175 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import ClassVar
 
-from xdsl.dialects.builtin import IntAttr
+from xdsl.dialects.builtin import I64, DenseArrayBase, IntegerAttr, i32, i64
 from xdsl.interfaces import HasFolderInterface
-from xdsl.ir import Attribute, Dialect, OpResult, Region, SSAValue
+from xdsl.ir import Attribute, Data, Dialect, Region, SSAValue
 from xdsl.irdl import (
     AnyAttr,
+    AttrSizedOperandSegments,
     IRDLOperation,
-    ParsePropInAttrDict,
     VarConstraint,
+    irdl_attr_definition,
     irdl_op_definition,
     lazy_traits_def,
+    opt_operand_def,
     opt_prop_def,
-    prop_def,
     region_def,
     result_def,
     traits_def,
     var_operand_def,
     var_result_def,
 )
+from xdsl.parser import AttrParser
+from xdsl.pattern_rewriter import RewritePattern
+from xdsl.printer import Printer
 from xdsl.traits import (
-    ConstantLike,
+    HasCanonicalizationPatternsTrait,
     HasParent,
     IsTerminator,
     Pure,
+    RecursivelySpeculatable,
+    ReturnLike,
     SingleBlockImplicitTerminator,
 )
 from xdsl.utils.exceptions import DiagnosticException, VerifyException
 
-EQSAT_COST_LABEL = "eqsat_cost"
+COST_ATTRIBUTE_NAME = "equivalence.cost"
 """
-Key used to store the cost of computing the result of an operation.
+Default name of the attribute holding the local cost of an operation.
 """
 
 
-@irdl_op_definition
-class ConstantClassOp(IRDLOperation, HasFolderInterface):
+@irdl_attr_definition
+class CostAttr(Data[int]):
     """
-    An e-class representing a known constant value.
-    For non-constant e-classes, use [ClassOp][xdsl.dialects.equivalence.ClassOp].
+    The cost of an operation, for use in cost-based extraction.
+    A value of -1 indicates that no cost is available.
     """
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    name = "equivalence.cost"
 
-    irdl_options = (ParsePropInAttrDict(),)
+    @classmethod
+    def parse_parameter(cls, parser: AttrParser) -> int:
+        with parser.in_angle_brackets():
+            return parser.parse_integer()
 
-    name = "equivalence.const_class"
+    def print_parameter(self, printer: Printer) -> None:
+        with printer.in_angle_brackets():
+            printer.print_int(self.data)
 
-    assembly_format = (
-        "$arguments ` ` `(` `constant` `=` $value `)` attr-dict `:` type($result)"
-    )
-    traits = traits_def(Pure(), ConstantLike())
 
-    arguments = var_operand_def(T)
-    result = result_def(T)
-    value = prop_def()
-    min_cost_index = opt_prop_def(IntAttr)
-
-    def fold(self) -> tuple[Attribute]:
-        return (self.value,)
-
-    def __init__(self, const_arg: OpResult):
-        if (value := ConstantLike.get_constant_value(const_arg)) is None:
-            raise DiagnosticException(
-                "The argument of a ConstantClass must be a `ConstantLike` operation implementing `HasFolderInterface`."
-            )
-
-        super().__init__(
-            operands=[const_arg],
-            result_types=[const_arg.type],
-            properties={"value": value},
+class ClassOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
+    @classmethod
+    def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
+        from xdsl.transforms.canonicalization_patterns.equivalence import (
+            NormalizeClass,
         )
 
+        return (NormalizeClass(),)
+
 
 @irdl_op_definition
-class ClassOp(IRDLOperation):
+class ClassOp(IRDLOperation, HasFolderInterface):
     """
     An e-class representing a set of equivalent values.
-    E-classes that represent a constant value can instead
-    be represented by [ConstantClassOp][xdsl.dialects.equivalence.ConstantClassOp].
+
+    Optionally carries a `leader` operand for lazy union-find: when present,
+    `leader` points to the canonical representative e-class.
+
+    The verifier only enforces the structural invariants. The normal form (a
+    class result is never an operand of another class, a class's operands are
+    used only by the class, and operands are unique) is established by the
+    canonicalization patterns and the `equivalence-restore-invariants` pass.
     """
 
     T: ClassVar = VarConstraint("T", AnyAttr())
 
-    irdl_options = (ParsePropInAttrDict(),)
-
     name = "equivalence.class"
-    arguments = var_operand_def(T)
-    result = result_def(T)
-    min_cost_index = opt_prop_def(IntAttr)
-    traits = traits_def(Pure())
 
-    assembly_format = "$arguments attr-dict `:` type($result)"
+    inputs = var_operand_def(T)
+    leader = opt_operand_def(T)
+    result = result_def(T)
+    min_cost_index = opt_prop_def(IntegerAttr[I64])
+
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+
+    traits = traits_def(Pure(), ClassOpHasCanonicalizationPatternsTrait())
+
+    assembly_format = (
+        "$inputs (`leader` $leader^)? "
+        "(` ` `(` `min_cost_index` `=` $min_cost_index^ `)`)? "
+        "attr-dict `:` type($result)"
+    )
 
     def __init__(
         self,
-        *arguments: SSAValue,
-        min_cost_index: IntAttr | None = None,
+        *inputs: SSAValue,
+        leader: SSAValue | None = None,
+        min_cost_index: IntegerAttr[I64] | int | None = None,
         res_type: Attribute | None = None,
     ):
-        if not arguments:
+        if not inputs:
             raise DiagnosticException("E-class op must have at least one operand")
         if res_type is None:
-            res_type = arguments[0].type
+            res_type = inputs[0].type
+        if isinstance(min_cost_index, int):
+            min_cost_index = IntegerAttr(min_cost_index, i64)
 
         super().__init__(
-            operands=[arguments],
+            operands=[inputs, leader],
             result_types=[res_type],
             properties={"min_cost_index": min_cost_index},
         )
 
+    def _set_inputs_and_leader(
+        self, inputs: Sequence[SSAValue], leader: SSAValue | None
+    ) -> None:
+        leaders = (leader,) if leader is not None else ()
+        self.set_operands((*inputs, *leaders))
+        self.properties[AttrSizedOperandSegments.attribute_name] = (
+            DenseArrayBase.from_list(i32, (len(inputs), len(leaders)))
+        )
+
+    def set_inputs(self, inputs: Sequence[SSAValue]) -> None:
+        """Replace the inputs of this class, keeping its leader."""
+        self._set_inputs_and_leader(inputs, self.leader)
+
+    def set_leader(self, leader: SSAValue | None) -> None:
+        """Replace the leader of this class, keeping its inputs."""
+        self._set_inputs_and_leader(tuple(self.inputs), leader)
+
     def verify_(self) -> None:
-        if not self.operands:
-            raise VerifyException("E-class operations must have at least one operand.")
+        if not self.inputs:
+            raise VerifyException("must have at least one operand")
+        if self.leader is not None and not isinstance(self.leader.owner, ClassOp):
+            raise VerifyException("leader must be the result of a class operation")
 
-        for operand in self.operands:
-            if isinstance(operand.owner, ClassOp):
-                # The two ops should have been merged into one.
-                raise VerifyException(
-                    "A result of an e-class operation cannot be used as an operand of "
-                    "another e-class."
-                )
-
-            if not operand.has_one_use():
-                if len(set(use.operation for use in operand.uses)) == 1:
-                    raise VerifyException(
-                        "E-class operands must only be used once by the e-class."
-                    )
-                else:
-                    raise VerifyException(
-                        "E-class operands must only be used by the e-class."
-                    )
-
-
-AnyClassOp = ClassOp | ConstantClassOp
-"""
-A type representing either a [regular e-class operation][xdsl.dialects.equivalence.ClassOp]
-or a [constant e-class operation][xdsl.dialects.equivalence.ConstantClassOp].
-"""
+    def fold(self) -> tuple[SSAValue] | None:
+        # A trivial e-class, with a single input, is interchangeable with it.
+        if self.leader is None and len(self.inputs) == 1:
+            return (self.inputs[0],)
+        return None
 
 
 @irdl_op_definition
 class GraphOp(IRDLOperation):
+    """
+    Contains a single-block region in which equivalence classes and other
+    operations are defined. Operations in the region are unordered: value uses
+    can come before their definitions.
+    """
+
     name = "equivalence.graph"
 
     outputs = var_result_def()
     body = region_def()
 
-    traits = lazy_traits_def(lambda: (SingleBlockImplicitTerminator(YieldOp),))
+    traits = lazy_traits_def(
+        lambda: (SingleBlockImplicitTerminator(YieldOp), RecursivelySpeculatable())
+    )
 
-    assembly_format = "`->` type($outputs) $body attr-dict"
+    assembly_format = "(`->` `(` type($outputs)^ `)`)? $body attr-dict"
 
     def __init__(
         self,
@@ -173,12 +196,14 @@ class GraphOp(IRDLOperation):
 
 @irdl_op_definition
 class YieldOp(IRDLOperation):
+    """Yields values from an `equivalence.graph` region."""
+
     name = "equivalence.yield"
     values = var_operand_def()
 
-    traits = traits_def(HasParent(GraphOp), IsTerminator())
+    traits = traits_def(HasParent(GraphOp), IsTerminator(), Pure(), ReturnLike())
 
-    assembly_format = "$values `:` type($values) attr-dict"
+    assembly_format = "attr-dict ($values^ `:` type($values))?"
 
     def __init__(
         self,
@@ -191,8 +216,10 @@ Equivalence = Dialect(
     "equivalence",
     [
         ClassOp,
-        ConstantClassOp,
         YieldOp,
         GraphOp,
+    ],
+    [
+        CostAttr,
     ],
 )

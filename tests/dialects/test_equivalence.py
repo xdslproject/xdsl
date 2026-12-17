@@ -1,27 +1,19 @@
-import re
-
-import pytest
-
-from xdsl.dialects import arith, equivalence, test
+from xdsl.dialects import equivalence
 from xdsl.dialects.builtin import IntegerAttr, i32
-from xdsl.traits import ConstantLike
-from xdsl.utils.exceptions import DiagnosticException
+from xdsl.utils.test_value import create_ssa_value
 
 
-def test_const_class_construction():
-    value = IntegerAttr(42, 64)
-    constant_op = arith.ConstantOp(value)
+def test_class_set_inputs_and_leader():
+    a, b, c = (create_ssa_value(i32) for _ in range(3))
+    leader = equivalence.ClassOp(c)
+    cls = equivalence.ClassOp(a, leader=leader.result, min_cost_index=0)
+    assert cls.min_cost_index == IntegerAttr(0, 64)
 
-    const_class = equivalence.ConstantClassOp(constant_op.result)
-    trait = const_class.get_trait(ConstantLike)
-    assert trait is not None
-    assert ConstantLike.get_constant_value(constant_op.result) == value
-
-    non_constant_op = test.TestOp(result_types=(i32,))
-    with pytest.raises(
-        DiagnosticException,
-        match=re.escape(
-            "The argument of a ConstantClass must be a `ConstantLike` operation implementing `HasFolderInterface`."
-        ),
-    ):
-        equivalence.ConstantClassOp(non_constant_op.results[0])
+    # The leader is kept when the inputs change, and the reverse.
+    cls.set_inputs((a, b))
+    assert tuple(cls.inputs) == (a, b)
+    assert cls.leader is leader.result
+    cls.set_leader(None)
+    assert tuple(cls.inputs) == (a, b)
+    assert cls.leader is None
+    cls.verify()

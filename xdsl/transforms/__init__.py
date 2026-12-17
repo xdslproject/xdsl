@@ -11,16 +11,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return ApplyIndividualRewritePass
 
-    def get_apply_eqsat_pdl():
-        from xdsl.transforms import apply_eqsat_pdl
-
-        return apply_eqsat_pdl.ApplyEqsatPDLPass
-
-    def get_apply_eqsat_pdl_interp():
-        from xdsl.transforms import apply_eqsat_pdl_interp
-
-        return apply_eqsat_pdl_interp.ApplyEqsatPDLInterpPass
-
     def get_apply_pdl():
         from xdsl.transforms import apply_pdl
 
@@ -132,13 +122,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         from xdsl.transforms import convert_ml_program_to_memref
 
         return convert_ml_program_to_memref.ConvertMlProgramToMemRefPass
-
-    def get_convert_pdl_interp_to_eqsat_pdl_interp():
-        from xdsl.transforms import convert_pdl_interp_to_eqsat_pdl_interp
-
-        return (
-            convert_pdl_interp_to_eqsat_pdl_interp.ConvertPDLInterpToEqsatPDLInterpPass
-        )
 
     def get_convert_pdl_to_pdl_interp():
         from xdsl.transforms.convert_pdl_to_pdl_interp import conversion
@@ -310,30 +293,50 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return empty_tensor_to_alloc_tensor.EmptyTensorToAllocTensorPass
 
-    def get_eqsat_add_costs():
-        from xdsl.transforms import eqsat_add_costs
+    def get_ematch_saturate():
+        from xdsl.transforms import ematch_saturate
 
-        return eqsat_add_costs.EqsatAddCostsPass
+        return ematch_saturate.EmatchSaturatePass
+
+    def get_equivalence_extract():
+        from xdsl.transforms import equivalence_extract
+
+        return equivalence_extract.EquivalenceExtractPass
+
+    def get_equivalence_graph_size():
+        from xdsl.transforms import equivalence_graph_size
+
+        return equivalence_graph_size.EquivalenceGraphSizePass
+
+    def get_equivalence_insert_graph():
+        from xdsl.transforms import equivalence_insert_graph
+
+        return equivalence_insert_graph.EquivalenceInsertGraphPass
+
+    def get_equivalence_restore_invariants():
+        from xdsl.transforms import equivalence_restore_invariants
+
+        return equivalence_restore_invariants.EquivalenceRestoreInvariantsPass
+
+    def get_equivalence_select_constants():
+        from xdsl.transforms import equivalence_select
+
+        return equivalence_select.EquivalenceSelectConstantsPass
+
+    def get_equivalence_select_greedy():
+        from xdsl.transforms import equivalence_select
+
+        return equivalence_select.EquivalenceSelectGreedyPass
 
     def get_eqsat_create_eclasses():
         from xdsl.transforms import eqsat_create_eclasses
 
         return eqsat_create_eclasses.EqsatCreateEclassesPass
 
-    def get_eqsat_create_egraphs():
-        from xdsl.transforms import eqsat_create_egraphs
-
-        return eqsat_create_egraphs.EqsatCreateEgraphsPass
-
     def get_eqsat_serialize_egraph():
         from xdsl.transforms import eqsat_serialize_egraph
 
         return eqsat_serialize_egraph.SerializeEGraph
-
-    def get_eqsat_extract():
-        from xdsl.transforms import eqsat_extract
-
-        return eqsat_extract.EqsatExtractPass
 
     def get_approximate_math_with_bitcast():
         from xdsl.transforms import approximate_math_with_bitcast
@@ -696,8 +699,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
     return {
         "apply-individual-rewrite": get_apply_individual_rewrite,
-        "apply-eqsat-pdl": get_apply_eqsat_pdl,
-        "apply-eqsat-pdl-interp": get_apply_eqsat_pdl_interp,
         "apply-pdl": get_apply_pdl,
         "apply-pdl-interp": get_apply_pdl_interp,
         "approximate-math-with-bitcast": get_approximate_math_with_bitcast,
@@ -721,7 +722,6 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "convert-memref-to-ptr": get_convert_memref_to_ptr,
         "convert-memref-to-riscv": get_convert_memref_to_riscv,
         "convert-ml-program-to-memref": get_convert_ml_program_to_memref,
-        "convert-pdl-interp-to-eqsat-pdl-interp": get_convert_pdl_interp_to_eqsat_pdl_interp,
         "convert-pdl-to-pdl-interp": get_convert_pdl_to_pdl_interp,
         "convert-print-format-to-riscv-debug": get_convert_print_format_to_riscv_debug,
         "convert-ptr-to-llvm": get_convert_ptr_to_llvm,
@@ -756,11 +756,15 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "distribute-stencil": get_distribute_stencil,
         "dmp-to-mpi": get_dmp_to_mpi,
         "empty-tensor-to-alloc-tensor": get_empty_tensor_to_alloc_tensor,
-        "eqsat-add-costs": get_eqsat_add_costs,
+        "ematch-saturate": get_ematch_saturate,
         "eqsat-create-eclasses": get_eqsat_create_eclasses,
-        "eqsat-create-egraphs": get_eqsat_create_egraphs,
         "eqsat-serialize-egraph": get_eqsat_serialize_egraph,
-        "eqsat-extract": get_eqsat_extract,
+        "equivalence-extract": get_equivalence_extract,
+        "equivalence-graph-size": get_equivalence_graph_size,
+        "equivalence-insert-graph": get_equivalence_insert_graph,
+        "equivalence-restore-invariants": get_equivalence_restore_invariants,
+        "equivalence-select-constants": get_equivalence_select_constants,
+        "equivalence-select-greedy": get_equivalence_select_greedy,
         "frontend-desymrefy": get_frontend_desymrefy,
         "function-constant-pinning": get_function_constant_pinning,
         "function-persist-arg-names": get_function_persist_arg_names,

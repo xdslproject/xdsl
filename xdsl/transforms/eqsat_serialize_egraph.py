@@ -28,7 +28,7 @@ def serialize_to_egraph(mod: builtin.ModuleOp):
     nodes: dict[str, dict[str, str | list[str]]] = dict()
     for op in mod.walk(reverse=True):
         if isinstance(op, equivalence.ClassOp):
-            for operand in op.operands:
+            for operand in op.inputs:
                 if isinstance(operand, BlockArgument):
                     nodes[enode_to_id[operand]] = {
                         "op": f"arg {operand.index}",
@@ -50,7 +50,7 @@ def serialize_to_egraph(mod: builtin.ModuleOp):
             continue
         for operand in op.operands:
             if isinstance(operand.owner, equivalence.ClassOp):
-                firstoperand = operand.owner.operands[0]
+                firstoperand = operand.owner.inputs[0]
                 if isinstance(firstoperand.owner, Operation):
                     canonical_enode = firstoperand.owner
                 else:
