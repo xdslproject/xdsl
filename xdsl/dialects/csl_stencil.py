@@ -290,22 +290,16 @@ class ApplyOp(IRDLOperation):
         ops = parser.parse_comma_separated_list(parser.Delimiter.PAREN, parse_args)
 
         if parser.parse_optional_punctuation("->"):
-            parser.parse_punctuation("(")
-            result_types = (
-                parser.parse_optional_undelimited_comma_separated_list(
-                    parser.parse_optional_attribute, parser.parse_attribute
-                )
-                or []
+            result_types = parser.parse_comma_separated_list(
+                parser.Delimiter.PAREN, parser.parse_attribute
             )
             destinations = []
         else:
             parser.parse_keyword("outs")
-            parser.parse_punctuation("(")
             destinations = parser.parse_comma_separated_list(
-                parser.Delimiter.NONE, parse_args
+                parser.Delimiter.PAREN, parse_args
             )
             result_types = []
-        parser.parse_punctuation(")")
 
         props = parser.parse_optional_properties_dict()
         attrs = parser.parse_optional_attr_dict_with_keyword()
