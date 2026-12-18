@@ -1328,6 +1328,15 @@ class Operation(_IRNode):
         parent_block = self.parent
         parent_region = None if parent_block is None else parent_block.parent
 
+        if parent_region is not None:
+            for result in self.results:
+                for use in result.uses:
+                    if not parent_region.is_ancestor(use.operation):
+                        raise VerifyException(
+                            f"{use.operation.name} uses a result of {self.name} "
+                            "but is not inside the region that defines it"
+                        )
+
         if self.successors:
             if parent_block is None or parent_region is None:
                 raise VerifyException(
@@ -2076,6 +2085,15 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
             yield self
 
     def verify(self) -> None:
+        if (region := self.parent) is not None:
+            for arg in self.args:
+                for use in arg.uses:
+                    if not region.is_ancestor(use.operation):
+                        raise VerifyException(
+                            f"{use.operation.name} uses a block argument but is "
+                            "not inside the region of its block"
+                        )
+
         for operation in self.ops:
             if operation.parent != self:
                 raise ValueError(
