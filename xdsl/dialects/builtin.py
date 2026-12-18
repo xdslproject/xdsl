@@ -233,13 +233,16 @@ class ArrayAttr(
         return iter(self.data)
 
     @overload
-    def __getitem__(self, index: slice) -> tuple[AttributeCovT, ...]: ...
+    def __getitem__(self, index: slice) -> ArrayAttr[AttributeCovT]: ...
     @overload
     def __getitem__(self, index: int) -> AttributeCovT: ...
     def __getitem__(
         self, index: int | slice
-    ) -> AttributeCovT | tuple[AttributeCovT, ...]:
-        return self.data[index]
+    ) -> AttributeCovT | ArrayAttr[AttributeCovT]:
+        if isinstance(index, int):
+            return self.data[index]
+        else:
+            return ArrayAttr(self.data[index])
 
 
 @dataclass(frozen=True)
