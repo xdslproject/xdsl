@@ -290,6 +290,15 @@ wheels = [
 ]
 
 [[package]]
+name = "bytecode"
+version = "0.19.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/81/c7/1f038fad97953db2ff63aea19e7e4fb162211510bb34ff9218d579129798/bytecode-0.19.2.tar.gz", hash = "sha256:f3a59afb6038fa1c16689caff2958ad20157742c2a25478fd681bc057ad66142", size = 105708, upload-time = "2026-11-17T12:42:08.556Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/33/c1/7d13fb7631bfe77d3e13cd20f9e7406ccace5e157c2e5fffccfe3692b3f1/bytecode-0.19.2-py3-none-any.whl", hash = "sha256:10d6e1735efc5ebbdf6f24430187cf35e1a74cdc63f347a73c391ffe0c731714", size = 43357, upload-time = "2026-11-17T12:42:07.154Z" },
+]
+
+[[package]]
 name = "bytesight"
 version = "0.1.2"
 source = { git = "https://github.com/EdmundGoodman/bytesight.git?rev=e8e8e45ec34316fdc99ee09ea8886c4f63c248be#e8e8e45ec34316fdc99ee09ea8886c4f63c248be" }
@@ -2852,6 +2861,9 @@ llvm = [
     { name = "cffi" },
     { name = "llvmlite" },
 ]
+py = [
+    { name = "bytecode" },
+]
 
 [package.dev-dependencies]
 bench = [
@@ -2879,6 +2891,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "basedpyright", marker = "extra == 'dev'", specifier = "==1.40.2" },
+    { name = "bytecode", marker = "extra == 'py'", specifier = ">=0.19.2" },
     { name = "cffi", marker = "extra == 'llvm'", specifier = ">=2" },
     { name = "coverage", marker = "extra == 'dev'", specifier = "<8" },
     { name = "filecheck", marker = "extra == 'dev'", specifier = "==1.0.6" },
@@ -2900,7 +2913,7 @@ requires-dist = [
     { name = "toml", marker = "extra == 'dev'", specifier = "<0.11" },
     { name = "typing-extensions", specifier = ">=4.13,<5" },
 ]
-provides-extras = ["dev", "gui", "heir", "llvm"]
+provides-extras = ["dev", "gui", "heir", "llvm", "py"]
 
 [package.metadata.requires-dev]
 bench = [
