@@ -6,7 +6,6 @@ from typing import ClassVar, cast
 
 from xdsl.context import Context
 from xdsl.dialects import arith, builtin, func, memref, mpi, printf, scf, stencil
-from xdsl.dialects.builtin import ContainerType
 from xdsl.dialects.experimental import dmp
 from xdsl.ir import Attribute, Block, Operation, OpResult, Region, SSAValue
 from xdsl.passes import ModulePass
@@ -72,7 +71,22 @@ class LowerHaloExchangeToMpi(RewritePattern):
     def match_and_rewrite(self, op: dmp.SwapOp, rewriter: PatternRewriter, /):
         exchanges = list(op.swaps)
 
-        input_type = cast(ContainerType, op.input_stencil.type)
+        if not isinstance(op.input_stencil.type, stencil.StencilType):
+            return
+        input_type = cast(stencil.StencilType[Attribute], op.input_stencil.type)
+
+        # Shape inference gives the exchanges of a field with fewer dimensions
+        # than the stencil that reads it the rank of that stencil. The copies
+        # in and out of the halo buffers cannot index such a field.
+        rank = input_type.get_num_dims()
+        for ex in exchanges:
+            if len(ex.offset) != rank:
+                raise PassFailedException(
+                    f"dmp-to-mpi cannot exchange the halo of a {rank}-d "
+                    f"{input_type} with {len(ex.offset)}-d exchanges: "
+                    "fields with fewer dimensions than the stencil that reads "
+                    "them are not supported yet"
+                )
 
         rewriter.replace(
             op,
