@@ -304,50 +304,34 @@ builtin.module {
 // -----
 
 builtin.module {
-  func.func @no_results(%a: !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>) {
-    %0 = tensor.empty() : tensor<1x8xf32>
-    csl_stencil.apply(%a : !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>, %0 : tensor<1x8xf32>) -> () <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
-    ^bb0(%1: tensor<1x8xf32>, %2: index, %3: tensor<1x8xf32>):
-      %4 = csl_stencil.access %1[0, 1] : tensor<1x8xf32>
-      %5 = tensor.insert_slice %4 into %3[0, %2] [1, 8] [1, 1] : tensor<8xf32> into tensor<1x8xf32>
-      csl_stencil.yield %5 : tensor<1x8xf32>
-    }, {
-    ^bb1(%6: !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>, %7: tensor<1x8xf32>):
-      csl_stencil.yield
-    })
-    func.return
-  }
+  %0, %1 = "test.op"() : () -> (memref<8xf32>, memref<1x8xf32>)
+  csl_stencil.apply(%0 : memref<8xf32>, %1 : memref<1x8xf32>) -> () <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
+  ^bb0(%2: memref<1x8xf32>, %3: index, %4: memref<1x8xf32>):
+    csl_stencil.yield
+  }, {
+  ^bb1(%5: memref<8xf32>, %6: memref<1x8xf32>):
+    csl_stencil.yield
+  })
 }
 
 // CHECK:      builtin.module {
-// CHECK-NEXT:   func.func @no_results(%a: !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>) {
-// CHECK-NEXT:     %0 = tensor.empty() : tensor<1x8xf32>
-// CHECK-NEXT:     csl_stencil.apply(%a : !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>, %0 : tensor<1x8xf32>) -> () <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
-// CHECK-NEXT:     ^bb0(%1: tensor<1x8xf32>, %2: index, %3: tensor<1x8xf32>):
-// CHECK-NEXT:       %4 = csl_stencil.access %1[0, 1] : tensor<1x8xf32>
-// CHECK-NEXT:       %5 = tensor.insert_slice %4 into %3[0, %2] [1, 8] [1, 1] : tensor<8xf32> into tensor<1x8xf32>
-// CHECK-NEXT:       csl_stencil.yield %5 : tensor<1x8xf32>
-// CHECK-NEXT:     }, {
-// CHECK-NEXT:     ^bb0(%6: !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>, %7: tensor<1x8xf32>):
-// CHECK-NEXT:       csl_stencil.yield
-// CHECK-NEXT:     })
-// CHECK-NEXT:     func.return
-// CHECK-NEXT:   }
+// CHECK-NEXT:   %0, %1 = "test.op"() : () -> (memref<8xf32>, memref<1x8xf32>)
+// CHECK-NEXT:   csl_stencil.apply(%0 : memref<8xf32>, %1 : memref<1x8xf32>) -> () <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
+// CHECK-NEXT:   ^bb0(%2: memref<1x8xf32>, %3: index, %4: memref<1x8xf32>):
+// CHECK-NEXT:     csl_stencil.yield
+// CHECK-NEXT:   }, {
+// CHECK-NEXT:   ^bb0(%5: memref<8xf32>, %6: memref<1x8xf32>):
+// CHECK-NEXT:     csl_stencil.yield
+// CHECK-NEXT:   })
 // CHECK-NEXT: }
 
 // CHECK-GENERIC:      "builtin.module"() ({
-// CHECK-GENERIC-NEXT:   "func.func"() <{sym_name = "no_results", function_type = (!stencil.field<[-1,2]x[0,2]xtensor<8xf32>>) -> ()}> ({
-// CHECK-GENERIC-NEXT:   ^bb0(%a: !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>):
-// CHECK-GENERIC-NEXT:     %0 = "tensor.empty"() : () -> tensor<1x8xf32>
-// CHECK-GENERIC-NEXT:     "csl_stencil.apply"(%a, %0) <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
-// CHECK-GENERIC-NEXT:     ^bb0(%1: tensor<1x8xf32>, %2: index, %3: tensor<1x8xf32>):
-// CHECK-GENERIC-NEXT:       %4 = "csl_stencil.access"(%1) <{offset = #stencil.index<[0, 1]>, offset_mapping = #stencil.index<[0, 1]>}> : (tensor<1x8xf32>) -> tensor<8xf32>
-// CHECK-GENERIC-NEXT:       %5 = "tensor.insert_slice"(%4, %3, %2) <{static_offsets = array<i64: 0, -9223372036854775808>, static_sizes = array<i64: 1, 8>, static_strides = array<i64: 1, 1>, operandSegmentSizes = array<i32: 1, 1, 1, 0, 0>}> : (tensor<8xf32>, tensor<1x8xf32>, index) -> tensor<1x8xf32>
-// CHECK-GENERIC-NEXT:       "csl_stencil.yield"(%5) : (tensor<1x8xf32>) -> ()
-// CHECK-GENERIC-NEXT:     }, {
-// CHECK-GENERIC-NEXT:     ^bb0(%6: !stencil.field<[-1,2]x[0,2]xtensor<8xf32>>, %7: tensor<1x8xf32>):
-// CHECK-GENERIC-NEXT:       "csl_stencil.yield"() : () -> ()
-// CHECK-GENERIC-NEXT:     }) : (!stencil.field<[-1,2]x[0,2]xtensor<8xf32>>, tensor<1x8xf32>) -> ()
-// CHECK-GENERIC-NEXT:     "func.return"() : () -> ()
-// CHECK-GENERIC-NEXT:   }) : () -> ()
+// CHECK-GENERIC-NEXT:   %0, %1 = "test.op"() : () -> (memref<8xf32>, memref<1x8xf32>)
+// CHECK-GENERIC-NEXT:   "csl_stencil.apply"(%0, %1) <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
+// CHECK-GENERIC-NEXT:   ^bb0(%2: memref<1x8xf32>, %3: index, %4: memref<1x8xf32>):
+// CHECK-GENERIC-NEXT:     "csl_stencil.yield"() : () -> ()
+// CHECK-GENERIC-NEXT:   }, {
+// CHECK-GENERIC-NEXT:   ^bb0(%5: memref<8xf32>, %6: memref<1x8xf32>):
+// CHECK-GENERIC-NEXT:     "csl_stencil.yield"() : () -> ()
+// CHECK-GENERIC-NEXT:   }) : (memref<8xf32>, memref<1x8xf32>) -> ()
 // CHECK-GENERIC-NEXT: }) : () -> ()
