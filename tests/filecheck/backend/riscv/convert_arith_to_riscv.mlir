@@ -152,24 +152,31 @@ builtin.module {
     // CHECK-NEXT: %{{.*}} = riscv.slt %lhsi32, %rhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
     %cmpi3 = arith.cmpi sle, %lhsi32, %rhsi32 : i32
     %cmpi3_2 = builtin.unrealized_conversion_cast %cmpi3 : i1 to !riscv.reg
-    // CHECK-NEXT: %{{.*}} = riscv.slt %lhsi32, %rhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.slt %rhsi32, %lhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
     // CHECK-NEXT: %{{.*}} = riscv.xori %cmpi3, 1 : (!riscv.reg) -> !riscv.reg
     %cmpi4 = arith.cmpi sgt, %lhsi32, %rhsi32 : i32
     %cmpi4_1 = builtin.unrealized_conversion_cast %cmpi4 : i1 to !riscv.reg
-    // CHECK-NEXT: %{{.*}} = riscv.sltu %lhsi32, %rhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.slt %rhsi32, %lhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
     %cmpi5 = arith.cmpi sge, %lhsi32, %rhsi32 : i32
     %cmpi5_2 = builtin.unrealized_conversion_cast %cmpi5 : i1 to !riscv.reg
-    // CHECK-NEXT: %{{.*}} = riscv.sltu %lhsi32, %rhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.slt %lhsi32, %rhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
     // CHECK-NEXT: %{{.*}} = riscv.xori %cmpi5, 1 : (!riscv.reg) -> !riscv.reg
     %cmpi6 = arith.cmpi ult, %lhsi32, %rhsi32 : i32
     %cmpi6_1 = builtin.unrealized_conversion_cast %cmpi6 : i1 to !riscv.reg
-    // CHECK-NEXT: %{{.*}} = riscv.sltu %rhsi32, %lhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.sltu %lhsi32, %rhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
     %cmpi7 = arith.cmpi ule, %lhsi32, %rhsi32 : i32
     %cmpi7_2 = builtin.unrealized_conversion_cast %cmpi7 : i1 to !riscv.reg
     // CHECK-NEXT: %{{.*}} = riscv.sltu %rhsi32, %lhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
     // CHECK-NEXT: %{{.*}} = riscv.xori %cmpi7, 1 : (!riscv.reg) -> !riscv.reg
-    "test.op"(%cmpi0_2, %cmpi1_3, %cmpi2_1, %cmpi3_2, %cmpi4_1, %cmpi5_2, %cmpi6_1, %cmpi7_2) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
-    // CHECK-NEXT: "test.op"(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+    %cmpi8 = arith.cmpi ugt, %lhsi32, %rhsi32 : i32
+    %cmpi8_1 = builtin.unrealized_conversion_cast %cmpi8 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.sltu %rhsi32, %lhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    %cmpi9 = arith.cmpi uge, %lhsi32, %rhsi32 : i32
+    %cmpi9_2 = builtin.unrealized_conversion_cast %cmpi9 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.sltu %lhsi32, %rhsi32 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpi9, 1 : (!riscv.reg) -> !riscv.reg
+    "test.op"(%cmpi0_2, %cmpi1_3, %cmpi2_1, %cmpi3_2, %cmpi4_1, %cmpi5_2, %cmpi6_1, %cmpi7_2, %cmpi8_1, %cmpi9_2) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+    // CHECK-NEXT: "test.op"(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
 
     // f32 arithmetic
     %addf32 = arith.addf %lhsf32, %rhsf32 : f32
