@@ -3527,10 +3527,14 @@ Builtin = Dialect(
         DenseResourceAttr,
         UnitAttr,
         FloatData,
-        UnknownLoc,
-        FileLineColLoc,
         NoneAttr,
         OpaqueAttr,
+        # Locations
+        UnknownLoc,
+        FileLineColLoc,
+        CallSiteLoc,
+        NameLoc,
+        FusedLoc,
         # Types
         ComplexType,
         FunctionType,
