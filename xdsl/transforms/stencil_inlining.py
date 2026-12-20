@@ -225,6 +225,8 @@ class StencilReroutingPattern(RewritePattern):
                             # Only consider other consumers before the apply op
                             if consumer is producer:
                                 continue
+                            if producer.parent is not consumer.parent:
+                                continue
                             if not is_before_in_block(producer, consumer):
                                 continue
 
