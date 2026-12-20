@@ -222,7 +222,7 @@ class SwitchLowering(RewritePattern):
         rewriter.replace(op, (), continue_block.args)
 
 
-class ConvertScfToCf(ModulePass):
+class ConvertScfToCfPass(ModulePass):
     """
     Lower `scf.for` and `scf.if` to unstructured control flow.
     Implementations are direct translations of the mlir versions found at

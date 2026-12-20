@@ -14,7 +14,7 @@ from xdsl.passes import ModulePass
 
 
 @dataclass(frozen=True)
-class X86SetArch(ModulePass):
+class X86SetArchPass(ModulePass):
     """
     Sets the `x86.arch` attribute on the module.
     """

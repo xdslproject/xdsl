@@ -574,7 +574,7 @@ class SwapBufferize(RewritePattern):
 
 
 @dataclass(frozen=True)
-class StencilBufferize(ModulePass):
+class StencilBufferizePass(ModulePass):
     """
     Bufferize the stencil dialect, i.e., try to fold all loads, sotres, buffer and
     combines, and to output stencils working directly on buffers (fields) with

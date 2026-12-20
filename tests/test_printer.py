@@ -54,7 +54,7 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import AttrParser, Parser
-from xdsl.printer import Printer
+from xdsl.printer import Printer, SSANameState
 from xdsl.syntax_printer import SyntaxPrinter
 from xdsl.utils.color_printer import ColorPrinter
 from xdsl.utils.colors import Colors
@@ -436,10 +436,38 @@ def test_print_clashing_names():
     assert_print_op(module, expected)
 
 
+@pytest.mark.parametrize(
+    "hint, first_spelling, second_spelling",
+    [("", "bb0", "bb1"), ("entry", "entry", "entry_1")],
+)
+def test_get_block_name_spelling(hint: str, first_spelling: str, second_spelling: str):
+    """Block spellings follow region order even when queried in reverse."""
+    first, second = Region([Block(), Block()]).blocks
+    first.name_hint = second.name_hint = hint
+    state = SSANameState()
+
+    assert state.get_block_name_spelling(second) == second_spelling
+    assert state.get_block_name_spelling(first) == first_spelling
+    assert state.get_block_name_spelling(second) == second_spelling
+    assert first.name_hint == second.name_hint == hint
+
+
+def test_ssa_name_state_block_namespaces():
+    """Each region has a namespace, and detached blocks share another one."""
+    state = SSANameState()
+    for _ in range(2):
+        first, second = Region([Block(), Block()]).blocks
+        first.name_hint = "entry"
+        assert state.get_block_name_spelling(second) == "bb1"
+        assert state.get_block_name_spelling(first) == "entry"
+
+    assert state.get_block_name_spelling(Block()) == "bb0"
+    assert state.get_block_name_spelling(Block()) == "bb1"
+
+
 def test_print_empty_block_name_hint():
     first = Block()
     second = Block()
-    first.name_hint = "_0"
     stream = StringIO()
     printer = Printer(stream=stream)
 
@@ -587,6 +615,16 @@ def test_print_region():
     )
 
 
+def test_print_region_defers_block_spelling():
+    """Printing a region with an implicit entry block leaves its spelling unassigned."""
+    block = Block([test.TestTermOp()])
+    printer = Printer(stream=StringIO())
+    printer.print_region(Region(block))
+
+    block.name_hint = "entry"
+    assert printer.print_block_name(block) == "entry"
+
+
 @pytest.mark.parametrize("print_successor_first", [False, True])
 def test_print_region_block_names_follow_region_order(print_successor_first: bool):
     """Assign block names in region order, not successor visitation order."""
@@ -659,14 +697,20 @@ def test_print_block_name_collisions():
 
 
 @pytest.mark.parametrize(
-    "hints",
+    "hints, expected",
     [
-        pytest.param(("bb1", "", ""), id="hint-before-default"),
-        pytest.param(("", "bb0", ""), id="default-before-hint"),
+        pytest.param(
+            ("entry", "", ""), ("entry", "bb1", "bb2"), id="hint-before-default"
+        ),
+        pytest.param(
+            ("", "entry", ""), ("bb0", "entry", "bb2"), id="default-before-hint"
+        ),
     ],
 )
-def test_print_default_block_name_collisions(hints: tuple[str, str, str]):
-    """Avoid collisions between explicit hints and default block names."""
+def test_print_hinted_and_default_block_names(
+    hints: tuple[str, str, str], expected: tuple[str, str, str]
+):
+    """Mix hinted and default names, preserving them on subsequent prints."""
     blocks = [Block() for _ in hints]
     for block, hint in zip(blocks, hints):
         block.name_hint = hint
@@ -674,7 +718,7 @@ def test_print_default_block_name_collisions(hints: tuple[str, str, str]):
     region = Region(blocks)
     printer = Printer(stream=StringIO())
     names = tuple(printer.print_block_name(block) for block in region.blocks)
-    assert len(set(names)) == len(region.blocks)
+    assert names == expected
     assert tuple(printer.print_block_name(block) for block in region.blocks) == names
 
 
@@ -1280,12 +1324,52 @@ def test_symbol_ref(attr: SymbolRefAttr, expected: str):
     assert printed.getvalue() == expected
 
 
+@pytest.mark.parametrize(
+    "hint, first_spelling, second_spelling",
+    [("", "0", "1"), ("value", "value", "value_1")],
+)
+def test_get_ssa_value_name_spelling(
+    hint: str, first_spelling: str, second_spelling: str
+):
+    """SSA spellings follow first lookup order and leave the hints unchanged."""
+    first = create_ssa_value(i32)
+    second = create_ssa_value(i32)
+    first.name_hint = second.name_hint = hint
+    state = SSANameState()
+
+    assert state.get_ssa_value_name_spelling(first) == first_spelling
+    assert state.get_ssa_value_name_spelling(second) == second_spelling
+    assert state.get_ssa_value_name_spelling(first) == first_spelling
+    assert first.name_hint == second.name_hint == hint
+
+
+def test_ssa_name_state_scopes():
+    """Sibling scopes can reuse spellings while enclosing spellings stay reserved."""
+    outer, left, right = Block(arg_types=[i32, i32, i32]).args
+    outer.name_hint = left.name_hint = right.name_hint = "x"
+    state = SSANameState()
+    assert state.get_ssa_value_name_spelling(outer) == "x"
+    for inner in (left, right):
+        state.enter_scope()
+        assert state.get_ssa_value_name_spelling(inner) == "x_1"
+        state.exit_scope()
+
+    assert state.get_ssa_value_name_spelling(left) == "x_1"
+
+
+def test_printers_have_independent_name_states():
+    """Each printer starts with fresh block and SSA value spellings."""
+    for _ in range(2):
+        stream = StringIO()
+        Printer(stream=stream).print_block(Block(arg_types=[i32]))
+        assert stream.getvalue() == "\n^bb0(%0: i32):"
+
+
 def test_get_printed_name():
     """Allocate numeric or hinted names and reuse them on subsequent prints."""
     first = create_ssa_value(i32)
     second = create_ssa_value(i32)
     named = create_ssa_value(i32)
-    first.name_hint = "_0"
     named.name_hint = "named"
     stream = StringIO()
     printer = Printer(stream=stream)

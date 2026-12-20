@@ -121,7 +121,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_convert_memref_to_ptr():
         from xdsl.transforms import convert_memref_to_ptr
 
-        return convert_memref_to_ptr.ConvertMemRefToPtr
+        return convert_memref_to_ptr.ConvertMemRefToPtrPass
 
     def get_convert_memref_to_riscv():
         from xdsl.backend.riscv.lowering import convert_memref_to_riscv
@@ -188,7 +188,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_convert_scf_to_cf():
         from xdsl.transforms import convert_scf_to_cf
 
-        return convert_scf_to_cf.ConvertScfToCf
+        return convert_scf_to_cf.ConvertScfToCfPass
 
     def get_convert_scf_to_openmp():
         from xdsl.transforms import convert_scf_to_openmp
@@ -208,7 +208,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_convert_snitch_stream_to_snitch():
         from xdsl.backend.riscv.lowering import convert_snitch_stream_to_snitch
 
-        return convert_snitch_stream_to_snitch.ConvertSnitchStreamToSnitch
+        return convert_snitch_stream_to_snitch.ConvertSnitchStreamToSnitchPass
 
     def get_convert_stencil_to_csl_stencil():
         from xdsl.transforms import convert_stencil_to_csl_stencil
@@ -248,32 +248,37 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_jax_use_donated_arguments():
         from xdsl.transforms import jax_use_donated_arguments
 
-        return jax_use_donated_arguments.JaxUseDonatedArguments
+        return jax_use_donated_arguments.JaxUseDonatedArgumentsPass
 
     def get_cse():
         from xdsl.transforms import common_subexpression_elimination
 
-        return common_subexpression_elimination.CommonSubexpressionElimination
+        return common_subexpression_elimination.CommonSubexpressionEliminationPass
+
+    def get_csl_drop_concat_struct():
+        from xdsl.transforms import csl_drop_concat_struct
+
+        return csl_drop_concat_struct.CSLDropConcatStructPass
 
     def get_csl_stencil_bufferize():
         from xdsl.transforms import csl_stencil_bufferize
 
-        return csl_stencil_bufferize.CslStencilBufferize
+        return csl_stencil_bufferize.CslStencilBufferizePass
 
     def get_csl_stencil_handle_async_flow():
         from xdsl.transforms import csl_stencil_handle_async_flow
 
-        return csl_stencil_handle_async_flow.CslStencilHandleAsyncControlFlow
+        return csl_stencil_handle_async_flow.CslStencilHandleAsyncControlFlowPass
 
     def get_csl_stencil_materialize_stores():
         from xdsl.transforms import csl_stencil_materialize_stores
 
-        return csl_stencil_materialize_stores.CslStencilMaterializeStores
+        return csl_stencil_materialize_stores.CslStencilMaterializeStoresPass
 
     def get_csl_stencil_set_global_coeffs():
         from xdsl.transforms import csl_stencil_set_global_coeffs
 
-        return csl_stencil_set_global_coeffs.CslStencilSetGlobalCoeffs
+        return csl_stencil_set_global_coeffs.CslStencilSetGlobalCoeffsPass
 
     def get_csl_stencil_to_csl_wrapper():
         from xdsl.transforms import csl_stencil_to_csl_wrapper
@@ -283,12 +288,12 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_csl_wrapper_hoist_buffers():
         from xdsl.transforms import csl_wrapper_hoist_buffers
 
-        return csl_wrapper_hoist_buffers.CslWrapperHoistBuffers
+        return csl_wrapper_hoist_buffers.CslWrapperHoistBuffersPass
 
     def get_dce():
         from xdsl.transforms import dead_code_elimination
 
-        return dead_code_elimination.DeadCodeElimination
+        return dead_code_elimination.DeadCodeEliminationPass
 
     def get_distribute_stencil():
         from xdsl.transforms.experimental.dmp import stencil_global_to_local
@@ -323,7 +328,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_eqsat_serialize_egraph():
         from xdsl.transforms import eqsat_serialize_egraph
 
-        return eqsat_serialize_egraph.SerializeEGraph
+        return eqsat_serialize_egraph.SerializeEGraphPass
 
     def get_eqsat_extract():
         from xdsl.transforms import eqsat_extract
@@ -353,7 +358,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_func_to_pdl_rewrite():
         from xdsl.transforms.experimental import func_to_pdl_rewrite
 
-        return func_to_pdl_rewrite.FuncToPdlRewrite
+        return func_to_pdl_rewrite.FuncToPdlRewritePass
 
     def get_gpu_map_parallel_loops():
         from xdsl.transforms import gpu_map_parallel_loops
@@ -376,9 +381,9 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         return loop_invariant_code_motion.LoopInvariantCodeMotionPass
 
     def get_lift_arith_to_linalg():
-        from xdsl.transforms.lift_arith_to_linalg import LiftArithToLinalg
+        from xdsl.transforms.lift_arith_to_linalg import LiftArithToLinalgPass
 
-        return LiftArithToLinalg
+        return LiftArithToLinalgPass
 
     def get_linalg_fuse_multiply_add():
         from xdsl.transforms.linalg_transformations import LinalgFuseMultiplyAddPass
@@ -396,9 +401,9 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         return TestLinalgTilingPass
 
     def get_linalg_to_csl():
-        from xdsl.transforms.linalg_to_csl import LinalgToCsl
+        from xdsl.transforms.linalg_to_csl import LinalgToCslPass
 
-        return LinalgToCsl
+        return LinalgToCslPass
 
     def get_loop_hoist_memref():
         from xdsl.transforms import loop_hoist_memref
@@ -413,7 +418,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_lower_csl_stencil():
         from xdsl.transforms import lower_csl_stencil
 
-        return lower_csl_stencil.LowerCslStencil
+        return lower_csl_stencil.LowerCslStencilPass
 
     def get_lower_csl_wrapper():
         from xdsl.transforms import lower_csl_wrapper
@@ -433,7 +438,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_lower_riscv_func():
         from xdsl.transforms import lower_riscv_func
 
-        return lower_riscv_func.LowerRISCVFunc
+        return lower_riscv_func.LowerRISCVFuncPass
 
     def get_lower_snitch():
         from xdsl.transforms import lower_snitch
@@ -498,7 +503,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_printf_to_llvm():
         from xdsl.transforms import printf_to_llvm
 
-        return printf_to_llvm.PrintfToLLVM
+        return printf_to_llvm.PrintfToLLVMPass
 
     def get_printf_to_putchar():
         from xdsl.transforms import printf_to_putchar
@@ -513,7 +518,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_replace_incompatible_fpga():
         from xdsl.transforms.experimental import replace_incompatible_fpga
 
-        return replace_incompatible_fpga.ReplaceIncompatibleFPGA
+        return replace_incompatible_fpga.ReplaceIncompatibleFPGAPass
 
     def get_riscv_allocate_infinite_registers():
         from xdsl.transforms import riscv_allocate_infinite_registers
@@ -533,7 +538,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_riscv_prologue_epilogue_insertion():
         from xdsl.backend.riscv import prologue_epilogue_insertion
 
-        return prologue_epilogue_insertion.PrologueEpilogueInsertion
+        return prologue_epilogue_insertion.PrologueEpilogueInsertionPass
 
     def get_riscv_scf_loop_range_folding():
         from xdsl.transforms import riscv_scf_loop_range_folding
@@ -578,7 +583,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_stencil_bufferize():
         from xdsl.transforms import stencil_bufferize
 
-        return stencil_bufferize.StencilBufferize
+        return stencil_bufferize.StencilBufferizePass
 
     def get_stencil_inlining():
         from xdsl.transforms import stencil_inlining
@@ -588,7 +593,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_stencil_shape_minimize():
         from xdsl.transforms import stencil_shape_minimize
 
-        return stencil_shape_minimize.StencilShapeMinimize
+        return stencil_shape_minimize.StencilShapeMinimizePass
 
     def get_stencil_storage_materialization():
         from xdsl.transforms.experimental import stencil_storage_materialization
@@ -598,7 +603,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_stencil_tensorize_z_dimension():
         from xdsl.transforms.experimental import stencil_tensorize_z_dimension
 
-        return stencil_tensorize_z_dimension.StencilTensorizeZDimension
+        return stencil_tensorize_z_dimension.StencilTensorizeZDimensionPass
 
     def get_stencil_unroll():
         from xdsl.transforms import stencil_unroll
@@ -608,7 +613,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_test_add_timers_to_top_level_funcs():
         from xdsl.transforms import function_transformations
 
-        return function_transformations.TestAddBenchTimersToTopLevelFunctions
+        return function_transformations.TestAddBenchTimersToTopLevelFunctionsPass
 
     def get_test_constant_folding():
         from xdsl.transforms import test_constant_folding
@@ -660,17 +665,17 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_x86_allocate_registers():
         from xdsl.transforms import x86_allocate_registers
 
-        return x86_allocate_registers.X86AllocateRegisters
+        return x86_allocate_registers.X86AllocateRegistersPass
 
     def get_x86_infer_broadcast():
         from xdsl.transforms import x86_infer_broadcast
 
-        return x86_infer_broadcast.X86InferBroadcast
+        return x86_infer_broadcast.X86InferBroadcastPass
 
     def get_x86_set_arch():
         from xdsl.transforms import x86_set_arch
 
-        return x86_set_arch.X86SetArch
+        return x86_set_arch.X86SetArchPass
 
     def get_x86_regalloc_legalize():
         from xdsl.transforms import x86_regalloc_legalize
@@ -680,7 +685,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
     def get_x86_prologue_epilogue_insertion():
         from xdsl.backend.x86 import prologue_epilogue_insertion
 
-        return prologue_epilogue_insertion.X86PrologueEpilogueInsertion
+        return prologue_epilogue_insertion.X86PrologueEpilogueInsertionPass
 
     def get_x86_regalloc_verify_liveness():
         from xdsl.transforms import x86_regalloc_verify_liveness
@@ -740,6 +745,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "convert-x86-scf-to-x86": get_convert_x86_scf_to_x86,
         "jax-use-donated-arguments": get_jax_use_donated_arguments,
         "cse": get_cse,
+        "csl-drop-concat-struct": get_csl_drop_concat_struct,
         "csl-stencil-bufferize": get_csl_stencil_bufferize,
         "csl-stencil-handle-async-flow": get_csl_stencil_handle_async_flow,
         "csl-stencil-materialize-stores": get_csl_stencil_materialize_stores,

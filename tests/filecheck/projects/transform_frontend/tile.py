@@ -17,7 +17,7 @@ from xdsl.frontend.pyast.program import PyASTProgram
 from xdsl.interpreters.transform import OperationHandle
 from xdsl.ir import Operation, Region, SSAValue
 from xdsl.pattern_rewriter import PatternRewriter
-from xdsl.transforms.dead_code_elimination import DeadCodeElimination
+from xdsl.transforms.dead_code_elimination import DeadCodeEliminationPass
 from xdsl.transforms.desymref import FrontendDesymrefyPass
 from xdsl.transforms.transform_interpreter import TransformInterpreterPass
 from xdsl.utils.exceptions import DiagnosticException
@@ -97,7 +97,7 @@ def build_yield(values: Sequence[SSAValue], location: Location) -> transform.Yie
 
 
 # Constants stay as `py.const`, for the helpers to read; unused ones are removed.
-ctx = PyASTContext(post_transforms=[FrontendDesymrefyPass(), DeadCodeElimination()])
+ctx = PyASTContext(post_transforms=[FrontendDesymrefyPass(), DeadCodeEliminationPass()])
 ctx.register_function_definition(build_named_sequence)
 ctx.register_return(build_yield)
 ctx.register_type(OperationHandle[Operation], transform.AnyOpType())

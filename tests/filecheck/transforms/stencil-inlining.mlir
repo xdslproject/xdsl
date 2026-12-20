@@ -437,3 +437,39 @@ func.func @nested(%a: !stencil.field<[-4,12]x[-4,12]xf64>, %b: !stencil.field<[-
 // CHECK-NEXT:      stencil.store %q to %b(<[0, 0], [8, 8]>) : !stencil.temp<[0,8]x[0,8]xf64> to !stencil.field<[-4,12]x[-4,12]xf64>
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
+
+// -----
+
+func.func @other_block(%a: !stencil.field<[-2,10]xf64>, %b: !stencil.field<[-2,10]xf64>, %o: !stencil.field<[-2,10]xf64>, %cond: i1) {
+  %t = stencil.load %a : !stencil.field<[-2,10]xf64> -> !stencil.temp<[-1,9]xf64>
+  %p = stencil.apply(%x = %t : !stencil.temp<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+    %v = stencil.access %x[-1] : !stencil.temp<[-1,9]xf64>
+    stencil.return %v : f64
+  }
+  stencil.store %p to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+  scf.if %cond {
+    %c = stencil.apply(%y = %t : !stencil.temp<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %u = stencil.access %y[1] : !stencil.temp<[-1,9]xf64>
+      stencil.return %u : f64
+    }
+    stencil.store %c to %o(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+  }
+  func.return
+}
+
+// CHECK:         func.func @other_block(%a: !stencil.field<[-2,10]xf64>, %b: !stencil.field<[-2,10]xf64>, %o: !stencil.field<[-2,10]xf64>, %cond: i1) {
+// CHECK-NEXT:      %t = stencil.load %a : !stencil.field<[-2,10]xf64> -> !stencil.temp<[-1,9]xf64>
+// CHECK-NEXT:      %p = stencil.apply(%x = %t : !stencil.temp<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+// CHECK-NEXT:        %v = stencil.access %x[-1] : !stencil.temp<[-1,9]xf64>
+// CHECK-NEXT:        stencil.return %v : f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      stencil.store %p to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+// CHECK-NEXT:      scf.if %cond {
+// CHECK-NEXT:        %c = stencil.apply(%y = %t : !stencil.temp<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+// CHECK-NEXT:          %u = stencil.access %y[1] : !stencil.temp<[-1,9]xf64>
+// CHECK-NEXT:          stencil.return %u : f64
+// CHECK-NEXT:        }
+// CHECK-NEXT:        stencil.store %c to %o(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-2,10]xf64>
+// CHECK-NEXT:      }
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }

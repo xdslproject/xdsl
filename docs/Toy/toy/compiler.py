@@ -26,9 +26,9 @@ from xdsl.dialects import (
 )
 from xdsl.dialects.builtin import Builtin, ModuleOp
 from xdsl.transforms.canonicalize import CanonicalizePass
-from xdsl.transforms.dead_code_elimination import DeadCodeElimination
+from xdsl.transforms.dead_code_elimination import DeadCodeEliminationPass
 from xdsl.transforms.lower_affine import LowerAffinePass
-from xdsl.transforms.lower_riscv_func import LowerRISCVFunc
+from xdsl.transforms.lower_riscv_func import LowerRISCVFuncPass
 from xdsl.transforms.reconcile_unrealized_casts import ReconcileUnrealizedCastsPass
 from xdsl.transforms.riscv_allocate_registers import RISCVAllocateRegistersPass
 from xdsl.transforms.riscv_lower_parallel_mov import RISCVLowerParallelMovPass
@@ -105,7 +105,7 @@ def transform(
     ConvertArithToRiscvPass().apply(ctx, module_op)
     ConvertScfToRiscvPass().apply(ctx, module_op)
     RISCVLowerParallelMovPass().apply(ctx, module_op)
-    DeadCodeElimination().apply(ctx, module_op)
+    DeadCodeEliminationPass().apply(ctx, module_op)
     ReconcileUnrealizedCastsPass().apply(ctx, module_op)
 
     module_op.verify()
@@ -140,7 +140,7 @@ def transform(
     if target == "riscv-regalloc-opt":
         return
 
-    LowerRISCVFunc(insert_exit_syscall=True).apply(ctx, module_op)
+    LowerRISCVFuncPass(insert_exit_syscall=True).apply(ctx, module_op)
     ConvertRiscvScfToRiscvCfPass().apply(ctx, module_op)
 
     if target == "riscv-lowered":

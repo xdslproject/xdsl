@@ -934,6 +934,71 @@ def test_apply_constraint():
         )
 
 
+def test_create_range():
+    interpreter = Interpreter(ModuleOp([]))
+    pdl_interp_functions = PDLInterpFunctions()
+    interpreter.register_implementations(pdl_interp_functions)
+
+    value_range = pdl.RangeType(pdl.ValueType())
+    create_range_op = pdl_interp.CreateRangeOp(
+        (
+            create_ssa_value(pdl.ValueType()),
+            create_ssa_value(value_range),
+            create_ssa_value(value_range),
+            create_ssa_value(pdl.ValueType()),
+        ),
+        value_range,
+    )
+
+    # Ranges are flattened based on the operand type, not the Python value: the
+    # last argument is a single value that happens to be a tuple.
+    result = pdl_interp_functions.run_create_range(
+        interpreter, create_range_op, ("a", ("b", "c"), (), ("d", "e"))
+    )
+    assert result.values == (("a", "b", "c", ("d", "e")),)
+
+
+def test_apply_rewrite():
+    @register_impls
+    class TestImplFunctions(InterpreterFunctions):
+        @impl_external("test_rewrite")
+        def run_test_rewrite(
+            self, interp: Interpreter, op: Operation, args: PythonValues
+        ) -> tuple[int, int]:
+            x, y = args
+            return x - y, x * y
+
+    interpreter = Interpreter(ModuleOp([]))
+    pdl_interp_functions = PDLInterpFunctions()
+    interpreter.register_implementations(pdl_interp_functions)
+    interpreter.register_implementations(TestImplFunctions())
+
+    args = (
+        create_ssa_value(pdl.AttributeType()),
+        create_ssa_value(pdl.AttributeType()),
+    )
+    apply_rewrite_op = pdl_interp.ApplyRewriteOp(
+        "test_rewrite", args, (pdl.AttributeType(), pdl.AttributeType())
+    )
+    result = pdl_interp_functions.run_apply_rewrite(
+        interpreter, apply_rewrite_op, (5, 3)
+    )
+    assert result.values == (2, 15)
+
+    apply_rewrite_op_nonexistent = pdl_interp.ApplyRewriteOp(
+        "non_existent_rewrite", args
+    )
+    with pytest.raises(
+        InterpretationError,
+        match=(
+            "Could not find external function implementation named non_existent_rewrite"
+        ),
+    ):
+        pdl_interp_functions.run_apply_rewrite(
+            interpreter, apply_rewrite_op_nonexistent, (5, 3)
+        )
+
+
 def test_run_get_results():
     @irdl_op_definition
     class MultiResultGroupsOp(IRDLOperation):

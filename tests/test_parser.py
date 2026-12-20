@@ -209,6 +209,21 @@ def test_resolve_operand_conflicting_type(
     assert exc.value.span == second.span
 
 
+@pytest.mark.parametrize(
+    "name_spelling, expected",
+    [("0", "previous"), ("_0", "previous"), ("x_1", "x"), ("x_1_1", "x")],
+)
+def test_register_ssa_definition_name_hint(name_spelling: str, expected: str):
+    parser = Parser(Context(), f"%{name_spelling}")
+    operand = parser.parse_unresolved_operand()
+    value = TestOp.create(result_types=[i32]).results[0]
+    value.name_hint = "previous"
+
+    parser._register_ssa_definition(name_spelling, (value,), operand.span)
+
+    assert value.name_hint == expected
+
+
 @pytest.mark.parametrize("block_argument", [False, True])
 def test_resolve_operand_forward_definition(block_argument: bool):
     parser = Parser(Context(), "%x#0 %x#1 %x#0")

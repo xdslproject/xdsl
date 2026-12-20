@@ -70,7 +70,7 @@ def serialize_to_egraph(mod: builtin.ModuleOp):
     return nodes
 
 
-class SerializeEGraph(ModulePass):
+class SerializeEGraphPass(ModulePass):
     name = "eqsat-serialize-egraph"
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:

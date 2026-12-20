@@ -31,14 +31,14 @@ def _(mo, xmo):
     from xdsl.printer import Printer
     from xdsl.parser import Parser
     from xdsl.transforms import get_all_passes
-    from xdsl.transforms.dead_code_elimination import DeadCodeElimination
+    from xdsl.transforms.dead_code_elimination import DeadCodeEliminationPass
     from xdsl.transforms.constant_fold_interp import ConstantFoldInterpPass
-    from xdsl.transforms.common_subexpression_elimination import CommonSubexpressionElimination
+    from xdsl.transforms.common_subexpression_elimination import CommonSubexpressionEliminationPass
     from xdsl.context import Context
-    from xdsl.frontend.listlang.lowerings import LowerListToTensor
+    from xdsl.frontend.listlang.lowerings import LowerListToTensorPass
     from xdsl.utils.exceptions import VerifyException, InterpretationError
     from xdsl.utils.exceptions import ParseError as XDSLParseError
-    from xdsl.frontend.listlang.transforms import OptimizeListOps
+    from xdsl.frontend.listlang.transforms import OptimizeListOpsPass
 
     all_dialects = get_all_dialects()
 
@@ -73,8 +73,8 @@ def _(mo, xmo):
         def callback(pass1, module, pass2):
             module_list.append(module.clone())
         all_passes = get_all_passes()
-        all_passes["lower-list-to-tensor"] = lambda: LowerListToTensor()
-        all_passes["optimize-lists"] = lambda: OptimizeListOps()
+        all_passes["lower-list-to-tensor"] = lambda: LowerListToTensorPass()
+        all_passes["optimize-lists"] = lambda: OptimizeListOpsPass()
         pipeline = PassPipeline.parse_spec(all_passes, pass_editor.value, callback)
         titles = xmo.pipeline_titles(pipeline.passes)
         labels = ["Initial IR"] + ["IR after " + t for t in titles]
@@ -109,11 +109,11 @@ def _(mo, xmo):
             return False, mo.md("/// attention | Compilation error:\n" + "`" * 3 + "\n" + _error_output9.getvalue() + "`" * 3 + "\n///")
 
     return (
-        CommonSubexpressionElimination,
+        CommonSubexpressionEliminationPass,
         ConstantFoldInterpPass,
-        DeadCodeElimination,
-        LowerListToTensor,
-        OptimizeListOps,
+        DeadCodeEliminationPass,
+        LowerListToTensorPass,
+        OptimizeListOpsPass,
         PassPipeline,
         compilation_output,
         execute_and_catch_exceptions,
@@ -975,7 +975,7 @@ def _(mo, reset_button10):
 
 @app.cell
 def _(
-    DeadCodeElimination,
+    DeadCodeEliminationPass,
     example_editor10,
     execute_and_catch_exceptions,
     get_ctx,
@@ -986,7 +986,7 @@ def _(
     def _execute():
         module = parse_mlir(example_editor10.value)
         str_module = str(module)
-        DeadCodeElimination().apply(get_ctx(), module)
+        DeadCodeEliminationPass().apply(get_ctx(), module)
         if str(module) == str_module:
             return False, mo.md("❌ The `dce` pass had no effects on the given program.")
         return True, mo.vstack([mo.md("✅ Some operations were removed!\n\nHere is the resulting program:\n"), xmo.module_md(module)])
@@ -1077,7 +1077,7 @@ def _(mo, reset_button11):
 
 @app.cell
 def _(
-    CommonSubexpressionElimination,
+    CommonSubexpressionEliminationPass,
     example_editor11,
     execute_and_catch_exceptions,
     get_ctx,
@@ -1088,7 +1088,7 @@ def _(
     def _execute():
         module = parse_mlir(example_editor11.value)
         str_module = str(module)
-        CommonSubexpressionElimination().apply(get_ctx(), module)
+        CommonSubexpressionEliminationPass().apply(get_ctx(), module)
         if str(module) == str_module:
             return False, mo.md("❌ The `cse` pass had no effects on the given program.")
         return True, mo.vstack([mo.md("✅ Some operations were removed!\n\nHere is the resulting program:\n"), xmo.module_md(module)])
@@ -1295,8 +1295,8 @@ def _(mo, reset_button20):
 
 @app.cell
 def _(
-    LowerListToTensor,
-    OptimizeListOps,
+    LowerListToTensorPass,
+    OptimizeListOpsPass,
     PassPipeline,
     example_editor20,
     execute_and_catch_exceptions,
@@ -1309,8 +1309,8 @@ def _(
     def _exec():
         _module = to_mlir(example_editor20.value)
         _all_passes = get_all_passes()
-        _all_passes["lower-list-to-tensor"] = lambda: LowerListToTensor()
-        _all_passes["optimize-lists"] = lambda: OptimizeListOps()
+        _all_passes["lower-list-to-tensor"] = lambda: LowerListToTensorPass()
+        _all_passes["optimize-lists"] = lambda: OptimizeListOpsPass()
         ctx = get_ctx()
         PassPipeline.parse_spec(_all_passes, pass_editor20.value).apply(ctx, _module)
         return True, lmo.interp(_module)

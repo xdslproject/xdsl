@@ -82,7 +82,7 @@ class RestrictStoreOp(RewritePattern):
 
 
 @dataclass(frozen=True)
-class StencilShapeMinimize(ModulePass):
+class StencilShapeMinimizePass(ModulePass):
     """
     Minimises the shapes of `stencil.field` types that have been over-allocated and are larger than necessary.
     """

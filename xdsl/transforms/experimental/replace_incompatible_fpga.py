@@ -71,7 +71,7 @@ class ReplaceAbsOpByXilinxMath(RewritePattern):
 
 
 @dataclass(frozen=True)
-class ReplaceIncompatibleFPGA(ModulePass):
+class ReplaceIncompatibleFPGAPass(ModulePass):
     name = "replace-incompatible-fpga"
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:

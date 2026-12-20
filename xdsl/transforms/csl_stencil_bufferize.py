@@ -549,7 +549,7 @@ class ReselectLinalgOutsFromInputs(RewritePattern):
 
 
 @dataclass(frozen=True)
-class CslStencilBufferize(ModulePass):
+class CslStencilBufferizePass(ModulePass):
     """
     Bufferizes the csl_stencil dialect.
 

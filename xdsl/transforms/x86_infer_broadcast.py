@@ -30,7 +30,7 @@ class DS_VpbroadcastqOpScalarLoad(RewritePattern):
 
 
 @dataclass(frozen=True)
-class X86InferBroadcast(ModulePass):
+class X86InferBroadcastPass(ModulePass):
     """
     Rewrites a scalar load + broadcast to a broadcast load operation.
     """
