@@ -426,7 +426,7 @@ class AddUIExtendedOp(IRDLOperation):
 
     @staticmethod
     def infer_overflow_type(input_type: Attribute) -> Attribute:
-        if isinstance(input_type, IntegerType):
+        if isinstance(input_type, IntegerType | IndexType):
             return IntegerType(1)
         if isinstance(input_type, VectorType):
             return VectorType(
