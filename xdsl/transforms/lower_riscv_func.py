@@ -75,7 +75,7 @@ class InsertExitSyscallOp(RewritePattern):
 
 
 @dataclass(frozen=True)
-class LowerRISCVFunc(ModulePass):
+class LowerRISCVFuncPass(ModulePass):
     name = "lower-riscv-func"
 
     insert_exit_syscall: bool = field(default=False)

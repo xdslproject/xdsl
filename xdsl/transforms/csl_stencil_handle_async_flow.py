@@ -291,7 +291,7 @@ class CopyArithConstants(RewritePattern):
 
 
 @dataclass(frozen=True)
-class CslStencilHandleAsyncControlFlow(ModulePass):
+class CslStencilHandleAsyncControlFlowPass(ModulePass):
     """
     Handles the async control flow of csl_stencil.apply and any enclosing loops
     by translating control flow into a csl.func call graph.

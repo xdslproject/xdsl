@@ -43,7 +43,7 @@ class LiftMulfPass(RewritePattern):
 
 
 @dataclass(frozen=True)
-class LiftArithToLinalg(ModulePass):
+class LiftArithToLinalgPass(ModulePass):
     """
     Pass that lifts arith ops to linalg in order to make use of destination-passing style and bufferization.
     """

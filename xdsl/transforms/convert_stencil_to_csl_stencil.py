@@ -36,7 +36,7 @@ from xdsl.pattern_rewriter import (
 )
 from xdsl.rewriter import InsertPoint
 from xdsl.transforms.experimental.stencil_tensorize_z_dimension import (
-    BackpropagateStencilShapes,
+    BackpropagateStencilShapesPass,
 )
 from xdsl.transforms.varith_transformations import (
     ConvertArithToVarithPass,
@@ -681,4 +681,4 @@ class ConvertStencilToCslStencilPass(ModulePass):
         ConvertVarithToArithPass().apply(ctx, op)
 
         if self.num_chunks > 1:
-            BackpropagateStencilShapes().apply(ctx, op)
+            BackpropagateStencilShapesPass().apply(ctx, op)

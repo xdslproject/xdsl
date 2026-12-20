@@ -149,7 +149,7 @@ class PrintlnOpToPrintfCall(RewritePattern):
         )
 
 
-class PrintfToLLVM(ModulePass):
+class PrintfToLLVMPass(ModulePass):
     name = "printf-to-llvm"
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:

@@ -208,7 +208,7 @@ class LowerRangeOp(RewritePattern):
         rewriter.replace(op, for_op)
 
 
-class LowerListToTensor(ModulePass):
+class LowerListToTensorPass(ModulePass):
     """
     Lowers list dialect to a tensor-based representation.
     """
@@ -228,7 +228,7 @@ class LowerListToTensor(ModulePass):
         ).rewrite_module(op)
 
 
-class WrapModuleInFunc(ModulePass):
+class WrapModuleInFuncPass(ModulePass):
     """
     Wraps the free-standing ops in a module into a func.func function.
     """

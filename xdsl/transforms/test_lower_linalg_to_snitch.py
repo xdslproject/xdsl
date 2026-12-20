@@ -72,7 +72,7 @@ LOWER_SNITCH_STREAM_TO_ASM_PASSES: tuple[ModulePass, ...] = (
     riscv_scf_for_infer_constant_step.RiscvScfForInferConstantStepPass(),
     convert_riscv_scf_for_to_frep.ConvertRiscvScfForToFrepPass(),
     snitch_allocate_registers.SnitchAllocateRegistersPass(),
-    convert_snitch_stream_to_snitch.ConvertSnitchStreamToSnitch(),
+    convert_snitch_stream_to_snitch.ConvertSnitchStreamToSnitchPass(),
     lower_snitch.LowerSnitchPass(),
     canonicalize.CanonicalizePass(),
     riscv_scf_loop_range_folding.RiscvScfLoopRangeFoldingPass(),

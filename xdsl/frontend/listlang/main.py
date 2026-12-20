@@ -816,21 +816,21 @@ if __name__ == "__main__":
     ctx = Context()
 
     if args.opt:
-        transforms.OptimizeListOps().apply(ctx, module)
+        transforms.OptimizeListOpsPass().apply(ctx, module)
         module.verify()
 
     def lower_down_to(target: str | None):
         if target is None:
             return
-        lowerings.LowerListToTensor().apply(ctx, module)
+        lowerings.LowerListToTensorPass().apply(ctx, module)
         module.verify()
         if target == "tensor":
             return
-        lowerings.WrapModuleInFunc().apply(ctx, module)
+        lowerings.WrapModuleInFuncPass().apply(ctx, module)
         module.verify()
         if target == "interp":
             return
-        printf_to_llvm.PrintfToLLVM().apply(ctx, module)
+        printf_to_llvm.PrintfToLLVMPass().apply(ctx, module)
         module.verify()
         if target == "mlir":
             return

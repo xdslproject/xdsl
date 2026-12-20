@@ -29,3 +29,15 @@ class UniverseTestCase:
             "Expected operation class names to end in 'Op', got "
             + ", ".join(invalid_names)
         )
+
+    def test_pass_class_names(self) -> None:
+        """Check that all pass class names end in `Pass`."""
+        invalid_names: list[str] = []
+        for name, pass_factory in self.universe.all_passes.items():
+            class_name = pass_factory().__name__
+            if not class_name.endswith("Pass"):
+                invalid_names.append(f"{class_name} ({name})")
+        assert not invalid_names, (
+            "Expected pass class names to end in 'Pass', got "
+            + ", ".join(invalid_names)
+        )

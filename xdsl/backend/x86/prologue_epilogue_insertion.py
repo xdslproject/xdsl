@@ -23,7 +23,7 @@ Registers that should be the same after the called function returns to the calle
 
 
 @dataclass(frozen=True)
-class X86PrologueEpilogueInsertion(ModulePass):
+class X86PrologueEpilogueInsertionPass(ModulePass):
     name = "x86-prologue-epilogue-insertion"
 
     def _process_function(self, func: x86_func.FuncOp) -> None:
