@@ -19,6 +19,7 @@ from xdsl.pattern_rewriter import (
 from xdsl.rewriter import InsertPoint, Rewriter
 from xdsl.transforms.experimental.convert_stencil_to_ll_mlir import StencilToMemRefType
 from xdsl.utils.exceptions import PassFailedException
+from xdsl.utils.hints import isa
 
 _rank_dtype = builtin.i32
 
@@ -71,9 +72,9 @@ class LowerHaloExchangeToMpi(RewritePattern):
     def match_and_rewrite(self, op: dmp.SwapOp, rewriter: PatternRewriter, /):
         exchanges = list(op.swaps)
 
-        if not isinstance(op.input_stencil.type, stencil.StencilType):
+        input_type = op.input_stencil.type
+        if not isa(input_type, stencil.StencilType):
             return
-        input_type = cast(stencil.StencilType[Attribute], op.input_stencil.type)
 
         # Shape inference gives the exchanges of a field with fewer dimensions
         # than the stencil that reads it the rank of that stencil. The copies
