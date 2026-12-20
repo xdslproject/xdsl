@@ -2,8 +2,34 @@ import re
 
 import pytest
 
-from xdsl.ir import Dialect
+from xdsl.ir import Dialect, Operation
 from xdsl.universe import XDSL_UNIVERSE, Universe
+from xdsl.utils.universe_checks import UniverseTestCase
+
+
+class Test_Universe(UniverseTestCase):
+    universe = XDSL_UNIVERSE
+
+
+def test_invalid_op_class_names():
+    class Add(Operation):
+        name = "example.add"
+
+    class Multiply(Operation):
+        name = "example.multiply"
+
+    class InvalidUniverse(UniverseTestCase):
+        universe = Universe(
+            all_dialects={"example": lambda: Dialect("example", [Add, Multiply])}
+        )
+
+    with pytest.raises(
+        AssertionError, match="operation class names to end in 'Op'"
+    ) as exc_info:
+        InvalidUniverse().test_op_class_names()
+
+    assert "Add (example.add)" in str(exc_info.value)
+    assert "Multiply (example.multiply)" in str(exc_info.value)
 
 
 def test_multiverse():
