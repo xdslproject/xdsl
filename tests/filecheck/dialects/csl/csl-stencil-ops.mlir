@@ -300,3 +300,38 @@ builtin.module {
 // CHECK-GENERIC-NEXT:     "func.return"() : () -> ()
 // CHECK-GENERIC-NEXT:   }) : () -> ()
 // CHECK-GENERIC-NEXT: }) : () -> ()
+
+// -----
+
+builtin.module {
+  %0, %1 = "test.op"() : () -> (memref<8xf32>, memref<1x8xf32>)
+  csl_stencil.apply(%0 : memref<8xf32>, %1 : memref<1x8xf32>) -> () <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
+  ^bb0(%2: memref<1x8xf32>, %3: index, %4: memref<1x8xf32>):
+    csl_stencil.yield
+  }, {
+  ^bb1(%5: memref<8xf32>, %6: memref<1x8xf32>):
+    csl_stencil.yield
+  })
+}
+
+// CHECK:      builtin.module {
+// CHECK-NEXT:   %0, %1 = "test.op"() : () -> (memref<8xf32>, memref<1x8xf32>)
+// CHECK-NEXT:   csl_stencil.apply(%0 : memref<8xf32>, %1 : memref<1x8xf32>) -> () <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
+// CHECK-NEXT:   ^bb0(%2: memref<1x8xf32>, %3: index, %4: memref<1x8xf32>):
+// CHECK-NEXT:     csl_stencil.yield
+// CHECK-NEXT:   }, {
+// CHECK-NEXT:   ^bb0(%5: memref<8xf32>, %6: memref<1x8xf32>):
+// CHECK-NEXT:     csl_stencil.yield
+// CHECK-NEXT:   })
+// CHECK-NEXT: }
+
+// CHECK-GENERIC:      "builtin.module"() ({
+// CHECK-GENERIC-NEXT:   %0, %1 = "test.op"() : () -> (memref<8xf32>, memref<1x8xf32>)
+// CHECK-GENERIC-NEXT:   "csl_stencil.apply"(%0, %1) <{swaps = [#csl_stencil.exchange<to [0, 1]>], topo = #dmp.topo<4x4>, num_chunks = 1 : i64, operandSegmentSizes = array<i32: 1, 1, 0, 0, 0>}> ({
+// CHECK-GENERIC-NEXT:   ^bb0(%2: memref<1x8xf32>, %3: index, %4: memref<1x8xf32>):
+// CHECK-GENERIC-NEXT:     "csl_stencil.yield"() : () -> ()
+// CHECK-GENERIC-NEXT:   }, {
+// CHECK-GENERIC-NEXT:   ^bb0(%5: memref<8xf32>, %6: memref<1x8xf32>):
+// CHECK-GENERIC-NEXT:     "csl_stencil.yield"() : () -> ()
+// CHECK-GENERIC-NEXT:   }) : (memref<8xf32>, memref<1x8xf32>) -> ()
+// CHECK-GENERIC-NEXT: }) : () -> ()
