@@ -257,9 +257,6 @@ def rewrite_linalg_structured_to_loops(
         yield_op = block.last_op
         assert yield_op is not None
 
-        # Erase the yield op, we still have access to its operands
-        rewriter.erase(yield_op)
-
         index_ops = tuple(op for op in block.ops if isa(op, linalg.ops.IndexOp))
 
         while block.args:
@@ -277,6 +274,9 @@ def rewrite_linalg_structured_to_loops(
             yield_op.operands,
             insert_store,
         )
+
+        # Erase the yield op now that we've used the operands
+        rewriter.erase(yield_op)
 
         return ()
 

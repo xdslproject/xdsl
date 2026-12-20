@@ -218,4 +218,26 @@ linalg.generic {
 // CHECK-NEXT:      }
 // CHECK-NEXT:    }
 
+// A directly yielded index must also be remapped before its defining op is erased.
+%DIRECT_IDX_OUT = "test.op"() : () -> memref<2x3xindex>
+linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+} outs(%DIRECT_IDX_OUT : memref<2x3xindex>) {
+^bb0(%out : index):
+    %j = linalg.index 1 : index
+    linalg.yield %j : index
+}
+
+// CHECK-NEXT:    [[DIRECT_IDX_OUT:%.*]] = "test.op"() : () -> memref<2x3xindex>
+// CHECK-NEXT:    [[UB0:%.*]] = arith.constant 2 : index
+// CHECK-NEXT:    [[UB1:%.*]] = arith.constant 3 : index
+// CHECK-NEXT:    [[LB:%.*]] = arith.constant 0 : index
+// CHECK-NEXT:    [[STEP:%.*]] = arith.constant 1 : index
+// CHECK-NEXT:    scf.for [[I:%.*]] = [[LB]] to [[UB0]] step [[STEP]] {
+// CHECK-NEXT:      scf.for [[J:%.*]] = [[LB]] to [[UB1]] step [[STEP]] {
+// CHECK-NEXT:        memref.store [[J]], [[DIRECT_IDX_OUT]][[[I]], [[J]]] : memref<2x3xindex>
+// CHECK-NEXT:      }
+// CHECK-NEXT:    }
+
 // CHECK-NEXT:  }
