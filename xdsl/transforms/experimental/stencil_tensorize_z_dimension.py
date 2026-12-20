@@ -437,7 +437,7 @@ class ConstOpUpdateShape(RewritePattern):
 
 
 @dataclass(frozen=True)
-class BackpropagateStencilShapes(ModulePass):
+class BackpropagateStencilShapesPass(ModulePass):
     """
     Greedily back-propagates the result types of tensorized ops.
     Use after creating/modifying tensorization.
@@ -465,7 +465,7 @@ class BackpropagateStencilShapes(ModulePass):
 
 
 @dataclass(frozen=True)
-class StencilTensorizeZDimension(ModulePass):
+class StencilTensorizeZDimensionPass(ModulePass):
     name = "stencil-tensorize-z-dimension"
 
     def apply(self, ctx: Context, op: ModuleOp) -> None:
@@ -496,4 +496,4 @@ class StencilTensorizeZDimension(ModulePass):
             apply_recursively=False,
         )
         stencil_pass.rewrite_module(op)
-        BackpropagateStencilShapes().apply(ctx=ctx, op=op)
+        BackpropagateStencilShapesPass().apply(ctx=ctx, op=op)

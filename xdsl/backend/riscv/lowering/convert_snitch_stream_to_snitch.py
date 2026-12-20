@@ -187,7 +187,7 @@ class LowerStreamingRegionOp(RewritePattern):
         rewriter.replace(op, snitch.SsrDisableOp())
 
 
-class ConvertSnitchStreamToSnitch(ModulePass):
+class ConvertSnitchStreamToSnitchPass(ModulePass):
     name = "convert-snitch-stream-to-snitch"
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:

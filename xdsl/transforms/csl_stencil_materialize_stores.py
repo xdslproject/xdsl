@@ -139,7 +139,7 @@ class DisableComputeInBorderRegion(RewritePattern):
 
 
 @dataclass(frozen=True)
-class CslStencilMaterializeStores(ModulePass):
+class CslStencilMaterializeStoresPass(ModulePass):
     """
     This pass creates stores for values yielded from `csl_stencil.apply.done_exchange.yield`
     to the buffers in `apply.dest`.

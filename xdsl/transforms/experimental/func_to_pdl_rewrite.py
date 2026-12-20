@@ -50,7 +50,7 @@ class ReturnOpToPdlRewritePattern(RewritePattern):
         rewriter.erase(op)
 
 
-class FuncToPdlRewrite(ModulePass):
+class FuncToPdlRewritePass(ModulePass):
     """
     A pass that transforms a function into a PDL rewrite operation.
     """

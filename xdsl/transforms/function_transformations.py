@@ -78,7 +78,7 @@ class AddBenchTimersPattern(RewritePattern):
         op.update_function_type()
 
 
-class TestAddBenchTimersToTopLevelFunctions(ModulePass):
+class TestAddBenchTimersToTopLevelFunctionsPass(ModulePass):
     """
     Adds timers to top-level functions, by adding `timer_start() -> f64` and `timer_end(f64) -> f64`
     to the start and end of each module-level function. The time is stored in an `llvm.ptr` passed in

@@ -258,7 +258,7 @@ def cse(
         CSEDriver().simplify(thing)
 
 
-class CommonSubexpressionElimination(ModulePass):
+class CommonSubexpressionEliminationPass(ModulePass):
     name = "cse"
 
     def apply(self, ctx: Context, op: ModuleOp) -> None:

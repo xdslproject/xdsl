@@ -461,7 +461,7 @@ class FullStencilAccessImmediateReductionOptimization(RewritePattern):
 
 
 @dataclass(frozen=True)
-class LowerCslStencil(ModulePass):
+class LowerCslStencilPass(ModulePass):
     """
     Lowers csl_stencil ops to csl and api calls.
 

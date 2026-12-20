@@ -48,7 +48,7 @@ class MapOfMap(RewritePattern):
         rewriter.erase(op)
 
 
-class OptimizeListOps(ModulePass):
+class OptimizeListOpsPass(ModulePass):
     """
     Applies optimizations to list operations.
     """

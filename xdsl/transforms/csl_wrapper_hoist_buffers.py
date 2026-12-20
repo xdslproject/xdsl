@@ -66,7 +66,7 @@ class HoistBuffers(RewritePattern):
 
 
 @dataclass(frozen=True)
-class CslWrapperHoistBuffers(ModulePass):
+class CslWrapperHoistBuffersPass(ModulePass):
     """
     Hoists buffers to the `csl_wrapper.program_module`-level.
     """
