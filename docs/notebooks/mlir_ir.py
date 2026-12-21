@@ -269,7 +269,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _():
     select_text = """\
-    func.func @select(%cond: i32, %a: i32, %b: i32) -> i32 {
+    func.func @select(%cond: i1, %a: i32, %b: i32) -> i32 {
       %res = scf.if %cond -> (i32) {
         scf.yield %a : i32
       } else {
