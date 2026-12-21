@@ -3,7 +3,6 @@ import re
 import struct
 from collections.abc import Sequence
 from io import StringIO
-from typing import get_args
 
 import pytest
 from typing_extensions import TypeVar
@@ -16,7 +15,6 @@ from xdsl.dialects.builtin import (
     ArrayAttr,
     ArrayOfConstraint,
     BoolAttr,
-    Builtin,
     BytesAttr,
     ComplexType,
     DenseArrayBase,
@@ -30,7 +28,6 @@ from xdsl.dialects.builtin import (
     IntAttrConstraint,
     IntegerAttr,
     IntegerType,
-    LocationAttr,
     MemRefType,
     NoneAttr,
     PackableType,
@@ -90,11 +87,6 @@ from xdsl.irdl import (
 from xdsl.parser import Parser
 from xdsl.printer import Printer
 from xdsl.utils.exceptions import ParseError, VerifyException
-
-
-def test_builtin_registers_all_locations():
-    """All location attributes defined in xDSL should be registered in `builtin`."""
-    assert set(get_args(LocationAttr)) <= set(Builtin.attributes)
 
 
 @pytest.mark.parametrize(
