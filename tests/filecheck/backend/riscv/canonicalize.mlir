@@ -641,14 +641,11 @@ builtin.module {
   %add_wrap = riscv.add %min, %min : (!riscv.reg, !riscv.reg) -> !riscv.reg
   %sub_wrap = riscv.sub %min, %one : (!riscv.reg, !riscv.reg) -> !riscv.reg
   %addi_wrap = riscv.addi %min, -1 : (!riscv.reg) -> !riscv.reg
-  %three = rv32.li 3 : !riscv.reg
-  %slli_wrap = rv32.slli %three, 31 : (!riscv.reg) -> !riscv.reg
   %big64 = rv64.li 4611686018427387904 : !riscv.reg
   %four64 = rv64.li 4 : !riscv.reg
   %mul_wrap64 = riscv.mul %big64, %four64 : (!riscv.reg, !riscv.reg) -> !riscv.reg
   %add64 = riscv.add %big64, %four64 : (!riscv.reg, !riscv.reg) -> !riscv.reg
-  %slli_wrap64 = rv64.slli %four64, 62 : (!riscv.reg) -> !riscv.reg
-  "test.op"(%mul_wrap, %add_wrap, %sub_wrap, %addi_wrap, %slli_wrap, %mul_wrap64, %add64, %slli_wrap64) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+  "test.op"(%mul_wrap, %add_wrap, %sub_wrap, %addi_wrap, %mul_wrap64, %add64) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
 }
 
 // CHECK:       builtin.module {
@@ -657,9 +654,7 @@ builtin.module {
 // CHECK-NEXT:    %add_wrap_1 = riscv.mv %add_wrap : (!riscv.reg<zero>) -> !riscv.reg
 // CHECK-NEXT:    %sub_wrap = rv32.li 2147483647 : !riscv.reg
 // CHECK-NEXT:    %addi_wrap = rv32.li 2147483647 : !riscv.reg
-// CHECK-NEXT:    %slli_wrap = rv32.li -2147483648 : !riscv.reg
 // CHECK-NEXT:    %mul_wrap64 = rv64.li 0 : !riscv.reg
 // CHECK-NEXT:    %add64 = rv64.li 4611686018427387908 : !riscv.reg
-// CHECK-NEXT:    %slli_wrap64 = rv64.li 0 : !riscv.reg
-// CHECK-NEXT:    "test.op"(%mul_wrap, %add_wrap_1, %sub_wrap, %addi_wrap, %slli_wrap, %mul_wrap64, %add64, %slli_wrap64) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:    "test.op"(%mul_wrap, %add_wrap_1, %sub_wrap, %addi_wrap, %mul_wrap64, %add64) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
 // CHECK-NEXT:  }

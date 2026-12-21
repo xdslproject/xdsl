@@ -115,9 +115,7 @@ class SlliOp(RV64RdRsImmShiftOperation):
 
     def py_operation(self, rs1: IntegerAttr[I64]) -> IntegerAttr[I64]:
         assert isinstance(self.immediate, IntegerAttr)
-        return IntegerAttr(
-            rs1.value.data << self.immediate.value.data, i64, truncate_bits=True
-        )
+        return IntegerAttr(rs1.value.data << self.immediate.value.data, i64)
 
 
 @irdl_op_definition
