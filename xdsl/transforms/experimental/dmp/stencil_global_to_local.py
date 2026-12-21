@@ -4,6 +4,11 @@ from dataclasses import dataclass
 from math import prod
 from typing import ClassVar, cast
 
+from xdsl.analysis.dataflow import ChangeResult, DataFlowSolver, ProgramPoint
+from xdsl.analysis.sparse_analysis import (
+    PropagatingLattice,
+    SparseBackwardDataFlowAnalysis,
+)
 from xdsl.context import Context
 from xdsl.dialects import arith, builtin, func, memref, mpi, printf, scf, stencil
 from xdsl.dialects.builtin import ContainerType
@@ -588,6 +593,137 @@ def collect_args_recursive(op: Operation) -> Iterable[Operation]:
     yield op
 
 
+_Offset = tuple[int, ...]
+
+
+def _add_offsets(a: _Offset, b: _Offset) -> _Offset:
+    n = max(len(a), len(b))
+    a = a + (0,) * (n - len(a))
+    b = b + (0,) * (n - len(b))
+    return tuple(x + y for x, y in zip(a, b, strict=True))
+
+
+class ReadOffsets(PropagatingLattice):
+    """
+    The offsets, relative to the points the program computes, at which a value is
+    read, following chains of `stencil.apply` operations.
+
+    The lattice is the powerset of offsets ordered by inclusion, starting from the
+    empty set. `meet` takes the union, as backward propagation only ever adds the
+    reads of new users.
+    """
+
+    offsets: frozenset[_Offset]
+
+    def __init__(self, anchor: SSAValue):
+        super().__init__(anchor)
+        self.offsets = frozenset()
+
+    def add(self, offsets: Iterable[_Offset]) -> ChangeResult:
+        new_offsets = self.offsets.union(offsets)
+        if new_offsets == self.offsets:
+            return ChangeResult.NO_CHANGE
+        self.offsets = new_offsets
+        return ChangeResult.CHANGE
+
+    def meet(self, other: "ReadOffsets") -> ChangeResult:
+        return self.add(other.offsets)
+
+    def join(self, other: "ReadOffsets") -> ChangeResult:
+        new_offsets = self.offsets & other.offsets
+        if new_offsets == self.offsets:
+            return ChangeResult.NO_CHANGE
+        self.offsets = new_offsets
+        return ChangeResult.CHANGE
+
+    def __str__(self) -> str:
+        return str(sorted(self.offsets))
+
+
+class ReadOffsetsAnalysis(SparseBackwardDataFlowAnalysis[ReadOffsets]):
+    """
+    Backward sparse analysis that collects, for every value, the offsets at which it
+    is read.
+    """
+
+    def __init__(self, solver: DataFlowSolver):
+        super().__init__(solver, ReadOffsets)
+
+    def visit_operation(self, op: Operation) -> None:
+        # The base class refuses operations with regions, but the transfer function
+        # of `stencil.apply` only needs the accesses in its body, which
+        # `get_access_offsets` collects. Other operations with regions are
+        # handled through their operands and results, like any other operation.
+        if not op.operands:
+            return
+        point = ProgramPoint.before(op)
+        operand_lattices = [self.get_lattice_element(o) for o in op.operands]
+        result_lattices = [self.get_lattice_element_for(point, r) for r in op.results]
+        self.visit_operation_impl(op, operand_lattices, result_lattices)
+
+    def visit_operation_impl(
+        self,
+        op: Operation,
+        operand_lattices: list[ReadOffsets],
+        result_lattices: list[ReadOffsets],
+    ) -> None:
+        reach = frozenset[_Offset]().union(*(r.offsets for r in result_lattices))
+        if isinstance(op, stencil.ApplyOp):
+            for index, lattice in enumerate(operand_lattices[: len(op.args)]):
+                self.propagate_if_changed(
+                    lattice,
+                    lattice.add(
+                        _add_offsets(a, r)
+                        for a in op.get_access_offsets(index)
+                        for r in reach or {()}
+                    ),
+                )
+        elif op.results:
+            # e.g. stencil.buffer or stencil.combine: read where their results are read
+            for lattice in operand_lattices:
+                self.propagate_if_changed(lattice, lattice.add(reach))
+        else:
+            for lattice in operand_lattices:
+                self.propagate_if_changed(lattice, lattice.add({()}))
+
+    def set_to_exit_state(self, lattice: ReadOffsets) -> None:
+        self.propagate_if_changed(lattice, lattice.add({()}))
+
+
+def _check_no_diagonal_reads(
+    module: builtin.ModuleOp,
+    strategy: dmp.GridSlice2dAttr | dmp.GridSlice3dAttr,
+    strategy_name: str,
+):
+    """
+    The strategies only exchange the faces of the halo, so a cell next to the core in
+    two split dimensions (a corner or an edge) is never received. Refuse programs that
+    read one, instead of reading uninitialised halo cells.
+    """
+    exchanged_dims = 2 if isinstance(strategy, dmp.GridSlice2dAttr) else 3
+    split_dims = tuple(
+        d for d, n in enumerate(strategy.topology.as_tuple()[:exchanged_dims]) if n > 1
+    )
+    if len(split_dims) < 2:
+        return
+    solver = DataFlowSolver(Context())
+    solver.load(ReadOffsetsAnalysis)
+    solver.initialize_and_run(module)
+    for load in module.walk():
+        if not isinstance(load, stencil.LoadOp):
+            continue
+        lattice = solver.lookup_state(load.res, ReadOffsets)
+        if lattice is None:
+            continue
+        for offset in sorted(lattice.offsets):
+            if sum(d < len(offset) and offset[d] != 0 for d in split_dims) >= 2:
+                raise PassFailedException(
+                    "Cannot distribute a stencil that reads the diagonal neighbour "
+                    f"{list(offset)} of a loaded field: the {strategy_name} strategy "
+                    "only exchanges the faces of the halo."
+                )
+
+
 @dataclass(frozen=True)
 class DmpDecompositionPass(ModulePass, ABC):
     """
@@ -645,6 +781,7 @@ class DistributeStencilPass(DmpDecompositionPass):
                 f"{sliced_dims_count} slices, got {len(self.slices)}"
             )
         strategy = self.STRATEGIES[self.strategy](self.slices)
+        _check_no_diagonal_reads(op, strategy, self.strategy)
 
         if self.restrict_domain:
             sliced_dims = tuple(
