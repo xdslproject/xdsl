@@ -10,6 +10,7 @@ from xdsl.dialects.builtin import (
     IntegerAttr,
     IntegerType,
     Signedness,
+    StringAttr,
     i32,
     i64,
 )
@@ -82,7 +83,7 @@ class MultiplyImmediates(RewritePattern):
                 else:
                     return
             case int(), int():
-                rewriter.replace(op, rv32.LiOp(lhs * rhs, rd=rd))
+                rewriter.replace(op, _folded_li(lhs * rhs, rs1, rs2, rd=rd))
             case _:
                 return
 
@@ -142,7 +143,9 @@ class AddImmediates(RewritePattern):
                     ),
                 )
             case int(), int():
-                rewriter.replace(op, rv32.LiOp(lhs + rhs, rd=rd, comment=op.comment))
+                rewriter.replace(
+                    op, _folded_li(lhs + rhs, rs1, rs2, rd=rd, comment=op.comment)
+                )
             case _:
                 pass
 
@@ -168,8 +171,9 @@ class AddImmediateConstant(RewritePattern):
             rd = op.rd.type
             rewriter.replace(
                 op,
-                rv32.LiOp(
+                _folded_li(
                     rs1.value.data + op.immediate.value.data,
+                    rs1,
                     rd=rd,
                     comment=op.comment,
                 ),
@@ -206,7 +210,9 @@ class SubImmediates(RewritePattern):
                     ),
                 )
             case int(), int():
-                rewriter.replace(op, rv32.LiOp(lhs - rhs, rd=rd, comment=op.comment))
+                rewriter.replace(
+                    op, _folded_li(lhs - rhs, rs1, rs2, rd=rd, comment=op.comment)
+                )
             case _:
                 pass
 
@@ -845,6 +851,28 @@ def _get_integer(
         return IntegerAttr(value, type)
     except ValueError:
         return None
+
+
+def _folded_li(
+    value: int,
+    *operands: IntegerAttr[I32] | IntegerAttr[I64] | None,
+    rd: riscv.registers.IntRegisterType,
+    comment: StringAttr | None = None,
+) -> rv32.LiOp | rv64.LiOp:
+    """
+    Return an `li` that loads `value`, the result of folding an operation on the
+    constant `operands`.
+
+    Integer registers wrap around on overflow, so the value is truncated to the
+    register width: 64 bits if any operand is a 64-bit constant, 32 bits otherwise.
+    """
+    if any(operand is not None and operand.type == i64 for operand in operands):
+        return rv64.LiOp(
+            IntegerAttr(value, i64, truncate_bits=True), rd=rd, comment=comment
+        )
+    return rv32.LiOp(
+        IntegerAttr(value, i32, truncate_bits=True), rd=rd, comment=comment
+    )
 
 
 _I32_I64_CONSTRAINT = irdl_to_attr_constraint(
