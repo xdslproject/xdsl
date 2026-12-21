@@ -42,7 +42,6 @@ optional-dependencies.dev = [
 optional-dependencies.gui = [ "pyclip==0.7", "textual>=8,<9" ]
 optional-dependencies.heir = [ "heir-py==2026.12.1" ]
 optional-dependencies.llvm = [ "cffi>=2", "llvmlite~=0.50.0" ]
-optional-dependencies.peachpy = [ "peachpy" ]
 urls."Issue Tracker" = "https://github.com/xdslproject/xdsl/issues"
 urls."Source Code" = "https://github.com/xdslproject/xdsl"
 urls.Homepage = "https://xdsl.dev/"
@@ -55,7 +54,7 @@ scripts.xdsl-tblgen = "xdsl.tools.xdsl_tblgen:main"
 entry-points."xdsl.universe".xdsl = "xdsl.universe:XDSL_UNIVERSE"
 
 [dependency-groups]
-dev = [ "my-plugin", "toy", "xdsl[dev,gui,heir,llvm,peachpy]" ]
+dev = [ "my-plugin", "toy", "xdsl[dev,gui,heir,llvm]" ]
 docs = [
   "micropip>=0.7",
   "mkdocstrings[python]>=0.27",
@@ -82,7 +81,6 @@ zip-safe = false
 [tool.uv]
 sources.bytesight = { git = "https://github.com/EdmundGoodman/bytesight.git", rev = "e8e8e45ec34316fdc99ee09ea8886c4f63c248be" }
 sources.my_plugin = { path = "tests/my_plugin", editable = true }
-sources.peachpy = { git = "https://github.com/jumerckx/PeachPy.git", branch = "jm/modern-python" }
 sources.toy = { path = "docs/Toy", editable = true }
 
 [tool.ruff]

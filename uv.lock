@@ -1693,11 +1693,6 @@ wheels = [
 ]
 
 [[package]]
-name = "peachpy"
-version = "0.2.0"
-source = { git = "https://github.com/jumerckx/PeachPy.git?branch=jm%2Fmodern-python#0038c883bc9b8308ae5e2dcbe5019bf2ef52d5d2" }
-
-[[package]]
 name = "platformdirs"
 version = "4.12.4"
 source = { registry = "https://pypi.org/simple" }
@@ -2857,9 +2852,6 @@ llvm = [
     { name = "cffi" },
     { name = "llvmlite" },
 ]
-peachpy = [
-    { name = "peachpy" },
-]
 
 [package.dev-dependencies]
 bench = [
@@ -2874,7 +2866,7 @@ bench = [
 dev = [
     { name = "my-plugin" },
     { name = "toy" },
-    { name = "xdsl", extra = ["dev", "gui", "heir", "llvm", "peachpy"] },
+    { name = "xdsl", extra = ["dev", "gui", "heir", "llvm"] },
 ]
 docs = [
     { name = "micropip", version = "0.7.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -2896,7 +2888,6 @@ requires-dist = [
     { name = "llvmlite", marker = "extra == 'llvm'", specifier = "~=0.50.0" },
     { name = "marimo", marker = "extra == 'dev'", specifier = ">=0.26,<0.27" },
     { name = "ordered-set", specifier = "==4.1" },
-    { name = "peachpy", marker = "extra == 'peachpy'", git = "https://github.com/jumerckx/PeachPy.git?branch=jm%2Fmodern-python" },
     { name = "prek", marker = "extra == 'dev'", specifier = "~=0.5.5" },
     { name = "pyclip", marker = "extra == 'gui'", specifier = "==0.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "<9.3" },
@@ -2909,7 +2900,7 @@ requires-dist = [
     { name = "toml", marker = "extra == 'dev'", specifier = "<0.11" },
     { name = "typing-extensions", specifier = ">=4.13,<5" },
 ]
-provides-extras = ["dev", "gui", "heir", "llvm", "peachpy"]
+provides-extras = ["dev", "gui", "heir", "llvm"]
 
 [package.metadata.requires-dev]
 bench = [
@@ -2924,7 +2915,7 @@ bench = [
 dev = [
     { name = "my-plugin", editable = "tests/my_plugin" },
     { name = "toy", editable = "docs/Toy" },
-    { name = "xdsl", extras = ["dev", "gui", "heir", "llvm", "peachpy"] },
+    { name = "xdsl", extras = ["dev", "gui", "heir", "llvm"] },
 ]
 docs = [
     { name = "micropip", specifier = ">=0.7" },
