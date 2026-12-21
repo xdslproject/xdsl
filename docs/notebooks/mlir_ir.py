@@ -177,7 +177,7 @@ def _(mo):
 def _():
     less_than_text = """\
     func.func @less_than(%a: i32, %b: i32) -> i1 {
-      %slt = arith.cmpi slt, %lhs, %rhs : i32
+      %slt = arith.cmpi slt, %a, %b : i32
       func.return %slt : i1
     }"""
     return (less_than_text,)
