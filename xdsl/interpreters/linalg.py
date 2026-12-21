@@ -195,7 +195,7 @@ class LinalgFunctions(InterpreterFunctions):
 
         output: list[float] = []
         for k in range(0, m_height - ky + 1, strides[0]):
-            for l in range(0, m_width - kx + 1, strides[0]):
+            for l in range(0, m_width - kx + 1, strides[1]):
                 block_max_value = float("-inf")
                 for i in range(k, k + ky):
                     for j in range(l, l + kx):

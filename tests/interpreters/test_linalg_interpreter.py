@@ -462,6 +462,29 @@ def test_linalg_pooling_nchw_max_strides_two():
     assert b == ShapedArray(TypedPtr.new_float32([6.0, 8.0, 3.0, 4.0]), [1, 1, 2, 2])
 
 
+def test_linalg_pooling_nchw_max_different_strides():
+    interpreter = Interpreter(ModuleOp([]))
+    interpreter.register_implementations(LinalgFunctions())
+    op = linalg.ops.PoolingNchwMaxOp(
+        (
+            create_ssa_value(TensorType(f32, [1, 1, 3, 5])),
+            create_ssa_value(TensorType(f32, [2, 2])),
+        ),
+        (create_ssa_value(TensorType(f32, [1, 1, 2, 2])),),
+        (TensorType(f32, [1, 1, 2, 2]),),
+        dilations=DenseIntOrFPElementsAttr.from_list(TensorType(i64, [2]), [1]),
+        strides=DenseIntOrFPElementsAttr.from_list(TensorType(i64, [2]), [1, 2]),
+    )
+    a = ShapedArray(
+        TypedPtr.new_float32(list(range(1, 16))),
+        [1, 1, 3, 5],
+    )
+    b = ShapedArray(TypedPtr.new_float32([1.0] * 4), [2, 2])
+    c = ShapedArray(TypedPtr.new_float32([0.0] * 4), [1, 1, 2, 2])
+    (b,) = interpreter.run_op(op, (a, b, c))
+    assert b == ShapedArray(TypedPtr.new_float32([7.0, 9.0, 12.0, 14.0]), [1, 1, 2, 2])
+
+
 def test_linalg_conv_2d_nchw_fchw():
     interpreter = Interpreter(ModuleOp([]))
     interpreter.register_implementations(LinalgFunctions())
