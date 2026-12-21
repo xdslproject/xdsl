@@ -627,3 +627,21 @@ builtin.module {
 // CHECK-NEXT:    riscv.fsd %ptr, %fld, 2000 : (!riscv.reg, !riscv.freg) -> ()
 // CHECK-NEXT:    "test.op"(%add_big_rhs, %add_big_lhs, %sub_min, %lw) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
 // CHECK-NEXT:  }
+
+// -----
+
+// Folding slli wraps around at the register width, like the hardware does.
+
+builtin.module {
+  %three = rv32.li 3 : !riscv.reg
+  %slli_wrap = rv32.slli %three, 31 : (!riscv.reg) -> !riscv.reg
+  %four64 = rv64.li 4 : !riscv.reg
+  %slli_wrap64 = rv64.slli %four64, 62 : (!riscv.reg) -> !riscv.reg
+  "test.op"(%slli_wrap, %slli_wrap64) : (!riscv.reg, !riscv.reg) -> ()
+}
+
+// CHECK:       builtin.module {
+// CHECK-NEXT:    %slli_wrap = rv32.li -2147483648 : !riscv.reg
+// CHECK-NEXT:    %slli_wrap64 = rv64.li 0 : !riscv.reg
+// CHECK-NEXT:    "test.op"(%slli_wrap, %slli_wrap64) : (!riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:  }
