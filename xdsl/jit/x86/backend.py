@@ -1,9 +1,10 @@
+import ctypes
+import mmap
 from dataclasses import dataclass
 from typing import cast
 
 from cffi import FFI
 from peachpy.x86_64 import abi
-from peachpy.x86_64.function import ExecutableFuntion
 
 from xdsl.backend.peachpy.convert import convert_func
 from xdsl.backend.x86.lowering.convert_arith_to_x86 import ConvertArithToX86Pass
@@ -31,7 +32,7 @@ class X86RawJITFunc(RawJITFunc):
     currently contains a peachpy callable
     """
 
-    executableFunc: ExecutableFuntion
+    machine_code: mmap.mmap
 
 
 def _compile_module(
@@ -50,11 +51,16 @@ def _compile_module(
 
     peachpy_func = convert_func(func_op)
     encoded = peachpy_func.finalize(detected_abi).encode()
-    executable = encoded.load()
-    if not executable.loader:
-        raise JITException(f"peachpy jit not happy with {symbol}")
-
-    func_ptr = executable.loader.code_address
+    code_bytes = bytes(encoded.code_section.content)
+    if not code_bytes:
+        raise JITException(f"No machine code emitted for symbol: {symbol}")
+    buf = mmap.mmap(
+        -1,
+        len(code_bytes),
+        prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC,
+    )
+    buf.write(code_bytes)
+    func_ptr = ctypes.addressof(ctypes.c_char.from_buffer(buf))
     if not func_ptr:
         raise JITException(f"No address for symbol after compilation: {symbol}")
 
@@ -62,7 +68,7 @@ def _compile_module(
     signature = f"{c_func_type.output}(*)({params})"
     cffi_func = cast(CFunc, _FFI.cast(signature, func_ptr))
 
-    return X86RawJITFunc(c_func_type, cffi_func, executableFunc=executable)
+    return X86RawJITFunc(c_func_type, cffi_func, machine_code=buf)
 
 
 class X86JITBackend(JITBackend):
