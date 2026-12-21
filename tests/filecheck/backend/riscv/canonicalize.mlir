@@ -632,16 +632,11 @@ builtin.module {
 
 // Folding slli wraps around at the register width, like the hardware does.
 
-builtin.module {
-  %three = rv32.li 3 : !riscv.reg
-  %slli_wrap = rv32.slli %three, 31 : (!riscv.reg) -> !riscv.reg
-  %four64 = rv64.li 4 : !riscv.reg
-  %slli_wrap64 = rv64.slli %four64, 62 : (!riscv.reg) -> !riscv.reg
-  "test.op"(%slli_wrap, %slli_wrap64) : (!riscv.reg, !riscv.reg) -> ()
-}
-
-// CHECK:       builtin.module {
-// CHECK-NEXT:    %slli_wrap = rv32.li -2147483648 : !riscv.reg
-// CHECK-NEXT:    %slli_wrap64 = rv64.li 0 : !riscv.reg
-// CHECK-NEXT:    "test.op"(%slli_wrap, %slli_wrap64) : (!riscv.reg, !riscv.reg) -> ()
-// CHECK-NEXT:  }
+%three = rv32.li 3 : !riscv.reg
+%slli_wrap = rv32.slli %three, 31 : (!riscv.reg) -> !riscv.reg
+// CHECK:      %slli_wrap = rv32.li -2147483648 : !riscv.reg
+%four64 = rv64.li 4 : !riscv.reg
+%slli_wrap64 = rv64.slli %four64, 62 : (!riscv.reg) -> !riscv.reg
+// CHECK-NEXT: %slli_wrap64 = rv64.li 0 : !riscv.reg
+"test.op"(%slli_wrap, %slli_wrap64) : (!riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT: "test.op"(%slli_wrap, %slli_wrap64) : (!riscv.reg, !riscv.reg) -> ()
