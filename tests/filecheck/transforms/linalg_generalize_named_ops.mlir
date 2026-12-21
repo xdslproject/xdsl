@@ -95,7 +95,7 @@ linalg.conv_2d_nhwgc_gfhwc {dilations = dense<[2, 3]> : tensor<2xi64>, strides =
 
 //CHECK-NEXT:   linalg.generic {indexing_maps = [affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d1, ((d2 * 2) + (d4 * 2)), ((d3 * 3) + (d5 * 3)))>, affine_map<(d0, d1, d2, d3, d4, d5) -> (d4, d5)>, affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d1, d2, d3)>], iterator_types = ["parallel", "parallel", "parallel", "parallel", "reduction", "reduction"]} ins(%p1, %p2 : memref<1x4x16x16xf32>, memref<3x3xf32>) outs(%p3 : memref<1x4x6x4xf32>) {
 //CHECK-NEXT:   ^bb0(%44: f32, %45: f32, %46: f32):
-//CHECK-NEXT:     %47 = arith.maximumf %44, %45 : f32
+//CHECK-NEXT:     %47 = arith.maximumf %46, %44 : f32
 //CHECK-NEXT:     linalg.yield %47 : f32
 //CHECK-NEXT:   }
 linalg.pooling_nchw_max {dilations = dense<[2, 3]> : tensor<2xi64>, strides = dense<[2, 3]> : tensor<2xi64>} ins(%p1, %p2 : memref<1x4x16x16xf32>, memref<3x3xf32>) outs(%p3 : memref<1x4x6x4xf32>)
