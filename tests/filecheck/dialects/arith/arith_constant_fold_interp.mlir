@@ -14,3 +14,8 @@
 
 %sum6 = arith.addi %sum3, %i3 : i32
 // CHECK-NEXT: %sum6 = arith.constant 6 : i32
+
+%i0 = arith.constant 0 : i32
+%rem = arith.remsi %i3, %i0 : i32
+// CHECK-NEXT: %i0 = arith.constant 0 : i32
+// CHECK-NEXT: %rem = arith.remsi %i3, %i0 : i32
