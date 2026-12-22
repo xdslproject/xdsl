@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from collections.abc import Sequence
 from io import StringIO
 
@@ -739,6 +740,26 @@ def test_replace_inner_op():
     )
 
 
+def test_inline_block_notifies_each_use():
+    source = Block(arg_types=[i32])
+    dest = Block(arg_types=[i32])
+    old = source.args[0]
+    user = TestOp(operands=[old, old])
+    other = TestOp(operands=[old])
+    source.add_ops([user, other])
+    rewriter = PatternRewriter(InsertPoint.at_end(dest))
+    modified: list[Operation] = []
+
+    def on_modified(op: Operation):
+        assert not old.uses
+        assert user.operands[0] is user.operands[1] is other.operands[0] is dest.args[0]
+        modified.append(op)
+
+    rewriter.operation_modification_handler.append(on_modified)
+    rewriter.inline_block(source, InsertPoint.at_end(dest), dest.args)
+    assert Counter(modified) == Counter({user: 2, other: 1})
+
+
 def test_replace_uses_with_if():
     """Test rewrites where an operation inside a region of the matched op is deleted."""
 
@@ -896,25 +917,30 @@ def test_replace_all_uses_with_same_value():
 
 
 @pytest.mark.parametrize("block_argument", [False, True])
-def test_type_change_notifies_owner_after_replacement(block_argument: bool):
+def test_type_change_notifies_users_and_owner(block_argument: bool):
     block = Block(arg_types=[i32])
     owner = TestOp(result_types=[i32], regions=[[block]])
     old = block.args[0] if block_argument else owner.results[0]
     user = TestOp(operands=[old, old])
+    other = TestOp(operands=[old])
     rewriter = PatternRewriter(InsertPoint.at_end(block))
-    observed: list[SSAValue] = []
+    modified: list[Operation] = []
 
     def on_modified(op: Operation):
-        if op is owner:
-            new = block.args[0] if block_argument else owner.results[0]
-            assert new.type == i64
-            assert user.operands[0] is user.operands[1] is new
-            assert not old.uses
-            observed.append(new)
+        new = block.args[0] if block_argument else owner.results[0]
+        assert new.type == i64
+        assert user.operands[0] is user.operands[1] is other.operands[0] is new
+        assert not old.uses
+        modified.append(op)
 
     rewriter.operation_modification_handler.append(on_modified)
     replacement = rewriter.replace_value_with_new_type(old, i64)
-    assert observed == [replacement]
+    assert {(use.operation, use.index) for use in replacement.uses} == {
+        (user, 0),
+        (user, 1),
+        (other, 0),
+    }
+    assert Counter(modified) == Counter({owner: 1, user: 2, other: 1})
 
 
 def test_block_argument_type_change():
@@ -1213,6 +1239,7 @@ def test_inline_block_before_with_args():
         prog,
         expected,
         PatternRewriteWalker(Rewrite(), apply_recursively=False),
+        op_modified=1,
     )
 
 
