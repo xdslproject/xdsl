@@ -74,6 +74,7 @@ from xdsl.dialects.builtin import (
     f80,
     f128,
     i64,
+    is_valid_memref_element_type,
     tf32,
 )
 from xdsl.ir import Attribute, Data, ParametrizedAttribute, TypeAttribute
@@ -679,6 +680,8 @@ class AttrParser(BaseParser):
         self,
     ) -> MemRefType | UnrankedMemRefType:
         shape, type = self.parse_shape()
+        if not is_valid_memref_element_type(type):
+            self.raise_error(f"invalid memref element type: {type}")
 
         # Unranked case
         if shape is None:

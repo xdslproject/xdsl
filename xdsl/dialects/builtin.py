@@ -3190,6 +3190,10 @@ class MemRefType(
             case _:
                 return self.layout.get_offset()
 
+    def verify(self) -> None:
+        if not is_valid_memref_element_type(self.element_type):
+            raise VerifyException(f"invalid memref element type: {self.element_type}")
+
     @staticmethod
     def constr(
         element_type: IRDLAttrConstraint[AttributeCovT] = AnyAttr(),
@@ -3236,6 +3240,27 @@ class UnrankedMemRefType(
 
     def get_element_type(self) -> AttributeCovT:
         return self.element_type
+
+    def verify(self) -> None:
+        if not is_valid_memref_element_type(self.element_type):
+            raise VerifyException(f"invalid memref element type: {self.element_type}")
+
+
+MemRefElementType: TypeAlias = (
+    IntegerType
+    | IndexType
+    | AnyFloat
+    | ComplexType
+    | VectorType
+    | MemRefType
+    | UnrankedMemRefType
+)
+"""Element types supported by `MemRefType` and `UnrankedMemRefType` in MLIR."""
+
+
+def is_valid_memref_element_type(attr: Attribute) -> bool:
+    """Return whether `attr` is a valid memref element type according to MLIR."""
+    return isa(attr, MemRefElementType)
 
 
 RankedStructure: TypeAlias = (

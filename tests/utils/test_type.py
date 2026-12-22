@@ -5,6 +5,7 @@ from xdsl.dialects.builtin import (
     NoneAttr,
     TensorType,
     UnrankedTensorType,
+    i32,
 )
 from xdsl.utils.type import (
     get_element_type_or_self,
@@ -37,7 +38,7 @@ def test_get_encoding():
 
     assert get_encoding(shaped_type2) == scalar_type1
 
-    shaped_type3 = MemRefType(scalar_type1, [4])
+    shaped_type3 = MemRefType(i32, [4])
 
     assert get_encoding(shaped_type3) == NoneAttr()
 

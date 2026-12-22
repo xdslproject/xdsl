@@ -39,6 +39,7 @@ from xdsl.dialects.builtin import (
     StringAttr,
     SymbolRefAttr,
     TensorType,
+    UnrankedMemRefType,
     UnrealizedConversionCastOp,
     VectorBaseTypeAndRankConstraint,
     VectorBaseTypeConstraint,
@@ -1517,6 +1518,42 @@ def test_shaped_type_has_static_shape():
 
     dynamic_memref = MemRefType(i32, [DYNAMIC_INDEX])
     assert dynamic_memref.has_static_shape() is False
+
+
+@pytest.mark.parametrize(
+    "element_type",
+    [
+        i8,
+        i32,
+        IntegerType(8, Signedness.SIGNED),
+        IndexType(),
+        f32,
+        bf16,
+        ComplexType(i32),
+        VectorType(i32, [2]),
+        MemRefType(i32, [2]),
+        UnrankedMemRefType.from_type(i32),
+    ],
+)
+def test_memref_valid_element_types(element_type: Attribute):
+    assert MemRefType(element_type, [2]).element_type == element_type
+    assert UnrankedMemRefType.from_type(element_type).element_type == element_type
+
+
+@pytest.mark.parametrize(
+    "element_type",
+    [
+        StringAttr("foo"),
+        TensorType(i32, [2]),
+        NoneAttr(),
+    ],
+)
+def test_memref_invalid_element_types(element_type: Attribute):
+    message = re.escape(f"invalid memref element type: {element_type}")
+    with pytest.raises(ValueError, match=message):
+        MemRefType(element_type, [2])
+    with pytest.raises(ValueError, match=message):
+        UnrankedMemRefType.from_type(element_type)
 
 
 ################################################################################

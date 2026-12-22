@@ -116,7 +116,8 @@ class PrefetchOp(IRDLOperation):
 
     This should be irrespective of the stencil shape (and whether it does or does not include diagonals).
 
-    Returns memref<${len(self.swaps}xtensor<{buffer size}x{data type}>>
+    Returns a buffer of shape `(len(self.swaps), buffer_size)` with the stencil
+    element type (a tensor before bufferization and a memref afterwards).
     """
 
     name = "csl_stencil.prefetch"
