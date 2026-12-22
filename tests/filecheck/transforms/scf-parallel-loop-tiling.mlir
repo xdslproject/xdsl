@@ -157,3 +157,70 @@ func.func @tile_nested_in_non_ploop() {
 // CHECK:           }
 // CHECK:         }
 // CHECK:       }
+
+// -----
+
+func.func @tile_non_unit_step(%arg0: index, %arg1: index, %arg2: index, %arg3: index) {
+  %0 = arith.constant 2 : index
+  "scf.parallel"(%arg0, %arg1, %arg2, %arg3, %arg0, %0) <{operandSegmentSizes = array<i32: 2, 2, 2, 0>}> ({
+  ^bb0(%arg4: index, %arg5: index):
+    "test.op"(%arg4, %arg5) : (index, index) -> ()
+    scf.reduce
+  }) : (index, index, index, index, index, index) -> ()
+  func.return
+}
+
+// CHECK:      builtin.module {
+// CHECK-NEXT:   func.func @tile_non_unit_step(%arg0: index, %arg1: index, %arg2: index, %arg3: index) {
+// CHECK-NEXT:     %0 = arith.constant 2 : index
+// CHECK-NEXT:     %1 = arith.constant 0 : index
+// CHECK-NEXT:     %2 = arith.constant 1 : index
+// CHECK-NEXT:     %3 = arith.constant 4 : index
+// CHECK-NEXT:     %4 = arith.muli %arg0, %2 : index
+// CHECK-NEXT:     %5 = arith.muli %0, %3 : index
+// CHECK-NEXT:     "scf.parallel"(%arg0, %arg1, %arg2, %arg3, %4, %5) <{operandSegmentSizes = array<i32: 2, 2, 2, 0>}> ({
+// CHECK-NEXT:     ^bb0(%6: index, %7: index):
+// CHECK-NEXT:       %8 = affine.min affine_map<(d0, d1, d2) -> (d0, (d1 + (d2 * -1)))> (%4, %arg2, %6)
+// CHECK-NEXT:       %9 = affine.min affine_map<(d0, d1, d2) -> (d0, (d1 + (d2 * -1)))> (%5, %arg3, %7)
+// CHECK-NEXT:       "scf.parallel"(%1, %1, %8, %9, %arg0, %0) <{operandSegmentSizes = array<i32: 2, 2, 2, 0>}> ({
+// CHECK-NEXT:       ^bb0(%arg4: index, %arg5: index):
+// CHECK-NEXT:         %10 = arith.addi %6, %arg4 : index
+// CHECK-NEXT:         %11 = arith.addi %7, %arg5 : index
+// CHECK-NEXT:         "test.op"(%10, %11) : (index, index) -> ()
+// CHECK-NEXT:         scf.reduce
+// CHECK-NEXT:       }) : (index, index, index, index, index, index) -> ()
+// CHECK-NEXT:       scf.reduce
+// CHECK-NEXT:     }) : (index, index, index, index, index, index) -> ()
+// CHECK-NEXT:     func.return
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
+
+// -----
+
+func.func @no_tile_with_init(%arg0: index, %arg1: index, %arg2: index, %arg3: i32) -> i32 {
+  %0 = "scf.parallel"(%arg0, %arg1, %arg2, %arg3) <{operandSegmentSizes = array<i32: 1, 1, 1, 1>}> ({
+  ^bb0(%arg4: index):
+    %1 = "test.op"(%arg4) : (index) -> i32
+    scf.reduce(%1 : i32) {
+    ^bb1(%arg5: i32, %arg6: i32):
+      %2 = arith.addi %arg5, %arg6 : i32
+      scf.reduce.return %2 : i32
+    }
+  }) : (index, index, index, i32) -> i32
+  func.return %0 : i32
+}
+
+// CHECK:      builtin.module {
+// CHECK-NEXT:   func.func @no_tile_with_init(%arg0: index, %arg1: index, %arg2: index, %arg3: i32) -> i32 {
+// CHECK-NEXT:     %0 = "scf.parallel"(%arg0, %arg1, %arg2, %arg3) <{operandSegmentSizes = array<i32: 1, 1, 1, 1>}> ({
+// CHECK-NEXT:     ^bb0(%arg4: index):
+// CHECK-NEXT:       %1 = "test.op"(%arg4) : (index) -> i32
+// CHECK-NEXT:       scf.reduce(%1 : i32) {
+// CHECK-NEXT:       ^bb0(%arg5: i32, %arg6: i32):
+// CHECK-NEXT:         %2 = arith.addi %arg5, %arg6 : i32
+// CHECK-NEXT:         scf.reduce.return %2 : i32
+// CHECK-NEXT:       }
+// CHECK-NEXT:     }) : (index, index, index, i32) -> i32
+// CHECK-NEXT:     func.return %0 : i32
+// CHECK-NEXT:   }
+// CHECK-NEXT: }

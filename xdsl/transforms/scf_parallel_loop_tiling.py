@@ -25,6 +25,9 @@ class ScfParallelLoopTilingPattern(RewritePattern):
         # Only tile the innermost parallel loop
         if any(isinstance(o, ParallelOp) for o in op.body.walk()):
             return
+        # Loops with init values (reductions) are left unchanged
+        if op.initVals:
+            return
         lower = op.lowerBound
         upper = op.upperBound
         step = op.step
@@ -99,7 +102,7 @@ class ScfParallelLoopTilingPattern(RewritePattern):
                 arg_index = tiled_dims.index(i)
                 minop = affine.MinOp(
                     (
-                        tile_sizes[i],
+                        outter_step[arg_index],
                         outter_upper[arg_index],
                         outter_loop.body.block.args[arg_index],
                     ),
