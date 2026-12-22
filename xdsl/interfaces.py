@@ -15,6 +15,7 @@ from typing import cast
 from xdsl.ir import Attribute, Operation, Region, SSAValue
 from xdsl.irdl import traits_def
 from xdsl.pattern_rewriter import RewritePattern
+from xdsl.rewriter import InsertPoint, Rewriter
 from xdsl.traits import (
     ConditionallySpeculatable,
     HasCanonicalizationPatternsTrait,
@@ -248,3 +249,28 @@ class RegionBranchTerminatorOpInterface(Operation, abc.ABC):
     """
 
     traits = traits_def(_RegionBranchTerminatorOpInterfaceTrait())
+
+
+class LoopLikeOpInterface(Operation, abc.ABC):
+    """
+    An operation subclassing this interface is a loop, and exposes helpers that loop
+    transformations such as loop invariant code motion can use without knowing the
+    concrete loop operation.
+
+    See external [documentation](https://mlir.llvm.org/docs/Interfaces/#looplikeopinterface).
+    """
+
+    @abc.abstractmethod
+    def get_loop_regions(self) -> Sequence[Region]:
+        """Returns the regions that make up the body of the loop."""
+        raise NotImplementedError()
+
+    def is_defined_outside_of_loop(self, value: SSAValue) -> bool:
+        """Returns True if the value is defined outside of the loop body."""
+        owner = value.owner
+        return owner is self or not self.is_ancestor(owner)
+
+    def move_out_of_loop(self, op: Operation) -> None:
+        """Moves the operation from the loop body to just before the loop."""
+        op.detach()
+        Rewriter.insert_op(op, InsertPoint.before(self))
