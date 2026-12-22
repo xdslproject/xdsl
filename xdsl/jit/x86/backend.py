@@ -1,14 +1,16 @@
 import ctypes
 import mmap
+import platform
+import sys
 from dataclasses import dataclass
 from typing import cast
 
 from cffi import FFI
-from peachpy.x86_64 import abi
 
-from xdsl.backend.peachpy.convert import convert_func
+from xdsl.backend.x86.encode import encode_func
 from xdsl.backend.x86.lowering.convert_arith_to_x86 import ConvertArithToX86Pass
 from xdsl.backend.x86.lowering.convert_func_to_x86_func import ConvertFuncToX86FuncPass
+from xdsl.backend.x86.prologue_epilogue_insertion import X86PrologueEpilogueInsertion
 from xdsl.context import Context
 from xdsl.dialects import builtin, func, x86_func
 from xdsl.jit.c_type_context import CFuncSignature, register_builtin_types
@@ -29,7 +31,7 @@ class X86RawJITFunc(RawJITFunc):
     """
     :class:`X86RawJITFunc`
 
-    currently contains a peachpy callable
+    currently
     """
 
     machine_code: mmap.mmap
@@ -45,13 +47,12 @@ def _compile_module(
     # opt_level: int,
 ) -> X86RawJITFunc:
 
-    detected_abi = abi.detect()
-    if detected_abi is None:
-        raise JITException("peachpy jit not happy with abi")
+    if platform.machine() != "x86_64" or not sys.platform.startswith("linux"):
+        raise JITException(
+            f"X86JITBackend requires Linux x86_64, got {sys.platform}/{platform.machine()}"
+        )
 
-    peachpy_func = convert_func(func_op)
-    encoded = peachpy_func.finalize(detected_abi).encode()
-    code_bytes = bytes(encoded.code_section.content)
+    code_bytes = encode_func(func_op)
     if not code_bytes:
         raise JITException(f"No machine code emitted for symbol: {symbol}")
     buf = mmap.mmap(
@@ -88,6 +89,7 @@ class X86JITBackend(JITBackend):
             CanonicalizePass(),
             X86RegallocLegalizePass(),
             X86AllocateRegisters(),
+            X86PrologueEpilogueInsertion(),
         ),
     ):
         super().__init__()
