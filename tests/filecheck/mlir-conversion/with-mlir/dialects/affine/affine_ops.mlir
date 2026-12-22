@@ -52,13 +52,17 @@
     // CHECK-NEXT: affine.store %{{.*}}, %{{.*}}[0, 0] : memref<2x3xf64>
 
     %zero = "test.op"() : () -> index
+    %one_idx = "test.op"() : () -> index
     %2 = affine.apply affine_map<(d0)[s0] -> (((d0 + (s0 * 42)) + -1))> (%zero)[%zero]
     %min = "affine.min"(%zero) <{"map" = affine_map<(d0) -> ((d0 + 41), d0)>}> : (index) -> index
     %same_value = "affine.load"(%memref, %zero, %zero) <{"map" = affine_map<(d0, d1) -> (d0, d1)>}> : (memref<2x3xf64>, index, index) -> f64
+    %dim_sym_load = "affine.load"(%memref, %zero, %one_idx) <{"map" = affine_map<(d0)[s0] -> (d0, s0)>}> : (memref<2x3xf64>, index, index) -> f64
 
     // CHECK:      %{{.*}} = "test.op"() : () -> index
+    // CHECK-NEXT: %{{.*}} = "test.op"() : () -> index
     // CHECK-NEXT: %{{.*}} = affine.apply affine_map<(d0)[s0] -> (((d0 + (s0 * 42)) + -1))> (%{{.*}})[%{{.*}}]
     // CHECK-NEXT: %{{.*}} = affine.min affine_map<(d0) -> ((d0 + 41), d0)> (%{{.*}})
+    // CHECK-NEXT: %{{.*}} = affine.load %{{.*}}[%{{.*}}, %{{.*}}] : memref<2x3xf64>
     // CHECK-NEXT: %{{.*}} = affine.load %{{.*}}[%{{.*}}, %{{.*}}] : memref<2x3xf64>
 
     %vmemref = "test.op"() : () -> memref<2x3xf64>
