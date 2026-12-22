@@ -895,6 +895,28 @@ def test_replace_all_uses_with_same_value():
     )
 
 
+@pytest.mark.parametrize("block_argument", [False, True])
+def test_type_change_notifies_owner_after_replacement(block_argument: bool):
+    block = Block(arg_types=[i32])
+    owner = TestOp(result_types=[i32], regions=[[block]])
+    old = block.args[0] if block_argument else owner.results[0]
+    user = TestOp(operands=[old, old])
+    rewriter = PatternRewriter(InsertPoint.at_end(block))
+    observed: list[SSAValue] = []
+
+    def on_modified(op: Operation):
+        if op is owner:
+            new = block.args[0] if block_argument else owner.results[0]
+            assert new.type == i64
+            assert user.operands[0] is user.operands[1] is new
+            assert not old.uses
+            observed.append(new)
+
+    rewriter.operation_modification_handler.append(on_modified)
+    replacement = rewriter.replace_value_with_new_type(old, i64)
+    assert observed == [replacement]
+
+
 def test_block_argument_type_change():
     """Test the modification of a block argument type."""
 
