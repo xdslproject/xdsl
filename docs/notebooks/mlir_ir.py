@@ -177,7 +177,7 @@ def _(mo):
 def _():
     less_than_text = """\
     func.func @less_than(%a: i32, %b: i32) -> i1 {
-      %slt = arith.cmpi slt, %lhs, %rhs : i32
+      %slt = arith.cmpi slt, %a, %b : i32
       func.return %slt : i1
     }"""
     return (less_than_text,)
@@ -269,7 +269,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _():
     select_text = """\
-    func.func @select(%cond: i32, %a: i32, %b: i32) -> i32 {
+    func.func @select(%cond: i1, %a: i32, %b: i32) -> i32 {
       %res = scf.if %cond -> (i32) {
         scf.yield %a : i32
       } else {
