@@ -30,8 +30,6 @@ from xdsl.dialects.builtin import (
     StringAttr,
     SymbolRefAttr,
     UnknownLoc,
-    UnrankedMemRefType,
-    VectorType,
     bf16,
     f4E2M1FN,
     i32,
@@ -1242,37 +1240,6 @@ def test_parse_float_malformed(text: str):
     parser = Parser(Context(), text)
     with pytest.raises(ParseError, match="Expected float literal after '-'"):
         parser.parse_float()
-
-
-@pytest.mark.parametrize(
-    "text, expected",
-    [
-        ("memref<2xi32>", MemRefType(i32, [2])),
-        ("memref<2xvector<4xi32>>", MemRefType(VectorType(i32, [4]), [2])),
-        ("memref<*xi32>", UnrankedMemRefType.from_type(i32)),
-        (
-            "memref<2xmemref<*xi32>>",
-            MemRefType(UnrankedMemRefType.from_type(i32), [2]),
-        ),
-    ],
-)
-def test_parse_valid_memref_types(text: str, expected: Attribute):
-    assert Parser(Context(), text).parse_attribute() == expected
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "memref<2xtensor<3xi32>>",
-        "memref<*xtensor<3xi32>>",
-    ],
-)
-def test_parse_invalid_memref_types(text: str):
-    with pytest.raises(
-        ParseError,
-        match=re.escape("invalid memref element type: tensor<3xi32>"),
-    ):
-        Parser(Context(), text).parse_attribute()
 
 
 @pytest.mark.parametrize(

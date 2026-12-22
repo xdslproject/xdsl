@@ -3246,6 +3246,7 @@ class UnrankedMemRefType(
             raise VerifyException(f"invalid memref element type: {self.element_type}")
 
 
+# https://mlir.llvm.org/docs/Dialects/Builtin/#memreftype
 MemRefElementType: TypeAlias = (
     IntegerType
     | IndexType
