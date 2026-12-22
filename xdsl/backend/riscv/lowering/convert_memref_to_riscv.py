@@ -342,7 +342,19 @@ class ConvertMemRefSubviewOp(RewritePattern):
         if not isinstance(result_layout_attr, StridedLayoutAttr):
             raise DiagnosticException("Only strided layout attrs implemented")
 
+        # The source pointer already includes the source offset, so only the offset
+        # relative to the source is added. If either offset is not known statically,
+        # it is computed from the subview offsets and the source strides instead.
         offset = result_layout_attr.get_offset()
+        source_layout_attr = source_type.layout
+        if isinstance(source_layout_attr, NoneAttr):
+            source_offset = 0
+        elif isinstance(source_layout_attr, StridedLayoutAttr):
+            source_offset = source_layout_attr.get_offset()
+        else:
+            source_offset = None
+        if offset is not None:
+            offset = None if source_offset is None else offset - source_offset
 
         assert isinstance(result_type.element_type, FixedBitwidthType)
         factor = result_type.element_type.size
