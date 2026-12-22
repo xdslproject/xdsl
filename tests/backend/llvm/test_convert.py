@@ -13,6 +13,7 @@ from xdsl.ir import Block, Region
 
 ir = pytest.importorskip("llvmlite.ir")
 from llvmlite import binding  # noqa: E402
+from llvmlite.ir import Function  # noqa: E402
 
 from xdsl.backend.llvm.convert import convert_module  # noqa: E402
 
@@ -101,7 +102,7 @@ def test_convert_module_declaration():
 
     llvm_module = convert_module(module, fallback_target_triple=None)
     fn = llvm_module.get_global("my_decl")
-    assert fn is not None
+    assert isinstance(fn, Function)
     assert not fn.basic_blocks
 
 
@@ -133,7 +134,7 @@ def test_convert_module_forward_reference():
 
     caller_fn = llvm_module.get_global("caller")
     callee_fn = llvm_module.get_global("callee")
-    assert caller_fn is not None
-    assert callee_fn is not None
+    assert isinstance(caller_fn, Function)
+    assert isinstance(callee_fn, Function)
     assert caller_fn.basic_blocks
     assert callee_fn.basic_blocks

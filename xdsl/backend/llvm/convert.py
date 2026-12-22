@@ -142,6 +142,7 @@ def _declare_func(op: llvm.FuncOp, llvm_module: ir.Module):
 
 def _convert_func(op: llvm.FuncOp, llvm_module: ir.Module):
     func = llvm_module.get_global(op.sym_name.data)
+    assert isinstance(func, ir.Function)
 
     if not op.body.blocks:
         return
