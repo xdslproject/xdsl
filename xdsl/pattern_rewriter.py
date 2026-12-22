@@ -16,6 +16,7 @@ from xdsl.dialects.builtin import ArrayAttr, DictionaryAttr, ModuleOp
 from xdsl.folder import Folder
 from xdsl.ir import (
     Attribute,
+    AttributeInvT,
     Block,
     BlockArgument,
     ErasedSSAValue,
@@ -285,8 +286,8 @@ class PatternRewriter(Builder, PatternRewriterListener):
         self.replace(op, new_ops, new_results, safe_erase=safe_erase)
 
     def replace_value_with_new_type(
-        self, val: SSAValue, new_type: Attribute
-    ) -> SSAValue:
+        self, val: SSAValue, new_type: AttributeInvT
+    ) -> SSAValue[AttributeInvT]:
         """
         Replace a value with a value of a new type, and return the new value.
         This will insert the new value in the operation or block, and remove the existing
