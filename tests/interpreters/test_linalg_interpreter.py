@@ -341,7 +341,8 @@ def test_linalg_unary_elementwise(
     assert o == ShapedArray(TypedPtr.new_float64(expected), [2, 2])
 
 
-def test_fill_op():
+@pytest.mark.parametrize("initial", [0.0, 5.0])
+def test_fill_op(initial: float):
     interpreter = Interpreter(ModuleOp([]))
     interpreter.register_implementations(LinalgFunctions())
     op = linalg.ops.FillOp(
@@ -350,11 +351,10 @@ def test_fill_op():
         (TensorType(f32, [2, 3]),),
     )
     a = FloatAttr(1.0, f32)
-    b = ShapedArray(TypedPtr.new_float32([0.0] * 6), [2, 3])
-    (b,) = interpreter.run_op(op, (a, b))
-    assert b == ShapedArray(
-        TypedPtr.new_float32([1.0, 1.0, 1.0, 1.0, 1.0, 1.0]), [2, 3]
-    )
+    b = ShapedArray(TypedPtr.new_float32([initial] * 6), [2, 3])
+    (result,) = interpreter.run_op(op, (a, b))
+    assert result == ShapedArray(TypedPtr.new_float32([1.0] * 6), [2, 3])
+    assert b.data == [initial] * 6
 
 
 def test_linalg_transpose():
@@ -511,40 +511,35 @@ def test_linalg_pooling_nchw_max_reduces_into_output():
     assert b == ShapedArray(TypedPtr.new_float32([-5.0, 0.0, -2.0, 0.0]), [1, 1, 2, 2])
 
 
-def test_linalg_conv_2d_nchw_fchw():
+@pytest.mark.parametrize(
+    "strides,initial,expected",
+    [
+        ([1, 1], 0.0, [54, 63, 72, 99, 108, 117, 144, 153, 162]),
+        ([1, 2], 0.0, [54, 72, 99, 117, 144, 162]),
+        ([1, 1], 5.0, [59, 68, 77, 104, 113, 122, 149, 158, 167]),
+    ],
+)
+def test_linalg_conv_2d_nchw_fchw(
+    strides: list[int], initial: float, expected: list[float]
+):
     interpreter = Interpreter(ModuleOp([]))
     interpreter.register_implementations(LinalgFunctions())
+    interpreter.register_implementations(ArithFunctions())
+    output_shape = [1, 1, 3, (5 - 3) // strides[1] + 1]
+    output_type = TensorType(f32, output_shape)
     op = linalg.ops.Conv2DNchwFchwOp(
         (
             create_ssa_value(TensorType(f32, [1, 1, 5, 5])),
             create_ssa_value(TensorType(f32, [1, 1, 3, 3])),
         ),
-        (create_ssa_value(TensorType(f32, [1, 1, 3, 3])),),
-        (TensorType(f32, [1, 1, 3, 3]),),
+        (create_ssa_value(output_type),),
+        (output_type,),
         dilations=DenseIntOrFPElementsAttr.from_list(TensorType(i64, [2]), [1]),
-        strides=DenseIntOrFPElementsAttr.from_list(TensorType(i64, [2]), [1]),
+        strides=DenseIntOrFPElementsAttr.from_list(TensorType(i64, [2]), strides),
     )
     a = ShapedArray(TypedPtr.new_float32(list(range(25))), [1, 1, 5, 5])
-    b = ShapedArray(
-        TypedPtr.new_float32(
-            [
-                1,
-            ]
-            * 9
-        ),
-        [1, 1, 3, 3],
-    )
-    c = ShapedArray(
-        TypedPtr.new_float32(
-            [
-                0.0,
-            ]
-            * 9
-        ),
-        [1, 1, 3, 3],
-    )
-    (c,) = interpreter.run_op(op, (a, b, c))
-    assert c == ShapedArray(
-        TypedPtr.new_float32([54, 63, 72, 99, 108, 117, 144, 153, 162]),
-        [1, 1, 3, 3],
-    )
+    b = ShapedArray(TypedPtr.new_float32([1.0] * 9), [1, 1, 3, 3])
+    c = ShapedArray(TypedPtr.new_float32([initial] * len(expected)), output_shape)
+    (result,) = interpreter.run_op(op, (a, b, c))
+    assert result == ShapedArray(TypedPtr.new_float32(expected), output_shape)
+    assert c.data == [initial] * len(expected)
