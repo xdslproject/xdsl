@@ -277,6 +277,18 @@ func.func @expand_shape_invalid_size() {
 
 // -----
 
+// memref.collapse_shape to rank 0 needs every source dimension to be 1
+
+func.func @collapse_shape_invalid_rank_zero() {
+  %0 = memref.alloc() : memref<1x2xindex>
+  %1 = memref.collapse_shape %0 [] : memref<1x2xindex> into memref<index>
+  func.return
+}
+
+// CHECK: invalid to reshape tensor/memref with non-unit extent dimensions to zero-rank tensor/memref
+
+// -----
+
 // memref.atomic_rmw needs an index for each dimension
 
 %v = "test.op"() : () -> f32

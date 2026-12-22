@@ -93,6 +93,16 @@ def verify_reshape_like_types(
             f"reassociation maps ({len(reassociation)})."
         )
 
+    # A reshape to or from rank 0 has an empty reassociation; as in MLIR, it is
+    # valid only if every dimension of the expanded type is a static 1.
+    if collapsed_rank == 0:
+        if any(dim != 1 for dim in expanded_type.get_shape()):
+            raise VerifyException(
+                "invalid to reshape tensor/memref with non-unit extent dimensions "
+                "to zero-rank tensor/memref"
+            )
+        return
+
     # Check that the total reassociation dimensions match the expanded type's rank.
     total_reassociation_dims = sum(len(rm) for rm in reassociation)
     if total_reassociation_dims != expanded_rank:

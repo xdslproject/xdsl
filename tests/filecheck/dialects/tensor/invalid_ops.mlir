@@ -235,3 +235,9 @@ builtin.module {
 %t, %f, %i = "test.op"() : () -> (tensor<4xf32>, f32, index)
 // CHECK: number of indices (2) does not match the tensor rank (1)
 %res = "tensor.insert"(%f, %t, %i, %i) : (f32, tensor<4xf32>, index, index) -> tensor<4xf32>
+
+// -----
+
+%t = "test.op"() : () -> (tensor<f32>)
+// CHECK: invalid to reshape tensor/memref with non-unit extent dimensions to zero-rank tensor/memref
+%res = tensor.expand_shape %t [] output_shape [1, 3] : tensor<f32> into tensor<1x3xf32>
