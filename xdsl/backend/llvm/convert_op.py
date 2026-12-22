@@ -148,8 +148,10 @@ def _convert_cast(
         case _:
             flags = []
 
+    block = builder.block
+    assert block is not None
     instr = CastInstrWithFlags(
-        builder.block,
+        block,
         _CAST_OP_NAMES[type(op)],
         val_map[op.operands[0]],
         convert_type(op.results[0].type),
