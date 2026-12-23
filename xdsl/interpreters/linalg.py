@@ -74,9 +74,11 @@ def run_linalg_structured_op(
             )
         )
         loop_results = interpreter.run_ssacfg_region(body, loop_scalar_args, "for_loop")
-        for res, indexing_map in zip(loop_results, output_indexing_maps, strict=True):
+        for res, indexing_map, output in zip(
+            loop_results, output_indexing_maps, outputs, strict=True
+        ):
             result_indices = indexing_map.eval(indices, ())
-            outputs[0].store(result_indices, res.value.data)
+            output.store(result_indices, res.value.data)
 
     return outputs if results else ()
 
