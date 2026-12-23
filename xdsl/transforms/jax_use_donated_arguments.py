@@ -122,7 +122,7 @@ class SubstituteDonatedTensors(RewritePattern):
 
 
 @dataclass(frozen=True)
-class JaxUseDonatedArguments(ModulePass):
+class JaxUseDonatedArgumentsPass(ModulePass):
     name = "jax-use-donated-arguments"
 
     remove_matched_outputs: bool = False

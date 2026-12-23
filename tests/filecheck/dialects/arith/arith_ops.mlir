@@ -262,9 +262,11 @@
 
 %sum, %carry = arith.addui_extended %lhsi32, %rhsi32 : i32, i1
 %sum_index, %carry_index = arith.addui_extended %lhsi64, %rhsi64 : i64, i1
+%sum_idx, %carry_idx = arith.addui_extended %lhsindex, %rhsindex : index, i1
 
 // CHECK-NEXT: %{{.*}}, %{{.*}} = arith.addui_extended %{{.*}}, %{{.*}} : i32, i1
 // CHECK-NEXT: %{{.*}}, %{{.*}} = arith.addui_extended %{{.*}}, %{{.*}} : i64, i1
+// CHECK-NEXT: %{{.*}}, %{{.*}} = arith.addui_extended %{{.*}}, %{{.*}} : index, i1
 
 %low_ui, %high_ui = arith.mului_extended %lhsi32, %rhsi32 : i32
 %low_ui_index, %high_ui_index = arith.mului_extended %lhsindex, %rhsindex : index

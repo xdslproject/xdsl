@@ -16,7 +16,7 @@ from xdsl.rewriter import InsertPoint
 
 
 @dataclass(frozen=True)
-class PrologueEpilogueInsertion(ModulePass):
+class PrologueEpilogueInsertionPass(ModulePass):
     """
     Pass inserting a prologue and epilogue according to the RISC-V ABI.
     The prologues and epilogues are responsible for saving any callee-preserved

@@ -19,6 +19,7 @@ from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
+    Final,
     Generic,
     NoReturn,
     Self,
@@ -505,29 +506,39 @@ _NAME_HINT_SUFFIX_PATTERN = re.compile(r"(?:_[0-9]+)+$")
 
 @dataclass(eq=False)
 class IRWithName(ABC):
-    _name: str = field(init=False, default="")
+    """
+    An IR object with a name hint used to choose its textual name spelling.
+
+    Multiple objects with the same hint are printed with distinct spellings in the
+    textual format.
+    When the name hint is empty, spellings are printed with the default format.
+    When non-empty name hints collide, a `_1`, `_2`, ... suffix is appended.
+    When parsing, such suffixes are removed.
+    """
+
+    _name_hint: str = field(init=False, default="")
 
     @property
     def name_hint(self) -> str:
         """
         The preferred printed name, or an empty string for no hint.
-
-        Assign an empty string to clear the hint, and use truthiness to test whether
-        a hint is present. Assigning None is deprecated and also clears the hint.
-        All trailing numeric suffixes are stripped when assigning a hint.
+        Assigning None is deprecated and clears the hint.
+        Accepted hints are stored unchanged. Use `extract_valid_name_hint` to
+        normalize a spelling before assignment.
         """
-        return self._name
+        return self._name_hint
 
     @name_hint.setter
-    def name_hint(self, name: str | None) -> None:
-        if name is None:
+    def name_hint(self, name_hint: str | None) -> None:
+        if name_hint is None:
             warnings.warn(
                 "Setting name_hint to None is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
-            name = ""
-        self._name = self.extract_valid_name(name)
+            name_hint = ""
+        self.validate_name_hint(name_hint)
+        self._name_hint = name_hint
 
     @staticmethod
     @abstractmethod
@@ -535,54 +546,86 @@ class IRWithName(ABC):
         """Whether the spelling matches the default format used for an empty name hint."""
 
     @classmethod
-    def is_valid_name(cls, name: str | None) -> bool:
+    @deprecated("Please use is_valid_name_spelling(name_spelling)")
+    def is_valid_name(cls, name: str) -> bool:
+        """Deprecated alias for is_valid_name_spelling."""
+        return cls.is_valid_name_spelling(name)
+
+    @staticmethod
+    def is_valid_name_spelling(name_spelling: str) -> bool:
         """
-        Returns `True` for an empty hint or a valid non-numeric identifier.
-        Passing None is deprecated, but still returns `True`.
+        Whether the spelling is a syntactically valid SSA value or block identifier.
+
+        Spellings exclude the leading `%` or `^` and any SSA value tuple index.
+        Numeric spellings are valid. An empty string is not a valid spelling.
         """
-        if name is None:
-            warnings.warn(
-                "Passing None to is_valid_name is deprecated. Use an empty string instead.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            return True
-        return not name or (
-            SUFFIX_ID.fullmatch(name) is not None and not name.isdecimal()
+        return SUFFIX_ID.fullmatch(name_spelling) is not None
+
+    @classmethod
+    def is_valid_name_hint(cls, name_hint: str) -> bool:
+        """
+        Whether the hint is valid for storage without normalization.
+
+        An empty string represents no hint. Non-empty hints must be valid
+        non-numeric spellings without trailing disambiguation suffixes.
+        Default names are not valid hints.
+        """
+        return not name_hint or (
+            cls.is_valid_name_spelling(name_hint)
+            and not name_hint.isdecimal()
+            and not cls.is_default_name_spelling(name_hint)
+            and _NAME_HINT_SUFFIX_PATTERN.search(name_hint) is None
         )
 
     @overload
     @classmethod
+    @deprecated("Please use extract_valid_name_hint(name_spelling)")
     def extract_valid_name(cls, name: str) -> str: ...
 
     @overload
     @classmethod
-    @deprecated("Pass an empty string instead of None to extract_valid_name.")
+    @deprecated(
+        "Please use extract_valid_name_hint with an empty string instead of None."
+    )
     def extract_valid_name(cls, name: None) -> None: ...
 
     @classmethod
+    @deprecated("Please use extract_valid_name_hint(name_spelling)")
     def extract_valid_name(cls, name: str | None) -> str | None:
+        return None if name is None else cls.extract_valid_name_hint(name)
+
+    @overload
+    @classmethod
+    def extract_valid_name_hint(cls, name_spelling: str) -> str: ...
+
+    @overload
+    @classmethod
+    @deprecated("Pass an empty string instead of None to extract_valid_name_hint.")
+    def extract_valid_name_hint(cls, name_spelling: None) -> None: ...
+
+    @classmethod
+    def extract_valid_name_hint(cls, name_spelling: str | None) -> str | None:
         """
-        If the name is valid, removes all trailing `_N` disambiguation suffixes.
-        An empty string represents no hint. Passing None is deprecated and returns None.
-        Raises ValueError otherwise.
+        Strip all trailing `_N` disambiguation suffixes from the spelling.
+        Return an empty string if the result is not a valid name hint.
+        Passing None is deprecated and returns None.
         """
-        if name is None:
+        if name_spelling is None:
             warnings.warn(
-                "Passing None to extract_valid_name is deprecated. Use an empty string instead.",
+                "Passing None to extract_valid_name_hint is deprecated. Use an empty string instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
             return
-        if not name:
-            return ""
-        if not cls.is_valid_name(name):
-            raise ValueError(
-                f"Invalid {cls.__name__} name format `{name}`.",
-                r"Make sure names contain only characters of [A-Za-z0-9_$.-] and don't start with a number.",
-            )
 
-        return _NAME_HINT_SUFFIX_PATTERN.sub("", name)
+        name_hint = _NAME_HINT_SUFFIX_PATTERN.sub("", name_spelling)
+        return name_hint if cls.is_valid_name_hint(name_hint) else ""
+
+    @classmethod
+    def validate_name_hint(cls, name_hint: str) -> None:
+        """Raise ValueError for an ineligible hint; an empty string clears it."""
+        if not cls.is_valid_name_hint(name_hint):
+            raise ValueError(f"Invalid {cls.__name__} name hint `{name_hint}`.")
 
 
 @dataclass(eq=False)
@@ -941,7 +984,7 @@ class Operation(_IRNode):
     access to the operand SSAValue.
     """
 
-    results: SSAValues[OpResult] = field(default=SSAValues())
+    results: Final[SSAValues[OpResult]] = field(default=SSAValues())
     """The results created by the operation."""
 
     _successors: tuple[Block, ...] = field(default=())
@@ -957,20 +1000,24 @@ class Operation(_IRNode):
     access to the successor Block.
     """
 
-    properties: dict[str, Attribute] = field(default_factory=dict[str, Attribute])
+    properties: Final[dict[str, Attribute]] = field(
+        default_factory=dict[str, Attribute]
+    )
     """
     The properties attached to the operation.
     Properties are inherent to the definition of an operation's semantics, and
     thus cannot be discarded by transformations.
     """
 
-    attributes: dict[str, Attribute] = field(default_factory=dict[str, Attribute])
+    attributes: Final[dict[str, Attribute]] = field(
+        default_factory=dict[str, Attribute]
+    )
     """The attributes attached to the operation."""
 
     location: LocationAttr = field(default_factory=_unknown_loc)
     """The source location attached to this operation."""
 
-    regions: tuple[Region, ...] = field(default=())
+    regions: Final[tuple[Region, ...]] = field(default=())
     """Regions arguments of the operation."""
 
     parent: Block | None = field(default=None)
@@ -1118,15 +1165,15 @@ class Operation(_IRNode):
 
         self.set_operands(operands)
 
-        self.results = SSAValues(
+        self.results = SSAValues(  # pyright: ignore[reportAttributeAccessIssue]
             OpResult(result_type, self, idx)
             for (idx, result_type) in enumerate(result_types)
         )
-        self.properties = dict(properties)
-        self.attributes = dict(attributes)
+        self.properties = dict(properties)  # pyright: ignore[reportAttributeAccessIssue]
+        self.attributes = dict(attributes)  # pyright: ignore[reportAttributeAccessIssue]
         self.location = _unknown_loc() if location is None else location
         self.successors = list(successors)
-        self.regions = ()
+        self.regions = ()  # pyright: ignore[reportAttributeAccessIssue]
         for region in regions:
             self.add_region(region)
 
@@ -1163,8 +1210,24 @@ class Operation(_IRNode):
             raise ValueError(
                 "Cannot add region that is already attached on an operation."
             )
-        self.regions += (region,)
+        self.regions += (region,)  # pyright: ignore[reportAttributeAccessIssue]
         region.parent = self
+
+    def set_results(self, results: Iterable[OpResult]) -> None:
+        """Replace the operation's results."""
+        self.results = SSAValues(results)  # pyright: ignore[reportAttributeAccessIssue]
+
+    def set_properties(self, properties: Mapping[str, Attribute]) -> None:
+        """Replace the operation's properties."""
+        self.properties = dict(properties)  # pyright: ignore[reportAttributeAccessIssue]
+
+    def set_attributes(self, attributes: Mapping[str, Attribute]) -> None:
+        """Replace the operation's attributes."""
+        self.attributes = dict(attributes)  # pyright: ignore[reportAttributeAccessIssue]
+
+    def set_regions(self, regions: Iterable[Region]) -> None:
+        """Replace the operation's regions."""
+        self.regions = tuple(regions)  # pyright: ignore[reportAttributeAccessIssue]
 
     def get_region_index(self, region: Region) -> int:
         """Get the region position in the operation."""
@@ -1185,7 +1248,7 @@ class Operation(_IRNode):
             region_idx = region
             region = self.regions[region_idx]
         region.parent = None
-        self.regions = self.regions[:region_idx] + self.regions[region_idx + 1 :]
+        self.regions = self.regions[:region_idx] + self.regions[region_idx + 1 :]  # pyright: ignore[reportAttributeAccessIssue]
         return region
 
     def drop_all_references(self) -> None:
@@ -1264,6 +1327,15 @@ class Operation(_IRNode):
 
         parent_block = self.parent
         parent_region = None if parent_block is None else parent_block.parent
+
+        if parent_region is not None:
+            for result in self.results:
+                for use in result.uses:
+                    if not parent_region.is_ancestor(use.operation):
+                        raise VerifyException(
+                            f"{use.operation.name} uses a result of {self.name} "
+                            "but is not inside the region that defines it"
+                        )
 
         if self.successors:
             if parent_block is None or parent_region is None:
@@ -2013,6 +2085,15 @@ class Block(_IRNode, IRWithUses["Block"], IRWithName):
             yield self
 
     def verify(self) -> None:
+        if (region := self.parent) is not None:
+            for arg in self.args:
+                for use in arg.uses:
+                    if not region.is_ancestor(use.operation):
+                        raise VerifyException(
+                            f"{use.operation.name} uses a block argument but is "
+                            "not inside the region of its block"
+                        )
+
         for operation in self.ops:
             if operation.parent != self:
                 raise ValueError(

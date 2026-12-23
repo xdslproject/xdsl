@@ -20,7 +20,6 @@ from xdsl.ir import (
     BlockArgument,
     ErasedSSAValue,
     Operation,
-    OpResult,
     ParametrizedAttribute,
     Region,
     SSAValue,
@@ -294,12 +293,12 @@ class PatternRewriter(Builder, PatternRewriterListener):
         value.
         """
         self.has_done_action = True
-        if isinstance(val, OpResult):
-            self.handle_operation_modification(val.op)
-        if isinstance(val, BlockArgument):
-            if (op := val.block.parent_op()) is not None:
-                self.handle_operation_modification(op)
-        return Rewriter.replace_value_with_new_type(val, new_type)
+        new_value = Rewriter.replace_value_with_new_type(val, new_type)
+        owner = new_value.owner
+        op = owner.parent_op() if isinstance(owner, Block) else owner
+        if op is not None:
+            self.handle_operation_modification(op)
+        return new_value
 
     def insert_block_argument(
         self, block: Block, index: int, arg_type: Attribute

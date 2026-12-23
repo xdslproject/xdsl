@@ -110,7 +110,7 @@ func.func @tile_partial_1d() {
 // CHECK-NEXT:      %2 = arith.muli %one, %1 : index
 // CHECK-NEXT:      "scf.parallel"(%zero, %size, %2) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
 // CHECK-NEXT:      ^bb0(%3: index):
-// CHECK-NEXT:        %4 = affine.min affine_map<(d0, d1, d2) -> (d0, (d1 + (d2 * -1)))> (%1, %size, %3)
+// CHECK-NEXT:        %4 = affine.min affine_map<(d0, d1, d2) -> (d0, (d1 + (d2 * -1)))> (%2, %size, %3)
 // CHECK-NEXT:        "scf.parallel"(%0, %4, %one) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
 // CHECK-NEXT:        ^bb0(%arg1: index):
 // CHECK-NEXT:          %5 = arith.addi %3, %arg1 : index
@@ -145,7 +145,7 @@ func.func @tile_partial_1d() {
 // CHECK-LAST-NEXT:      %2 = arith.muli %one, %1 : index
 // CHECK-LAST-NEXT:      "scf.parallel"(%zero, %size, %2) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
 // CHECK-LAST-NEXT:      ^bb0(%3: index):
-// CHECK-LAST-NEXT:        %4 = affine.min affine_map<(d0, d1, d2) -> (d0, (d1 + (d2 * -1)))> (%1, %size, %3)
+// CHECK-LAST-NEXT:        %4 = affine.min affine_map<(d0, d1, d2) -> (d0, (d1 + (d2 * -1)))> (%2, %size, %3)
 // CHECK-LAST-NEXT:        "scf.parallel"(%0, %4, %one) <{operandSegmentSizes = array<i32: 1, 1, 1, 0>}> ({
 // CHECK-LAST-NEXT:        ^bb0(%arg1: index):
 // CHECK-LAST-NEXT:          %5 = arith.addi %3, %arg1 : index

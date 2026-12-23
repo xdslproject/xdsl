@@ -426,7 +426,7 @@ class AddUIExtendedOp(IRDLOperation):
 
     @staticmethod
     def infer_overflow_type(input_type: Attribute) -> Attribute:
-        if isinstance(input_type, IntegerType):
+        if isinstance(input_type, IntegerType | IndexType):
             return IntegerType(1)
         if isinstance(input_type, VectorType):
             return VectorType(
@@ -574,7 +574,7 @@ class DivSIOp(SignlessIntegerBinaryOperation, ConditionallySpeculatableInterface
 
 
 @irdl_op_definition
-class FloorDivSIOp(SignlessIntegerBinaryOperation):
+class FloorDivSIOp(SignlessIntegerBinaryOperation, ConditionallySpeculatableInterface):
     """
     Signed floor integer division. Rounds towards negative infinity i.e. `5 / -2 = -3`.
     """
@@ -582,8 +582,17 @@ class FloorDivSIOp(SignlessIntegerBinaryOperation):
     name = "arith.floordivsi"
 
     traits = traits_def(
-        Pure(), SignlessIntegerBinaryOperationHasCanonicalizationPatternsTrait()
+        NoMemoryEffect(),
+        SignlessIntegerBinaryOperationHasCanonicalizationPatternsTrait(),
     )
+
+    def is_speculatable(self) -> bool:
+        rhs = ConstantLike.get_constant_value(self.rhs)
+        return (
+            isa(rhs, IntegerAttr[IntegerType | IndexType])
+            and rhs.value.data != 0
+            and rhs.value.data != -1
+        )
 
     @staticmethod
     def is_right_unit(attr: IntegerAttr) -> bool:
@@ -591,12 +600,21 @@ class FloorDivSIOp(SignlessIntegerBinaryOperation):
 
 
 @irdl_op_definition
-class CeilDivSIOp(SignlessIntegerBinaryOperation):
+class CeilDivSIOp(SignlessIntegerBinaryOperation, ConditionallySpeculatableInterface):
     name = "arith.ceildivsi"
 
     traits = traits_def(
-        Pure(), SignlessIntegerBinaryOperationHasCanonicalizationPatternsTrait()
+        NoMemoryEffect(),
+        SignlessIntegerBinaryOperationHasCanonicalizationPatternsTrait(),
     )
+
+    def is_speculatable(self) -> bool:
+        rhs = ConstantLike.get_constant_value(self.rhs)
+        return (
+            isa(rhs, IntegerAttr[IntegerType | IndexType])
+            and rhs.value.data != 0
+            and rhs.value.data != -1
+        )
 
     @staticmethod
     def is_right_unit(attr: IntegerAttr) -> bool:
@@ -623,10 +641,14 @@ class RemUIOp(SignlessIntegerBinaryOperation):
 
 
 @irdl_op_definition
-class RemSIOp(SignlessIntegerBinaryOperation):
+class RemSIOp(SignlessIntegerBinaryOperation, ConditionallySpeculatableInterface):
     name = "arith.remsi"
 
-    traits = traits_def(Pure())
+    traits = traits_def(NoMemoryEffect())
+
+    def is_speculatable(self) -> bool:
+        rhs = ConstantLike.get_constant_value(self.rhs)
+        return isa(rhs, IntegerAttr[IntegerType | IndexType]) and rhs.value.data != 0
 
 
 @irdl_op_definition

@@ -447,7 +447,7 @@ class ConvertReinterpretCastOp(RewritePattern):
 
 
 @dataclass(frozen=True)
-class ConvertMemRefToPtr(ModulePass):
+class ConvertMemRefToPtrPass(ModulePass):
     name = "convert-memref-to-ptr"
 
     lower_func: bool = False

@@ -177,7 +177,7 @@ class GenerateCoeffAPICalls(RewritePattern):
 
 
 @dataclass(frozen=True)
-class CslStencilSetGlobalCoeffs(ModulePass):
+class CslStencilSetGlobalCoeffsPass(ModulePass):
     """
     Generates a single coeff api call - only works if all csl_stencil.apply ops use the same coeffs.
     `csl_stencil.apply` ops must be in a main csl.func inside a module wrapper.

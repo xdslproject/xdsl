@@ -347,7 +347,7 @@ def _parse_opt_expr_atom_with_methods(
                         ident.loc,
                         "variable names cannot start with an underscore",
                     )
-                val.name_hint = ident.value
+                val.name_hint = SSAValue.extract_valid_name_hint(ident.value)
                 ctx.bindings[ident.value] = Binding(val, typ)
 
             lambda_builder = Builder(InsertPoint.at_start(lambda_block))
@@ -672,7 +672,7 @@ def parse_opt_let_statement(ctx: ParsingContext, builder: Builder) -> Located[bo
 
     parse_punct(ctx, SEMICOLON)
 
-    expr.value.value.name_hint = binding_name.value
+    expr.value.value.name_hint = SSAValue.extract_valid_name_hint(binding_name.value)
 
     ctx.bindings[binding_name.value] = Binding(expr.value.value, expr.value.typ)
 
@@ -816,21 +816,21 @@ if __name__ == "__main__":
     ctx = Context()
 
     if args.opt:
-        transforms.OptimizeListOps().apply(ctx, module)
+        transforms.OptimizeListOpsPass().apply(ctx, module)
         module.verify()
 
     def lower_down_to(target: str | None):
         if target is None:
             return
-        lowerings.LowerListToTensor().apply(ctx, module)
+        lowerings.LowerListToTensorPass().apply(ctx, module)
         module.verify()
         if target == "tensor":
             return
-        lowerings.WrapModuleInFunc().apply(ctx, module)
+        lowerings.WrapModuleInFuncPass().apply(ctx, module)
         module.verify()
         if target == "interp":
             return
-        printf_to_llvm.PrintfToLLVM().apply(ctx, module)
+        printf_to_llvm.PrintfToLLVMPass().apply(ctx, module)
         module.verify()
         if target == "mlir":
             return

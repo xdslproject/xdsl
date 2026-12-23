@@ -161,7 +161,7 @@ def region_dce(region: Region, listener: PatternRewriterListener | None = None) 
     return live_set.changed
 
 
-class DeadCodeElimination(ModulePass):
+class DeadCodeEliminationPass(ModulePass):
     name = "dce"
 
     def apply(self, ctx: Context, op: ModuleOp) -> None:

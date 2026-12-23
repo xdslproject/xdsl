@@ -280,7 +280,7 @@ class GenericOp(LinalgStructuredOperation):
             doc,
             library_call,
         )
-        generic.attributes |= extra_attrs
+        generic.attributes.update(extra_attrs)
 
         return generic
 
@@ -1173,7 +1173,7 @@ class PoolingNchwMaxOp(PoolingOperation):
 
         @Builder.implicit_region(arg_types)
         def hidden_region(args: tuple[BlockArgument, ...]) -> None:
-            result = max_op(args[0], args[1])
+            result = max_op(args[2], args[0])
             YieldOp(result)
 
         return hidden_region

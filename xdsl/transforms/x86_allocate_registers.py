@@ -10,7 +10,7 @@ from xdsl.passes import ModulePass
 
 
 @dataclass(frozen=True)
-class X86AllocateRegisters(ModulePass):
+class X86AllocateRegistersPass(ModulePass):
     """
     Allocates unallocated registers in the module.
 

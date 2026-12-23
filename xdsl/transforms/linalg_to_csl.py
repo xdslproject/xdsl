@@ -182,7 +182,7 @@ class ConvertLinalgMaxPass(RewritePattern):
 
 
 @dataclass(frozen=True)
-class LinalgToCsl(ModulePass):
+class LinalgToCslPass(ModulePass):
     """
     Convert linalg ops to csl ops.
 

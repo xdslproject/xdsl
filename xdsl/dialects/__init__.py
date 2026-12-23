@@ -133,11 +133,6 @@ def get_all_dialects() -> dict[str, Callable[[], Dialect]]:
 
         return EqSatPDLInterp
 
-    def get_fir():
-        from xdsl.dialects.experimental.fir import FIR
-
-        return FIR
-
     def get_fsm():
         from xdsl.dialects.fsm import FSM
 
@@ -152,11 +147,6 @@ def get_all_dialects() -> dict[str, Callable[[], Dialect]]:
         from xdsl.dialects.gpu import GPU
 
         return GPU
-
-    def get_hlfir():
-        from xdsl.dialects.experimental.hlfir import HLFIR
-
-        return HLFIR
 
     def get_hls():
         from xdsl.dialects.experimental.hls import HLS
@@ -429,11 +419,9 @@ def get_all_dialects() -> dict[str, Callable[[], Dialect]]:
         "emitc": get_emitc,
         "equivalence": get_equivalence,
         "eqsat_pdl_interp": get_eqsat_pdl_interp,
-        "fir": get_fir,
         "fsm": get_fsm,
         "func": get_func,
         "gpu": get_gpu,
-        "hlfir": get_hlfir,
         "hls": get_hls,
         "hw": get_hw,
         "linalg": get_linalg,
