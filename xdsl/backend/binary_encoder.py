@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 
 from xdsl.backend.register_type import RegisterType
@@ -11,7 +13,7 @@ class Endianness(StrEnum):
     BIG = "big"
 
 
-class BinaryEncoder(ABC):
+class BinaryEncoder:
     endianness: Endianness
     binary: bytearray
 
@@ -30,9 +32,12 @@ class BinaryEncoder(ABC):
     def emit_int(self, value: int, size: int, *, signed: bool = False) -> None:
         self.binary.extend(value.to_bytes(size, byteorder="little", signed=signed))
 
-    @abstractmethod
     def encode_op(self, op: Operation) -> None:
-        raise NotImplementedError()
+        if not isinstance(op, BinaryEncodable):
+            raise NotImplementedError(f"Encoding not implemented for {op.name}")
+        data = op.encode()
+        if data is not None:
+            self.emit_bytes(data)
 
     def encode_region(self, region: Region) -> bytes:
         if len(region.blocks) > 1:
@@ -43,12 +48,21 @@ class BinaryEncoder(ABC):
         return bytes(self.binary)
 
 
+class BinaryEncodable(Operation, ABC):
+    """
+    Base class for operations that can be encoded directly to machine code bytes,
+    or emit no bytes at all.
+    """
+
+    @abstractmethod
+    def encode(self) -> bytes | None:
+        raise NotImplementedError()
+
+
 def reg_index(value: SSAValue, expected_type: type[RegisterType] = RegisterType) -> int:
     reg_type = value.type
     if not isinstance(reg_type, expected_type) or not isinstance(
         reg_type.index, IntAttr
     ):
-        raise ValueError(
-            f"Expected allocated reg of {expected_type.__name__}, got {reg_type}"
-        )
+        raise ValueError(f"Expected allocated {expected_type.__name__}, got {reg_type}")
     return reg_type.index.data

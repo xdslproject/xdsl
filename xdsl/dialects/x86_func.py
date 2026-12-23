@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from xdsl.backend.assembly_printer import AssemblyPrintable, AssemblyPrinter
+from xdsl.backend.binary_encoder import BinaryEncodable
 from xdsl.dialects import x86
 from xdsl.dialects.builtin import FunctionType, StringAttr, SymbolNameConstraint
 from xdsl.dialects.utils import (
@@ -137,7 +138,7 @@ class FuncOp(IRDLOperation, AssemblyPrintable):
 
 
 @irdl_op_definition
-class RetOp(x86.ops.X86Instruction):
+class RetOp(x86.ops.X86Instruction, BinaryEncodable):
     """
     Return from subroutine.
     """
@@ -164,6 +165,9 @@ class RetOp(x86.ops.X86Instruction):
 
     def assembly_line_args(self):
         return ()
+
+    def encode(self) -> bytes:
+        return b"\xc3"
 
 
 X86_FUNC = Dialect(

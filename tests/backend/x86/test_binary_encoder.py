@@ -1,6 +1,6 @@
 import pytest
 
-from xdsl.backend.x86.binary_encoder import X86BinaryEncoder, encode_func
+from xdsl.backend.binary_encoder import BinaryEncoder
 from xdsl.dialects import x86, x86_func
 from xdsl.dialects.x86.registers import R8, R12, RAX, RBX, RDI, RSI, RSP
 from xdsl.ir import Block, Region
@@ -30,7 +30,7 @@ def test_encode_x86_func():
     # pop rbx:       5b
     # ret:           c3
     expected = bytes.fromhex("53 48 89 f8 48 01 f0 49 0f af c0 5b c3")
-    assert encode_func(func_op) == expected
+    assert BinaryEncoder().encode_region(func_op.body) == expected
 
 
 def test_encode_high_reg_push_pop():
@@ -41,9 +41,7 @@ def test_encode_high_reg_push_pop():
     block.add_ops([rsp_val, push_r12, pop_r12])
 
     # push r12: 41 54, pop r12: 41 5c
-    assert X86BinaryEncoder().encode_region(Region(block)) == bytes.fromhex(
-        "41 54 41 5c"
-    )
+    assert BinaryEncoder().encode_region(Region(block)) == bytes.fromhex("41 54 41 5c")
 
 
 def test_encode_unsupported_op():
@@ -52,4 +50,4 @@ def test_encode_unsupported_op():
     block.add_op(sub)
 
     with pytest.raises(NotImplementedError, match=r"x86\.rs\.sub"):
-        X86BinaryEncoder().encode_region(Region(block))
+        BinaryEncoder().encode_region(Region(block))

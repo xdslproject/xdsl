@@ -7,10 +7,12 @@ from typing import cast
 
 from cffi import FFI
 
-from xdsl.backend.x86.encode import encode_func
+from xdsl.backend.binary_encoder import BinaryEncoder
 from xdsl.backend.x86.lowering.convert_arith_to_x86 import ConvertArithToX86Pass
 from xdsl.backend.x86.lowering.convert_func_to_x86_func import ConvertFuncToX86FuncPass
-from xdsl.backend.x86.prologue_epilogue_insertion import X86PrologueEpilogueInsertion
+from xdsl.backend.x86.prologue_epilogue_insertion import (
+    X86PrologueEpilogueInsertionPass,
+)
 from xdsl.context import Context
 from xdsl.dialects import builtin, func, x86_func
 from xdsl.jit.c_type_context import CFuncSignature, register_builtin_types
@@ -19,7 +21,7 @@ from xdsl.jit.function import CFunc, RawJITFunc
 from xdsl.passes import ModulePass, PassPipeline
 from xdsl.traits import SymbolTable
 from xdsl.transforms.canonicalize import CanonicalizePass
-from xdsl.transforms.x86_allocate_registers import X86AllocateRegisters
+from xdsl.transforms.x86_allocate_registers import X86AllocateRegistersPass
 from xdsl.transforms.x86_regalloc_legalize import X86RegallocLegalizePass
 from xdsl.utils.exceptions import JITException
 
@@ -29,9 +31,7 @@ _FFI = FFI()
 @dataclass(slots=True)
 class X86RawJITFunc(RawJITFunc):
     """
-    :class:`X86RawJITFunc`
-
-    currently
+    A JIT-compiled x86-64 function backed by an executable ``mmap`` buffer.
     """
 
     machine_code: mmap.mmap
@@ -41,10 +41,6 @@ def _compile_module(
     func_op: x86_func.FuncOp,
     symbol: str,
     c_func_type: CFuncSignature,
-    # *,
-    # target: Target,
-    # target_machine: TargetMachine,
-    # opt_level: int,
 ) -> X86RawJITFunc:
 
     if platform.machine() != "x86_64" or not sys.platform.startswith("linux"):
@@ -52,7 +48,7 @@ def _compile_module(
             f"X86JITBackend requires Linux x86_64, got {sys.platform}/{platform.machine()}"
         )
 
-    code_bytes = encode_func(func_op)
+    code_bytes = BinaryEncoder().encode_region(func_op.body)
     if not code_bytes:
         raise JITException(f"No machine code emitted for symbol: {symbol}")
     buf = mmap.mmap(
@@ -74,9 +70,9 @@ def _compile_module(
 
 class X86JITBackend(JITBackend):
     """
-    :class:`JITBackend`
-
-    use peachpy for now
+    JIT backend that lowers xDSL modules to the ``x86`` / ``x86_func`` dialects,
+    encodes them directly to x86-64 machine code, and
+    exposes them as callable functions through ``mmap`` and ``cffi``.
     """
 
     lowering: tuple[ModulePass, ...]
@@ -88,8 +84,8 @@ class X86JITBackend(JITBackend):
             ConvertFuncToX86FuncPass(),
             CanonicalizePass(),
             X86RegallocLegalizePass(),
-            X86AllocateRegisters(),
-            X86PrologueEpilogueInsertion(),
+            X86AllocateRegistersPass(),
+            X86PrologueEpilogueInsertionPass(),
         ),
     ):
         super().__init__()
@@ -105,12 +101,11 @@ class X86JITBackend(JITBackend):
     ) -> X86RawJITFunc:
 
         func_func_op = SymbolTable.lookup_symbol(mlir_module, symbol)
-        PassPipeline(self.lowering).apply(ir_context, mlir_module)
         if func_func_op is None:
             raise JITException(f"No symbol to JIT compile: {symbol}")
         if not isinstance(func_func_op, func.FuncOp):
             raise JITException(
-                f"Symbol {symbol} is a {func_func_op.name}, not an func.func"
+                f"Symbol {symbol} is a {func_func_op.name}, not a func.func"
             )
 
         func_func_ty = func_func_op.function_type
@@ -120,12 +115,13 @@ class X86JITBackend(JITBackend):
         ret_ty = outputs[0] if outputs else builtin.NoneType()
         c_func_ty = self.c_type_context.to_c_func_type(func_func_ty.inputs.data, ret_ty)
 
+        PassPipeline(self.lowering).apply(ir_context, mlir_module)
         x86_func_op = SymbolTable.lookup_symbol(mlir_module, symbol)
         if x86_func_op is None:
             raise JITException(f"No symbol to JIT compile: {symbol}")
         if not isinstance(x86_func_op, x86_func.FuncOp):
             raise JITException(
-                f"Symbol {symbol} is a {func_func_op.name}, not an x86_func.FuncOp: "
+                f"Symbol {symbol} is a {x86_func_op.name}, not an x86_func.FuncOp: "
                 "the lowering must leave it in the x86 dialect"
             )
 
