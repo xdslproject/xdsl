@@ -366,3 +366,62 @@ func.func @stencil_missing_dims(%in: !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
 // CHECK-NEXT:    stencil.store %res to %out(<[0, 0, 0], [1, 1, 64]>) : !stencil.temp<[0,1]x[0,1]x[0,64]xf64> to !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
 // CHECK-NEXT:    func.return
 // CHECK-NEXT:  }
+
+// -----
+
+// The first apply also computes the halo that the second one reads, but the rank only
+// owns the stored [0, 4): all of [-2, 0) and [4, 6) comes from its neighbours.
+
+func.func @swap_chained_applies(%in: !stencil.field<[-2,10]x[-2,10]xf64>, %out: !stencil.field<[-2,10]x[-2,10]xf64>) {
+  %t = stencil.load %in : !stencil.field<[-2,10]x[-2,10]xf64> -> !stencil.temp<?x?xf64>
+  %s = "dmp.swap"(%t) {strategy = #dmp.grid_slice_2d<#dmp.topo<2x1>, false>, swaps = []} : (!stencil.temp<?x?xf64>) -> !stencil.temp<?x?xf64>
+  %u = stencil.apply(%x = %s : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
+    %0 = stencil.access %x[-1, 0] : !stencil.temp<?x?xf64>
+    %1 = stencil.access %x[1, 0] : !stencil.temp<?x?xf64>
+    %2 = arith.addf %0, %1 : f64
+    stencil.return %2 : f64
+  }
+  %v = stencil.apply(%y = %u : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
+    %3 = stencil.access %y[-1, 0] : !stencil.temp<?x?xf64>
+    %4 = stencil.access %y[1, 0] : !stencil.temp<?x?xf64>
+    %5 = arith.subf %4, %3 : f64
+    stencil.return %5 : f64
+  }
+  stencil.store %v to %out(<[0, 0], [4, 8]>) : !stencil.temp<?x?xf64> to !stencil.field<[-2,10]x[-2,10]xf64>
+  func.return
+}
+
+// CHECK:       func.func @swap_chained_applies
+// CHECK-NEXT:    %t = stencil.load %in : !stencil.field<[-2,10]x[-2,10]xf64> -> !stencil.temp<[-2,6]x[0,8]xf64>
+// CHECK-NEXT:    %s = "dmp.swap"(%t) <{swaps = [#dmp.exchange<at [4, 0] size [2, 8] source offset [-2, 0] to [1, 0]>, #dmp.exchange<at [-2, 0] size [2, 8] source offset [2, 0] to [-1, 0]>], strategy = #dmp.grid_slice_2d<#dmp.topo<2x1>, false>}> : (!stencil.temp<[-2,6]x[0,8]xf64>) -> !stencil.temp<[-2,6]x[0,8]xf64>
+// CHECK-NEXT:    %u = stencil.apply(%x = %s : !stencil.temp<[-2,6]x[0,8]xf64>) -> (!stencil.temp<[-1,5]x[0,8]xf64>) {
+
+// -----
+
+// Dimension 1 is not sliced, so the exchanged faces keep spanning all of the [-1, 9)
+// that the first apply computes there.
+
+func.func @swap_chained_unsliced_dim(%in: !stencil.field<[-2,10]x[-2,10]xf64>, %out: !stencil.field<[-2,10]x[-2,10]xf64>) {
+  %t = stencil.load %in : !stencil.field<[-2,10]x[-2,10]xf64> -> !stencil.temp<?x?xf64>
+  %s = "dmp.swap"(%t) {strategy = #dmp.grid_slice_2d<#dmp.topo<2x1>, false>, swaps = []} : (!stencil.temp<?x?xf64>) -> !stencil.temp<?x?xf64>
+  %u = stencil.apply(%x = %s : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
+    %0 = stencil.access %x[-1, 0] : !stencil.temp<?x?xf64>
+    %1 = stencil.access %x[1, 0] : !stencil.temp<?x?xf64>
+    %2 = arith.addf %0, %1 : f64
+    stencil.return %2 : f64
+  }
+  %ub = stencil.buffer %u : !stencil.temp<?x?xf64> -> !stencil.temp<?x?xf64>
+  %v = stencil.apply(%y = %ub : !stencil.temp<?x?xf64>) -> (!stencil.temp<?x?xf64>) {
+    %3 = stencil.access %y[-1, -1] : !stencil.temp<?x?xf64>
+    %4 = stencil.access %y[1, 1] : !stencil.temp<?x?xf64>
+    %5 = arith.subf %4, %3 : f64
+    stencil.return %5 : f64
+  }
+  stencil.store %v to %out(<[0, 0], [4, 8]>) : !stencil.temp<?x?xf64> to !stencil.field<[-2,10]x[-2,10]xf64>
+  func.return
+}
+
+// CHECK:       func.func @swap_chained_unsliced_dim
+// CHECK-NEXT:    %t = stencil.load %in : !stencil.field<[-2,10]x[-2,10]xf64> -> !stencil.temp<[-2,6]x[-1,9]xf64>
+// CHECK-NEXT:    %s = "dmp.swap"(%t) <{swaps = [#dmp.exchange<at [4, -1] size [2, 10] source offset [-2, 0] to [1, 0]>, #dmp.exchange<at [-2, -1] size [2, 10] source offset [2, 0] to [-1, 0]>], strategy = #dmp.grid_slice_2d<#dmp.topo<2x1>, false>}> : (!stencil.temp<[-2,6]x[-1,9]xf64>) -> !stencil.temp<[-2,6]x[-1,9]xf64>
+// CHECK-NEXT:    %u = stencil.apply(%x = %s : !stencil.temp<[-2,6]x[-1,9]xf64>) -> (!stencil.temp<[-1,5]x[-1,9]xf64>) {

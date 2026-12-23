@@ -1,6 +1,6 @@
 from xdsl.dialects import builtin, stencil
 from xdsl.dialects.experimental import dmp
-from xdsl.ir import Attribute
+from xdsl.ir import Attribute, Operation
 from xdsl.pattern_rewriter import (
     PatternRewriter,
     RewritePattern,
@@ -24,6 +24,32 @@ class DmpSwapShapeInference(RewritePattern):
             rewrite.handle_operation_modification(op)
 
 
+def _get_rank_domain(apply: stencil.ApplyOp) -> stencil.StencilBoundsAttr | None:
+    """
+    Get the domain a rank owns from the `stencil.store`s that the results of `apply`
+    end up in.
+
+    The bounds of `apply` itself can be larger, as they include the halo that chained
+    `stencil.apply`s read. Returns `None` if no store is reached.
+    """
+    domain: stencil.StencilBoundsAttr | None = None
+    seen: set[Operation] = {apply}
+    worklist: list[Operation] = [apply]
+    while worklist:
+        for result in worklist.pop().results:
+            for use in result.uses:
+                user = use.operation
+                if isinstance(user, stencil.StoreOp):
+                    domain = user.bounds if domain is None else domain | user.bounds
+                elif user not in seen and isinstance(
+                    user,
+                    stencil.ApplyOp | stencil.BufferOp | stencil.CombineOp | dmp.SwapOp,
+                ):
+                    seen.add(user)
+                    worklist.append(user)
+    return domain
+
+
 class DmpSwapSwapsInference(RewritePattern):
     """
     Infer the exact exchanges this `dmp.swap` needs to perform.
@@ -44,6 +70,24 @@ class DmpSwapSwapsInference(RewritePattern):
             bounds = use.operation.get_bounds()
             if isinstance(bounds, builtin.IntAttr):
                 return
+
+            # Along the sliced dimensions, all cells outside of the rank's domain are
+            # owned by its neighbours. There are no neighbours along the others, where
+            # the exchanged faces have to span everything the apply computes.
+            domain = _get_rank_domain(use.operation)
+            if domain is not None:
+                grid = op.strategy.comm_layout().as_tuple()
+                bounds = stencil.StencilBoundsAttr.from_bounds(
+                    [
+                        owned if dim < len(grid) and grid[dim] > 1 else computed
+                        for dim, (owned, computed) in enumerate(
+                            zip(
+                                zip(domain.lb, domain.ub),
+                                zip(bounds.lb, bounds.ub),
+                            )
+                        )
+                    ]
+                )
             core_lb = bounds.lb
             core_ub = bounds.ub
             break
