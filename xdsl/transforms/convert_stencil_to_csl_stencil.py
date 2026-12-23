@@ -42,6 +42,7 @@ from xdsl.transforms.varith_transformations import (
     ConvertArithToVarithPass,
     ConvertVarithToArithPass,
 )
+from xdsl.utils.exceptions import PassFailedException
 from xdsl.utils.hints import isa
 
 
@@ -171,6 +172,12 @@ class ConvertSwapToPrefetchPattern(RewritePattern):
         assert all(swap.size[2] == uniform_size for swap in op.swaps), (
             "all swaps need to be of uniform size"
         )
+
+        if uniform_size % self.num_chunks:
+            raise PassFailedException(
+                f"num_chunks {self.num_chunks} does not divide the z extent "
+                f"{uniform_size} of the exchanged buffers"
+            )
 
         assert (MemRefType.constr() | stencil.StencilTypeConstr).verifies(
             op.input_stencil.type
