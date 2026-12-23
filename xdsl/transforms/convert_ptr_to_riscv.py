@@ -6,7 +6,7 @@ from xdsl.backend.riscv.lowering.utils import (
     register_type_for_type,
 )
 from xdsl.context import Context
-from xdsl.dialects import ptr, riscv
+from xdsl.dialects import ptr, riscv, rv32
 from xdsl.dialects.builtin import (
     AnyFloat,
     Float32Type,
@@ -38,7 +38,8 @@ class ConvertPtrAddOp(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ptr.PtrAddOp, rewriter: PatternRewriter, /):
         oper1, oper2 = cast_operands_to_regs(rewriter, op)
-        rewriter.replace(op, riscv.ops.AddOp(oper1, oper2))
+        # TODO: this assumes rv32, generalise to rv64
+        rewriter.replace(op, rv32.AddOp(oper1, oper2))
 
 
 @dataclass

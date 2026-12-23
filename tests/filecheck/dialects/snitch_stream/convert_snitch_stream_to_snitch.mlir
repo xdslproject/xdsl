@@ -35,8 +35,8 @@
 // CHECK-NEXT:  "snitch.ssr_set_dimension_stride"(%{{.*}}) <{dm = #builtin.int<1>, dimension = #builtin.int<0>}> : (!riscv.reg) -> ()
 // CHECK-NEXT:  %{{.*}} = rv32.li 0 : !riscv.reg
 // CHECK-NEXT:  %{{.*}} = riscv.mul %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:  "snitch.ssr_set_dimension_stride"(%{{.*}}) <{dm = #builtin.int<1>, dimension = #builtin.int<1>}> : (!riscv.reg) -> ()
 // CHECK-NEXT:  %{{.*}} = rv32.li 0 : !riscv.reg
 // CHECK-NEXT:  "snitch.ssr_set_stream_repetition"(%{{.*}}) <{dm = #builtin.int<1>}> : (!riscv.reg) -> ()
@@ -59,16 +59,16 @@
 // CHECK-NEXT:  "snitch.ssr_set_dimension_stride"(%{{.*}}) <{dm = #builtin.int<2>, dimension = #builtin.int<0>}> : (!riscv.reg) -> ()
 // CHECK-NEXT:  %{{.*}} = rv32.li 0 : !riscv.reg
 // CHECK-NEXT:  %{{.*}} = riscv.mul %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:  "snitch.ssr_set_dimension_stride"(%{{.*}}) <{dm = #builtin.int<2>, dimension = #builtin.int<1>}> : (!riscv.reg) -> ()
 // CHECK-NEXT:  %{{.*}} = riscv.mul %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:  "snitch.ssr_set_dimension_stride"(%{{.*}}) <{dm = #builtin.int<2>, dimension = #builtin.int<2>}> : (!riscv.reg) -> ()
 // CHECK-NEXT:  %{{.*}} = riscv.mul %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:  %{{.*}} = riscv.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %{{.*}} = rv32.sub %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:  "snitch.ssr_set_dimension_stride"(%{{.*}}) <{dm = #builtin.int<2>, dimension = #builtin.int<3>}> : (!riscv.reg) -> ()
 // CHECK-NEXT:  %{{.*}} = rv32.li 0 : !riscv.reg
 // CHECK-NEXT:  "snitch.ssr_set_stream_repetition"(%{{.*}}) <{dm = #builtin.int<2>}> : (!riscv.reg) -> ()

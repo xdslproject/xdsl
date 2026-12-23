@@ -56,16 +56,16 @@ builtin.module {
   %div_lhs_const = riscv.div %i1, %c1 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%div_lhs_const) : (!riscv.reg<a0>) -> ()
 
-  %add_lhs_immediate = riscv.add %c2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %add_lhs_immediate = rv32.add %c2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%add_lhs_immediate) : (!riscv.reg<a0>) -> ()
 
-  %add_rhs_immediate = riscv.add %i2, %c2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %add_rhs_immediate = rv32.add %i2, %c2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%add_rhs_immediate) : (!riscv.reg<a0>) -> ()
 
-  %add_immediates = riscv.add %c2, %c3 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %add_immediates = rv32.add %c2, %c3 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%add_immediates) : (!riscv.reg<a0>) -> ()
 
-  %add_vars = riscv.add %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
+  %add_vars = rv32.add %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
   "test.op"(%add_vars) : (!riscv.reg<a0>) -> ()
 
   %add_immediate_zero = riscv.addi %i2, 0 : (!riscv.reg) -> !riscv.reg<a0>
@@ -75,25 +75,25 @@ builtin.module {
   "test.op"(%add_immediate_constant) : (!riscv.reg<a0>) -> ()
 
   // Unchanged
-  %sub_lhs_immediate = riscv.sub %c2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %sub_lhs_immediate = rv32.sub %c2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%sub_lhs_immediate) : (!riscv.reg<a0>) -> ()
 
   // Replace with addi
-  %sub_rhs_immediate = riscv.sub %i2, %c2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %sub_rhs_immediate = rv32.sub %i2, %c2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%sub_rhs_immediate) : (!riscv.reg<a0>) -> ()
 
-  %sub_immediates = riscv.sub %c2, %c3 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %sub_immediates = rv32.sub %c2, %c3 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%sub_immediates) : (!riscv.reg<a0>) -> ()
 
-  %sub_lhs_rhs = riscv.sub %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
+  %sub_lhs_rhs = rv32.sub %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
   "test.op"(%sub_lhs_rhs) : (!riscv.reg<a0>) -> ()
 
   // Unchanged
-  %sub_vars = riscv.sub %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
+  %sub_vars = rv32.sub %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
   "test.op"(%add_vars) : (!riscv.reg<a0>) -> ()
 
   // Optimise out an arithmetic operation
-  %sub_add_immediate = riscv.sub %add_rhs_immediate, %i2 : (!riscv.reg<a0>, !riscv.reg) -> !riscv.reg<a0>
+  %sub_add_immediate = rv32.sub %add_rhs_immediate, %i2 : (!riscv.reg<a0>, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%sub_add_immediate) : (!riscv.reg<a0>) -> ()
 
   %andi_immediate = riscv.andi %i3, 7 : (!riscv.reg) -> !riscv.reg<a0>
@@ -144,54 +144,54 @@ builtin.module {
   %store_double_ptr = riscv.addi %i2, 8 : (!riscv.reg) -> !riscv.reg
   riscv.fsd %store_double_ptr, %f2, 4 : (!riscv.reg, !riscv.freg) -> ()
 
-  %add_lhs_rhs = riscv.add %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
+  %add_lhs_rhs = rv32.add %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
   "test.op"(%add_lhs_rhs) : (!riscv.reg<a0>) -> ()
 
-  %and_bitwise_zero_l0 = riscv.and %c1, %c0 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %and_bitwise_zero_l0 = rv32.and %c1, %c0 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%and_bitwise_zero_l0) : (!riscv.reg<a0>) -> ()
 
-  %and_bitwise_zero_r0 = riscv.and %c0, %c1 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %and_bitwise_zero_r0 = rv32.and %c0, %c1 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%and_bitwise_zero_r0) : (!riscv.reg<a0>) -> ()
 
-  %and_bitwise_self = riscv.and %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
+  %and_bitwise_self = rv32.and %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
   "test.op"(%and_bitwise_self) : (!riscv.reg<a0>) -> ()
 
   %not_i2 = riscv.xori %i2, -1 : (!riscv.reg) -> !riscv.reg
 
-  %and_not_self_l = riscv.and %i2, %not_i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %and_not_self_l = rv32.and %i2, %not_i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%and_not_self_l) : (!riscv.reg<a0>) -> ()
 
-  %and_not_self_r = riscv.and %not_i2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %and_not_self_r = rv32.and %not_i2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%and_not_self_r) : (!riscv.reg<a0>) -> ()
 
-  %and_not_other = riscv.and %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
+  %and_not_other = rv32.and %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%and_not_other) : (!riscv.reg<a0>) -> ()
   
-  %or_bitwise_zero_l0 = riscv.or %c1, %c0 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %or_bitwise_zero_l0 = rv32.or %c1, %c0 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%or_bitwise_zero_l0) : (!riscv.reg<a0>) -> ()
 
-  %or_bitwise_zero_r0 = riscv.or %c0, %c1 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %or_bitwise_zero_r0 = rv32.or %c0, %c1 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%or_bitwise_zero_r0) : (!riscv.reg<a0>) -> ()
 
-  %or_bitwise_self = riscv.or %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
+  %or_bitwise_self = rv32.or %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
   "test.op"(%or_bitwise_self) : (!riscv.reg<a0>) -> ()
 
-  %or_not_self_l = riscv.or %i2, %not_i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %or_not_self_l = rv32.or %i2, %not_i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%or_not_self_l) : (!riscv.reg<a0>) -> ()
 
-  %or_not_self_r = riscv.or %not_i2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %or_not_self_r = rv32.or %not_i2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%or_not_self_r) : (!riscv.reg<a0>) -> ()
 
-  %or_not_other = riscv.or %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
+  %or_not_other = rv32.or %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%or_not_other) : (!riscv.reg<a0>) -> ()
 
-  %xor_lhs_rhs = riscv.xor %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
+  %xor_lhs_rhs = rv32.xor %i1, %i1 : (!riscv.reg<a1>, !riscv.reg<a1>) -> !riscv.reg<a0>
   "test.op"(%xor_lhs_rhs) : (!riscv.reg<a0>) -> ()
 
-  %xor_bitwise_zero_l0 = riscv.xor %c1, %c0 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %xor_bitwise_zero_l0 = rv32.xor %c1, %c0 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%xor_bitwise_zero_l0) : (!riscv.reg<a0>) -> ()
 
-  %xor_bitwise_zero_r0 = riscv.xor %c0, %c1 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+  %xor_bitwise_zero_r0 = rv32.xor %c0, %c1 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
   "test.op"(%xor_bitwise_zero_r0) : (!riscv.reg<a0>) -> ()
 
   %ori_immediate = riscv.ori %i3, 7 : (!riscv.reg) -> !riscv.reg<a0>
@@ -296,7 +296,7 @@ builtin.module {
 // CHECK-NEXT:   %add_immediates = rv32.li 5 : !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%add_immediates) : (!riscv.reg<a0>) -> ()
 
-// CHECK-NEXT:   %add_vars = riscv.add %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
+// CHECK-NEXT:   %add_vars = rv32.add %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%add_vars) : (!riscv.reg<a0>) -> ()
 
 // CHECK-NEXT:   %add_immediate_zero = riscv.mv %i2 : (!riscv.reg) -> !riscv.reg<a0>
@@ -306,7 +306,7 @@ builtin.module {
 // CHECK-NEXT:   "test.op"(%add_immediate_constant) : (!riscv.reg<a0>) -> ()
 
   // Unchanged
-// CHECK-NEXT:   %sub_lhs_immediate = riscv.sub %c2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
+// CHECK-NEXT:   %sub_lhs_immediate = rv32.sub %c2, %i2 : (!riscv.reg, !riscv.reg) -> !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%sub_lhs_immediate) : (!riscv.reg<a0>) -> ()
 
   // Replace with addi
@@ -321,7 +321,7 @@ builtin.module {
 // CHECK-NEXT:   "test.op"(%sub_lhs_rhs_1) : (!riscv.reg<a0>) -> ()
 
   // Unchanged
-// CHECK-NEXT:   %sub_vars = riscv.sub %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
+// CHECK-NEXT:   %sub_vars = rv32.sub %i0, %i1 : (!riscv.reg<a0>, !riscv.reg<a1>) -> !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%add_vars) : (!riscv.reg<a0>) -> ()
 
 // Optimise out an arithmetic operation
@@ -397,7 +397,7 @@ builtin.module {
 // CHECK-NEXT:   %and_not_self_r_1 = riscv.mv %and_not_self_r : (!riscv.reg<zero>) -> !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%and_not_self_r_1) : (!riscv.reg<a0>) -> ()
 
-// CHECK-NEXT:   %and_not_other = riscv.and %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
+// CHECK-NEXT:   %and_not_other = rv32.and %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%and_not_other) : (!riscv.reg<a0>) -> ()
 
 // CHECK-NEXT:   %or_bitwise_zero_l0 = riscv.mv %c1 : (!riscv.reg) -> !riscv.reg<a0>
@@ -415,7 +415,7 @@ builtin.module {
 // CHECK-NEXT:   %or_not_self_r = rv32.li -1 : !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%or_not_self_r) : (!riscv.reg<a0>) -> ()
 
-// CHECK-NEXT:   %or_not_other = riscv.or %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
+// CHECK-NEXT:   %or_not_other = rv32.or %i1, %not_i2 : (!riscv.reg<a1>, !riscv.reg) -> !riscv.reg<a0>
 // CHECK-NEXT:   "test.op"(%or_not_other) : (!riscv.reg<a0>) -> ()
 
 // CHECK-NEXT:   %xor_lhs_rhs = rv32.get_register : !riscv.reg<zero>
@@ -597,10 +597,10 @@ builtin.module {
 builtin.module {
   %x = "test.op"() : () -> !riscv.reg
   %big = rv32.li 4096 : !riscv.reg
-  %add_big_rhs = riscv.add %x, %big : (!riscv.reg, !riscv.reg) -> !riscv.reg
-  %add_big_lhs = riscv.add %big, %x : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  %add_big_rhs = rv32.add %x, %big : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  %add_big_lhs = rv32.add %big, %x : (!riscv.reg, !riscv.reg) -> !riscv.reg
   %min = rv32.li -2048 : !riscv.reg
-  %sub_min = riscv.sub %x, %min : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  %sub_min = rv32.sub %x, %min : (!riscv.reg, !riscv.reg) -> !riscv.reg
   %ptr = riscv.addi %x, 2000 : (!riscv.reg) -> !riscv.reg
   %lw = riscv.lw %ptr, 2000 : (!riscv.reg) -> !riscv.reg
   riscv.sw %ptr, %x, 2000 : (!riscv.reg, !riscv.reg) -> ()
@@ -614,10 +614,10 @@ builtin.module {
 // CHECK:       builtin.module {
 // CHECK-NEXT:    %x = "test.op"() : () -> !riscv.reg
 // CHECK-NEXT:    %big = rv32.li 4096 : !riscv.reg
-// CHECK-NEXT:    %add_big_rhs = riscv.add %x, %big : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:    %add_big_lhs = riscv.add %big, %x : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %add_big_rhs = rv32.add %x, %big : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %add_big_lhs = rv32.add %big, %x : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:    %min = rv32.li -2048 : !riscv.reg
-// CHECK-NEXT:    %sub_min = riscv.sub %x, %min : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %sub_min = rv32.sub %x, %min : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:    %ptr = riscv.addi %x, 2000 : (!riscv.reg) -> !riscv.reg
 // CHECK-NEXT:    %lw = riscv.lw %ptr, 2000 : (!riscv.reg) -> !riscv.reg
 // CHECK-NEXT:    riscv.sw %ptr, %x, 2000 : (!riscv.reg, !riscv.reg) -> ()

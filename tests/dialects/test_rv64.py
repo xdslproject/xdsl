@@ -163,7 +163,7 @@ def test_effect_traits():
     unknown_effects_ops = {op for op in operations if op not in effects_ops}
 
     # Sentinels to remind us to update this test when updating the dialect
-    assert len(effects_ops) == 14
+    assert len(effects_ops) == 24
     assert not unknown_effects_ops
 
     all_effects_trait_types = {
@@ -202,6 +202,16 @@ def test_effect_traits():
         rv64.LiOp,
         rv64.LdOp,
         rv64.SdOp,
+        rv64.AddOp,
+        rv64.SltOp,
+        rv64.SltuOp,
+        rv64.AndOp,
+        rv64.OrOp,
+        rv64.XorOp,
+        rv64.SllOp,
+        rv64.SrlOp,
+        rv64.SubOp,
+        rv64.SraOp,
     }
     assert read_effects_ops == {rv64.LdOp}
     assert write_effects_ops == {rv64.SdOp}

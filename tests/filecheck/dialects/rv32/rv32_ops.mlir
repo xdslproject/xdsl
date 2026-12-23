@@ -26,6 +26,28 @@ riscv_func.func @main() {
   // CHECK-NEXT: %{{.*}} = rv32.bexti %{{.*}}, 1 : (!riscv.reg<j_1>) -> !riscv.reg<j_1>
 
 
+  // Integer Register-Register Operations
+  %add = rv32.add %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %slt = rv32.slt %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.slt %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %sltu = rv32.sltu %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.sltu %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %and = rv32.and %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.and %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %or = rv32.or %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.or %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %xor = rv32.xor %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.xor %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %sll = rv32.sll %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.sll %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %srl = rv32.srl %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.srl %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %sub = rv32.sub %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.sub %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  %sra = rv32.sra %0, %0 : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+  // CHECK-NEXT: %{{.*}} = rv32.sra %{{.*}}, %{{.*}} : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+
   riscv_func.return
 }
 
@@ -42,6 +64,16 @@ riscv_func.func @main() {
 // CHECK-GENERIC-NEXT:      %bseti = "rv32.bseti"(%0) <{immediate = 1 : ui5}> : (!riscv.reg<j_1>) -> !riscv.reg<j_1>
 // CHECK-GENERIC-NEXT:      %rori = "rv32.rori"(%0) <{immediate = 1 : ui5}> : (!riscv.reg<j_1>) -> !riscv.reg<j_1>
 // CHECK-GENERIC-NEXT:      %bexti = "rv32.bexti"(%0) <{immediate = 1 : ui5}> : (!riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %add = "rv32.add"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %slt = "rv32.slt"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %sltu = "rv32.sltu"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %and = "rv32.and"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %or = "rv32.or"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %xor = "rv32.xor"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %sll = "rv32.sll"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %srl = "rv32.srl"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %sub = "rv32.sub"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
+// CHECK-GENERIC-NEXT:      %sra = "rv32.sra"(%0, %0) : (!riscv.reg<j_1>, !riscv.reg<j_1>) -> !riscv.reg<j_1>
 // CHECK-GENERIC-NEXT:      "riscv_func.return"() : () -> ()
 // CHECK-GENERIC-NEXT:    }) : () -> ()
 // CHECK-GENERIC-NEXT:  }) : () -> ()
@@ -58,4 +90,14 @@ riscv_func.func @main() {
 // CHECK-ASM-NEXT:      bseti j_1, j_1, 1
 // CHECK-ASM-NEXT:      rori j_1, j_1, 1
 // CHECK-ASM-NEXT:      bexti j_1, j_1, 1
+// CHECK-ASM-NEXT:      add j_1, j_1, j_1
+// CHECK-ASM-NEXT:      slt j_1, j_1, j_1
+// CHECK-ASM-NEXT:      sltu j_1, j_1, j_1
+// CHECK-ASM-NEXT:      and j_1, j_1, j_1
+// CHECK-ASM-NEXT:      or j_1, j_1, j_1
+// CHECK-ASM-NEXT:      xor j_1, j_1, j_1
+// CHECK-ASM-NEXT:      sll j_1, j_1, j_1
+// CHECK-ASM-NEXT:      srl j_1, j_1, j_1
+// CHECK-ASM-NEXT:      sub j_1, j_1, j_1
+// CHECK-ASM-NEXT:      sra j_1, j_1, j_1
 // CHECK-ASM-NEXT:      ret

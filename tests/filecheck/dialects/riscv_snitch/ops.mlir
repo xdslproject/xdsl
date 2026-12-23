@@ -12,17 +12,17 @@ riscv_func.func @xfrep() {
   // CHECK-NEXT: riscv_snitch.scfgwi %0, 42 : (!riscv.reg) -> ()
 
   riscv_snitch.frep_outer %0 : !riscv.reg {
-    %add_o = riscv.add %0, %1 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    %add_o = rv32.add %0, %1 : (!riscv.reg, !riscv.reg) -> !riscv.reg
   }
   // CHECK-NEXT:  riscv_snitch.frep_outer %0 : !riscv.reg {
-  // CHECK-NEXT:    %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  // CHECK-NEXT:    %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
   // CHECK-NEXT:  }
 
   riscv_snitch.frep_inner %0 : !riscv.reg {
-    %add_i = riscv.add %0, %1 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    %add_i = rv32.add %0, %1 : (!riscv.reg, !riscv.reg) -> !riscv.reg
   }
   // CHECK-NEXT:  riscv_snitch.frep_inner %0 : !riscv.reg {
-  // CHECK-NEXT:    %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+  // CHECK-NEXT:    %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
   // CHECK-NEXT:  }
 
   %readable = riscv_snitch.get_stream : !snitch.readable<!riscv.freg<ft0>>
@@ -148,11 +148,11 @@ riscv_func.func @simd() {
 // CHECK-GENERIC-NEXT:     "riscv_snitch.scfgw"(%0, %1) : (!riscv.reg, !riscv.reg) -> ()
 // CHECK-GENERIC-NEXT:     "riscv_snitch.scfgwi"(%0) <{immediate = 42 : si12}> : (!riscv.reg) -> ()
 // CHECK-GENERIC-NEXT:    "riscv_snitch.frep_outer"(%{{.*}}) ({
-// CHECK-GENERIC-NEXT:      %{{.*}} = "riscv.add"(%{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-GENERIC-NEXT:      %{{.*}} = "rv32.add"(%{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-GENERIC-NEXT:      "riscv_snitch.frep_yield"() : () -> ()
 // CHECK-GENERIC-NEXT:    }) {stagger_mask = 0 : i4, stagger_count = 0 : i3} : (!riscv.reg) -> ()
 // CHECK-GENERIC-NEXT:    "riscv_snitch.frep_inner"(%{{.*}}) ({
-// CHECK-GENERIC-NEXT:      %{{.*}} = "riscv.add"(%{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-GENERIC-NEXT:      %{{.*}} = "rv32.add"(%{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-GENERIC-NEXT:      "riscv_snitch.frep_yield"() : () -> ()
 // CHECK-GENERIC-NEXT:    }) {stagger_mask = 0 : i4, stagger_count = 0 : i3} : (!riscv.reg) -> ()
 // CHECK-GENERIC-NEXT:        %readable = "riscv_snitch.get_stream"() : () -> !snitch.readable<!riscv.freg<ft0>>

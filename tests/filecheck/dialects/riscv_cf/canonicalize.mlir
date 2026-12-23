@@ -8,7 +8,7 @@ riscv_func.func @at_least_once() {
 ^bb0(%i: !riscv.reg):
     riscv.label "scf_body_0_for"
     "test.op"(%i) : (!riscv.reg) -> ()
-    %1 = riscv.add %i, %one : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    %1 = rv32.add %i, %one : (!riscv.reg, !riscv.reg) -> !riscv.reg
     riscv_cf.blt %1 : !riscv.reg, %three : !riscv.reg, ^bb0(%1: !riscv.reg), ^bb1(%1: !riscv.reg)
 ^bb1(%2: !riscv.reg):
     riscv.label "scf_body_end_0_for"
@@ -22,7 +22,7 @@ riscv_func.func @never() {
 ^bb0(%i: !riscv.reg):
     riscv.label "scf_body_0_for"
     "test.op"(%i) : (!riscv.reg) -> ()
-    %1 = riscv.add %i, %one : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    %1 = rv32.add %i, %one : (!riscv.reg, !riscv.reg) -> !riscv.reg
     riscv_cf.blt %1 : !riscv.reg, %three : !riscv.reg, ^bb0(%1: !riscv.reg), ^bb1(%1: !riscv.reg)
 ^bb1(%2: !riscv.reg):
     riscv.label "scf_body_end_0_for"

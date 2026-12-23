@@ -4,7 +4,7 @@ from typing import Literal
 import pytest
 
 from xdsl.builder import Builder, ImplicitBuilder
-from xdsl.dialects import riscv
+from xdsl.dialects import riscv, rv32
 from xdsl.dialects.builtin import (
     DenseIntOrFPElementsAttr,
     FloatAttr,
@@ -93,7 +93,7 @@ def test_riscv_interpreter():
     ) == (IntegerAttr(1, i32),)
 
     assert interpreter.run_op(
-        riscv.ops.AddOp(create_ssa_value(register), create_ssa_value(register)),
+        rv32.AddOp(create_ssa_value(register), create_ssa_value(register)),
         (IntegerAttr(1, i32), IntegerAttr(2, i32)),
     ) == (IntegerAttr(3, i32),)
 
@@ -103,7 +103,7 @@ def test_riscv_interpreter():
     ) == (IntegerAttr(3, i32),)
 
     assert interpreter.run_op(
-        riscv.ops.SubOp(
+        rv32.SubOp(
             create_ssa_value(register),
             create_ssa_value(register),
         ),
@@ -111,7 +111,7 @@ def test_riscv_interpreter():
     ) == (IntegerAttr(-1, i32),)
 
     assert interpreter.run_op(
-        riscv.ops.SllOp(
+        rv32.SllOp(
             create_ssa_value(register),
             create_ssa_value(register),
         ),

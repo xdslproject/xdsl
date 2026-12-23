@@ -7,8 +7,8 @@ builtin.module {
         %step = rv32.li 4 : !riscv.reg<a3>
         %forty = rv32.li 40 : !riscv.reg<a4>
         riscv_scf.for %offset : !riscv.reg<a5> = %zero : !riscv.reg<a2> to %forty : !riscv.reg<a4> step %step : !riscv.reg<a3> {
-            %srcptr = riscv.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
-            %dstptr = riscv.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
+            %srcptr = rv32.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
+            %dstptr = rv32.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
             %val = riscv.lw %srcptr, 0 : (!riscv.reg<a6>) -> !riscv.reg<t0>
             riscv.sw %dstptr, %val, 0 : (!riscv.reg<a7>, !riscv.reg<t0>) -> ()
             yield
@@ -26,11 +26,11 @@ builtin.module {
 // CHECK-NEXT:      riscv_cf.bge %0 : !riscv.reg<a5>, %forty : !riscv.reg<a4>, ^bb2(%0 : !riscv.reg<a5>), ^bb1(%0 : !riscv.reg<a5>)
 // CHECK-NEXT:    ^bb1(%offset: !riscv.reg<a5>):
 // CHECK-NEXT:      riscv.label "scf_body_0_for"
-// CHECK-NEXT:      %srcptr = riscv.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
-// CHECK-NEXT:      %dstptr = riscv.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
+// CHECK-NEXT:      %srcptr = rv32.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
+// CHECK-NEXT:      %dstptr = rv32.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
 // CHECK-NEXT:      %val = riscv.lw %srcptr, 0 : (!riscv.reg<a6>) -> !riscv.reg<t0>
 // CHECK-NEXT:      riscv.sw %dstptr, %val, 0 : (!riscv.reg<a7>, !riscv.reg<t0>) -> ()
-// CHECK-NEXT:      %1 = riscv.add %offset, %step : (!riscv.reg<a5>, !riscv.reg<a3>) -> !riscv.reg<a5>
+// CHECK-NEXT:      %1 = rv32.add %offset, %step : (!riscv.reg<a5>, !riscv.reg<a3>) -> !riscv.reg<a5>
 // CHECK-NEXT:      riscv_cf.blt %1 : !riscv.reg<a5>, %forty : !riscv.reg<a4>, ^bb1(%1 : !riscv.reg<a5>), ^bb2(%1 : !riscv.reg<a5>)
 // CHECK-NEXT:    ^bb2(%2: !riscv.reg<a5>):
 // CHECK-NEXT:      riscv.label "scf_body_end_0_for"
@@ -48,7 +48,7 @@ builtin.module {
         %2 = rv32.li 1 : !riscv.reg<a2>
         %3 = rv32.li 0 : !riscv.reg<a3>
         %4 = riscv_scf.for %5 : !riscv.reg<a4> = %0 : !riscv.reg<a0> to %1 : !riscv.reg<a1> step %2 : !riscv.reg<a2> iter_args(%6 = %3) -> (!riscv.reg<a3>) {
-            %7 = riscv.add %5, %6 : (!riscv.reg<a4>, !riscv.reg<a3>) -> !riscv.reg<a3>
+            %7 = rv32.add %5, %6 : (!riscv.reg<a4>, !riscv.reg<a3>) -> !riscv.reg<a3>
             riscv_scf.yield %7 : !riscv.reg<a3>
         }
         %8 = riscv.mv %4 : (!riscv.reg<a3>) -> !riscv.reg<a0>
@@ -64,8 +64,8 @@ builtin.module {
 // CHECK-NEXT:      riscv_cf.bge %4 : !riscv.reg<a4>, %1 : !riscv.reg<a1>, ^bb2(%4 : !riscv.reg<a4>, %3 : !riscv.reg<a3>), ^bb1(%4 : !riscv.reg<a4>, %3 : !riscv.reg<a3>)
 // CHECK-NEXT:    ^bb1(%5: !riscv.reg<a4>, %6: !riscv.reg<a3>):
 // CHECK-NEXT:      riscv.label "scf_body_0_for"
-// CHECK-NEXT:      %7 = riscv.add %5, %6 : (!riscv.reg<a4>, !riscv.reg<a3>) -> !riscv.reg<a3>
-// CHECK-NEXT:      %8 = riscv.add %5, %2 : (!riscv.reg<a4>, !riscv.reg<a2>) -> !riscv.reg<a4>
+// CHECK-NEXT:      %7 = rv32.add %5, %6 : (!riscv.reg<a4>, !riscv.reg<a3>) -> !riscv.reg<a3>
+// CHECK-NEXT:      %8 = rv32.add %5, %2 : (!riscv.reg<a4>, !riscv.reg<a2>) -> !riscv.reg<a4>
 // CHECK-NEXT:      riscv_cf.blt %8 : !riscv.reg<a4>, %1 : !riscv.reg<a1>, ^bb1(%8 : !riscv.reg<a4>, %7 : !riscv.reg<a3>), ^bb2(%8 : !riscv.reg<a4>, %7 : !riscv.reg<a3>)
 // CHECK-NEXT:    ^bb2(%9: !riscv.reg<a4>, %10: !riscv.reg<a3>):
 // CHECK-NEXT:      riscv.label "scf_body_end_0_for"
@@ -85,8 +85,8 @@ builtin.module {
             %4 = rv32.li 0 : !riscv.reg<a4>
             %5 = rv32.li 1 : !riscv.reg<a5>
             %6 = riscv_scf.for %arg3 : !riscv.reg<a4> = %4 : !riscv.reg<a4> to %arg0 : !riscv.reg<a0> step %5 : !riscv.reg<a5> iter_args(%arg4 = %arg2) -> (!riscv.reg<a1>) {
-                %7 = riscv.add %arg1, %arg3 : (!riscv.reg<a2>, !riscv.reg<a4>) -> !riscv.reg<a0>
-                %8 = riscv.add %arg4, %7 : (!riscv.reg<a1>, !riscv.reg<a0>) -> !riscv.reg<a1>
+                %7 = rv32.add %arg1, %arg3 : (!riscv.reg<a2>, !riscv.reg<a4>) -> !riscv.reg<a0>
+                %8 = rv32.add %arg4, %7 : (!riscv.reg<a1>, !riscv.reg<a0>) -> !riscv.reg<a1>
                 riscv_scf.yield %8 : !riscv.reg<a1>
             }
             riscv_scf.yield %6 : !riscv.reg<a1>
@@ -110,13 +110,13 @@ builtin.module {
 // CHECK-NEXT:      riscv_cf.bge %6 : !riscv.reg<a4>, %arg0 : !riscv.reg<a0>, ^bb3(%6 : !riscv.reg<a4>, %arg2 : !riscv.reg<a1>), ^bb2(%6 : !riscv.reg<a4>, %arg2 : !riscv.reg<a1>)
 // CHECK-NEXT:    ^bb2(%arg3: !riscv.reg<a4>, %arg4: !riscv.reg<a1>):
 // CHECK-NEXT:      riscv.label "scf_body_0_for"
-// CHECK-NEXT:      %7 = riscv.add %arg1, %arg3 : (!riscv.reg<a2>, !riscv.reg<a4>) -> !riscv.reg<a0>
-// CHECK-NEXT:      %8 = riscv.add %arg4, %7 : (!riscv.reg<a1>, !riscv.reg<a0>) -> !riscv.reg<a1>
-// CHECK-NEXT:      %9 = riscv.add %arg3, %5 : (!riscv.reg<a4>, !riscv.reg<a5>) -> !riscv.reg<a4>
+// CHECK-NEXT:      %7 = rv32.add %arg1, %arg3 : (!riscv.reg<a2>, !riscv.reg<a4>) -> !riscv.reg<a0>
+// CHECK-NEXT:      %8 = rv32.add %arg4, %7 : (!riscv.reg<a1>, !riscv.reg<a0>) -> !riscv.reg<a1>
+// CHECK-NEXT:      %9 = rv32.add %arg3, %5 : (!riscv.reg<a4>, !riscv.reg<a5>) -> !riscv.reg<a4>
 // CHECK-NEXT:      riscv_cf.blt %9 : !riscv.reg<a4>, %arg0 : !riscv.reg<a0>, ^bb2(%9 : !riscv.reg<a4>, %8 : !riscv.reg<a1>), ^bb3(%9 : !riscv.reg<a4>, %8 : !riscv.reg<a1>)
 // CHECK-NEXT:    ^bb3(%10: !riscv.reg<a4>, %11: !riscv.reg<a1>):
 // CHECK-NEXT:      riscv.label "scf_body_end_0_for"
-// CHECK-NEXT:      %12 = riscv.add %arg1, %2 : (!riscv.reg<a2>, !riscv.reg<a3>) -> !riscv.reg<a2>
+// CHECK-NEXT:      %12 = rv32.add %arg1, %2 : (!riscv.reg<a2>, !riscv.reg<a3>) -> !riscv.reg<a2>
 // CHECK-NEXT:      riscv_cf.blt %12 : !riscv.reg<a2>, %arg0 : !riscv.reg<a0>, ^bb1(%12 : !riscv.reg<a2>, %11 : !riscv.reg<a1>), ^bb4(%12 : !riscv.reg<a2>, %11 : !riscv.reg<a1>)
 // CHECK-NEXT:    ^bb4(%13: !riscv.reg<a2>, %14: !riscv.reg<a1>):
 // CHECK-NEXT:      riscv.label "scf_body_end_1_for"
@@ -131,8 +131,8 @@ riscv_func.func @static_step_loop_example(%src: !riscv.reg<a0>, %dst: !riscv.reg
     %zero = rv32.li 0 : !riscv.reg<a2>
     %forty = rv32.li 40 : !riscv.reg<a4>
     riscv_scf.for %offset : !riscv.reg<a5> = %zero : !riscv.reg<a2> to %forty : !riscv.reg<a4> step 4 : si12 {
-        %srcptr = riscv.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
-        %dstptr = riscv.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
+        %srcptr = rv32.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
+        %dstptr = rv32.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
         %val = riscv.lw %srcptr, 0 : (!riscv.reg<a6>) -> !riscv.reg<t0>
         riscv.sw %dstptr, %val, 0 : (!riscv.reg<a7>, !riscv.reg<t0>) -> ()
         riscv_scf.yield
@@ -147,8 +147,8 @@ riscv_func.func @static_step_loop_example(%src: !riscv.reg<a0>, %dst: !riscv.reg
 // CHECK-NEXT:      riscv_cf.bge %0 : !riscv.reg<a5>, %forty : !riscv.reg<a4>, ^bb2(%0 : !riscv.reg<a5>), ^bb1(%0 : !riscv.reg<a5>)
 // CHECK-NEXT:    ^bb1(%offset: !riscv.reg<a5>):
 // CHECK-NEXT:      riscv.label "scf_body_0_for"
-// CHECK-NEXT:      %srcptr = riscv.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
-// CHECK-NEXT:      %dstptr = riscv.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
+// CHECK-NEXT:      %srcptr = rv32.add %src, %offset : (!riscv.reg<a0>, !riscv.reg<a5>) -> !riscv.reg<a6>
+// CHECK-NEXT:      %dstptr = rv32.add %dst, %offset : (!riscv.reg<a1>, !riscv.reg<a5>) -> !riscv.reg<a7>
 // CHECK-NEXT:      %val = riscv.lw %srcptr, 0 : (!riscv.reg<a6>) -> !riscv.reg<t0>
 // CHECK-NEXT:      riscv.sw %dstptr, %val, 0 : (!riscv.reg<a7>, !riscv.reg<t0>) -> ()
 // CHECK-NEXT:      %1 = riscv.addi %offset, 4 : (!riscv.reg<a5>) -> !riscv.reg<a5>
@@ -164,7 +164,7 @@ riscv_func.func @static_step_loop_example(%src: !riscv.reg<a0>, %dst: !riscv.reg
 %acc = rv32.li 0 : !riscv.reg<a2>
 
 %res = riscv_scf.for %i : !riscv.reg<a3> = %lb : !riscv.reg<a0> to %ub : !riscv.reg<a1> step 2 : i12 iter_args(%v = %acc) -> (!riscv.reg<a2>) {
-    %next = riscv.add %i, %v : (!riscv.reg<a3>, !riscv.reg<a2>) -> !riscv.reg<a2>
+    %next = rv32.add %i, %v : (!riscv.reg<a3>, !riscv.reg<a2>) -> !riscv.reg<a2>
     riscv_scf.yield %next : !riscv.reg<a2>
 }
 

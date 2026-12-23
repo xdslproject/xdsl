@@ -335,6 +335,56 @@ class SdOp(riscv.abstract_ops.RsRsImmIntegerOperation):
 
 
 @irdl_op_definition
+class AddOp(riscv.ops.AddOperation):
+    name = "rv64.add"
+
+
+@irdl_op_definition
+class SltOp(riscv.ops.SltOperation):
+    name = "rv64.slt"
+
+
+@irdl_op_definition
+class SltuOp(riscv.ops.SltuOperation):
+    name = "rv64.sltu"
+
+
+@irdl_op_definition
+class AndOp(riscv.ops.AndOperation):
+    name = "rv64.and"
+
+
+@irdl_op_definition
+class OrOp(riscv.ops.OrOperation):
+    name = "rv64.or"
+
+
+@irdl_op_definition
+class XorOp(riscv.ops.XorOperation):
+    name = "rv64.xor"
+
+
+@irdl_op_definition
+class SllOp(riscv.ops.SllOperation):
+    name = "rv64.sll"
+
+
+@irdl_op_definition
+class SrlOp(riscv.ops.SrlOperation):
+    name = "rv64.srl"
+
+
+@irdl_op_definition
+class SubOp(riscv.ops.SubOperation):
+    name = "rv64.sub"
+
+
+@irdl_op_definition
+class SraOp(riscv.ops.SraOperation):
+    name = "rv64.sra"
+
+
+@irdl_op_definition
 class GetRegisterOp(
     riscv.abstract_ops.GetAnyRegisterOperation[riscv.registers.IntRegisterType]
 ):
@@ -357,6 +407,16 @@ RV64 = Dialect(
         LiOp,
         LdOp,
         SdOp,
+        AddOp,
+        SltOp,
+        SltuOp,
+        AndOp,
+        OrOp,
+        XorOp,
+        SllOp,
+        SrlOp,
+        SubOp,
+        SraOp,
         GetRegisterOp,
     ],
     [],

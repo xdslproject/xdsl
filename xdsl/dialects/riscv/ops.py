@@ -516,6 +516,7 @@ class FMVOp(RdRsFloatOperation[FloatRegisterType]):
 ## Integer Register-Register Operations
 
 
+# TODO: the patterns only match rv32 ops, generalise them to rv64
 class AddOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
     @classmethod
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
@@ -527,8 +528,7 @@ class AddOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
         return (AddImmediates(), AdditionOfSameVariablesToMultiplyByTwo())
 
 
-@irdl_op_definition
-class AddOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class AddOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Adds the registers rs1 and rs2 and stores the result in rd.
     Arithmetic overflow is ignored and the result is simply the low XLEN bits of the result.
@@ -540,16 +540,13 @@ class AddOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#add).
     """
 
-    name = "riscv.add"
-
     traits = traits_def(
         AlwaysSpeculatable(),
         AddOpHasCanonicalizationPatternsTrait(),
     )
 
 
-@irdl_op_definition
-class SltOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class SltOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Place the value 1 in register rd if register rs1 is less than register rs2 when both
     are treated as signed numbers, else 0 is written to rd.
@@ -559,11 +556,8 @@ class SltOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#slt).
     """
 
-    name = "riscv.slt"
 
-
-@irdl_op_definition
-class SltuOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class SltuOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Place the value 1 in register rd if register rs1 is less than register rs2 when both
     are treated as unsigned numbers, else 0 is written to rd.
@@ -573,9 +567,8 @@ class SltuOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sltu).
     """
 
-    name = "riscv.sltu"
 
-
+# TODO: the patterns only match rv32 ops, generalise them to rv64
 class BitwiseAndHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
     @classmethod
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
@@ -588,8 +581,7 @@ class BitwiseAndHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrai
         return (BitwiseAndByComplement(), BitwiseAndByZero(), BitwiseAndBySelf())
 
 
-@irdl_op_definition
-class AndOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class AndOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Performs bitwise AND on registers rs1 and rs2 and place the result in rd.
 
@@ -598,11 +590,10 @@ class AndOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#and).
     """
 
-    name = "riscv.and"
-
     traits = traits_def(BitwiseAndHasCanonicalizationPatternsTrait())
 
 
+# TODO: the patterns only match rv32 ops, generalise them to rv64
 class BitwiseOrHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
     @classmethod
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
@@ -615,8 +606,7 @@ class BitwiseOrHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait
         return (BitwiseOrByComplement(), BitwiseOrByZero(), BitwiseOrBySelf())
 
 
-@irdl_op_definition
-class OrOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class OrOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Performs bitwise OR on registers rs1 and rs2 and place the result in rd.
 
@@ -625,11 +615,10 @@ class OrOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#or).
     """
 
-    name = "riscv.or"
-
     traits = traits_def(BitwiseOrHasCanonicalizationPatternsTrait())
 
 
+# TODO: the patterns only match rv32 ops, generalise them to rv64
 class BitwiseXorHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
     @classmethod
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
@@ -641,8 +630,7 @@ class BitwiseXorHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrai
         return (XorBySelf(), BitwiseXorByZero())
 
 
-@irdl_op_definition
-class XorOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class XorOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Performs bitwise XOR on registers rs1 and rs2 and place the result in rd.
 
@@ -651,13 +639,10 @@ class XorOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#xor).
     """
 
-    name = "riscv.xor"
-
     traits = traits_def(BitwiseXorHasCanonicalizationPatternsTrait())
 
 
-@irdl_op_definition
-class SllOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class SllOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Performs logical left shift on the value in register rs1 by the shift amount
     held in the lower 5 bits of register rs2.
@@ -667,11 +652,8 @@ class SllOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sll).
     """
 
-    name = "riscv.sll"
 
-
-@irdl_op_definition
-class SrlOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class SrlOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Logical right shift on the value in register rs1 by the shift amount held
     in the lower 5 bits of register rs2.
@@ -681,9 +663,8 @@ class SrlOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#srl).
     """
 
-    name = "riscv.srl"
 
-
+# TODO: the patterns only match rv32 ops, generalise them to rv64
 class SubOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
     @classmethod
     def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
@@ -696,8 +677,7 @@ class SubOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
         return (SubImmediates(), SubAddi(), SubBySelf())
 
 
-@irdl_op_definition
-class SubOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class SubOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Subtracts the registers rs1 and rs2 and stores the result in rd.
     Arithmetic overflow is ignored and the result is simply the low XLEN bits of the result.
@@ -707,13 +687,10 @@ class SubOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sub).
     """
 
-    name = "riscv.sub"
-
     traits = traits_def(SubOpHasCanonicalizationPatternsTrait())
 
 
-@irdl_op_definition
-class SraOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+class SraOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
     """
     Performs arithmetic right shift on the value in register rs1 by the shift amount held
     in the lower 5 bits of register rs2.
@@ -722,8 +699,6 @@ class SraOp(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
 
     See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sub).
     """
-
-    name = "riscv.sra"
 
 
 @irdl_op_definition
@@ -3131,16 +3106,6 @@ RISCV = Dialect(
         ZextBOp,
         ZextWOp,
         SextWOp,
-        AddOp,
-        SltOp,
-        SltuOp,
-        AndOp,
-        OrOp,
-        XorOp,
-        SllOp,
-        SrlOp,
-        SubOp,
-        SraOp,
         NopOp,
         JalOp,
         JOp,

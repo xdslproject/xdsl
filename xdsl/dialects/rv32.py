@@ -234,6 +234,56 @@ class SraiOp(RV32RdRsImmShiftOperation):
 
 
 @irdl_op_definition
+class AddOp(riscv.ops.AddOperation):
+    name = "rv32.add"
+
+
+@irdl_op_definition
+class SltOp(riscv.ops.SltOperation):
+    name = "rv32.slt"
+
+
+@irdl_op_definition
+class SltuOp(riscv.ops.SltuOperation):
+    name = "rv32.sltu"
+
+
+@irdl_op_definition
+class AndOp(riscv.ops.AndOperation):
+    name = "rv32.and"
+
+
+@irdl_op_definition
+class OrOp(riscv.ops.OrOperation):
+    name = "rv32.or"
+
+
+@irdl_op_definition
+class XorOp(riscv.ops.XorOperation):
+    name = "rv32.xor"
+
+
+@irdl_op_definition
+class SllOp(riscv.ops.SllOperation):
+    name = "rv32.sll"
+
+
+@irdl_op_definition
+class SrlOp(riscv.ops.SrlOperation):
+    name = "rv32.srl"
+
+
+@irdl_op_definition
+class SubOp(riscv.ops.SubOperation):
+    name = "rv32.sub"
+
+
+@irdl_op_definition
+class SraOp(riscv.ops.SraOperation):
+    name = "rv32.sra"
+
+
+@irdl_op_definition
 class GetRegisterOp(
     riscv.abstract_ops.GetAnyRegisterOperation[riscv.registers.IntRegisterType]
 ):
@@ -252,6 +302,16 @@ RV32 = Dialect(
         BsetIOp,
         RorIOp,
         LiOp,
+        AddOp,
+        SltOp,
+        SltuOp,
+        AndOp,
+        OrOp,
+        XorOp,
+        SllOp,
+        SrlOp,
+        SubOp,
+        SraOp,
         GetRegisterOp,
     ],
     [],

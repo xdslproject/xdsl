@@ -5,7 +5,7 @@ import pytest
 
 from xdsl.backend.register_type import RegisterAllocatedMemoryEffect
 from xdsl.context import Context
-from xdsl.dialects import riscv
+from xdsl.dialects import riscv, rv32
 from xdsl.dialects.builtin import (
     IntAttr,
     IntegerAttr,
@@ -30,7 +30,7 @@ from xdsl.utils.test_value import create_ssa_value
 def test_add_op():
     a1 = create_ssa_value(riscv.Registers.A1)
     a2 = create_ssa_value(riscv.Registers.A2)
-    add_op = riscv.ops.AddOp(a1, a2, rd=riscv.Registers.A0)
+    add_op = rv32.AddOp(a1, a2, rd=riscv.Registers.A0)
     a0 = add_op.rd
 
     assert a1.type is add_op.rs1.type
@@ -437,7 +437,7 @@ def test_effect_traits():
     unknown_effects_ops = {op for op in operations if op not in effects_ops}
 
     # Sentinels to remind us to update this test when updating the dialect
-    assert len(effects_ops) == 150
+    assert len(effects_ops) == 140
     assert unknown_effects_ops == {
         riscv.ops.CommentOp,
         riscv.ops.AssemblySectionOp,
@@ -468,7 +468,7 @@ def test_effect_traits():
 
     no_effects_ops = {op for op in effects_ops if op.has_trait(NoMemoryEffect)}
 
-    assert len(register_effects_ops) == 149
+    assert len(register_effects_ops) == 139
     assert read_effects_ops == {
         riscv.ops.CsrrciOp,
         riscv.ops.CsrrcOp,

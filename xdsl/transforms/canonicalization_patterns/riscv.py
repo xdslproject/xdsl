@@ -105,7 +105,7 @@ class DivideByOneIdentity(RewritePattern):
 
 class AddImmediates(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.AddOp, rewriter: PatternRewriter) -> None:
+    def match_and_rewrite(self, op: rv32.AddOp, rewriter: PatternRewriter) -> None:
         lhs: int | None = None
         rhs: int | None = None
         if (rs1 := get_constant_value(op.rs1)) is not None:
@@ -178,7 +178,7 @@ class AddImmediateConstant(RewritePattern):
 
 class SubImmediates(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.SubOp, rewriter: PatternRewriter) -> None:
+    def match_and_rewrite(self, op: rv32.SubOp, rewriter: PatternRewriter) -> None:
         lhs: int | None = None
         rhs: int | None = None
         if (rs1 := get_constant_value(op.rs1)) is not None:
@@ -213,7 +213,7 @@ class SubImmediates(RewritePattern):
 
 class SubBySelf(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.SubOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.SubOp, rewriter: PatternRewriter):
         """
         x - x = 0
         """
@@ -234,7 +234,7 @@ class SubAddi(RewritePattern):
     """
 
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.SubOp, rewriter: PatternRewriter) -> None:
+    def match_and_rewrite(self, op: rv32.SubOp, rewriter: PatternRewriter) -> None:
         if (
             isinstance(op.rs1, OpResult)
             and isinstance(op.rs1.op, riscv.ops.AddiOp)
@@ -591,7 +591,7 @@ class StoreDoubleWithKnownOffset(RewritePattern):
 
 class AdditionOfSameVariablesToMultiplyByTwo(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.AddOp, rewriter: PatternRewriter) -> None:
+    def match_and_rewrite(self, op: rv32.AddOp, rewriter: PatternRewriter) -> None:
         if op.rs1 == op.rs2:
             rd = op.rd.type
             rewriter.replace(
@@ -657,7 +657,7 @@ class FuseMultiplyAddD(RewritePattern):
 
 class BitwiseAndByZero(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.AndOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.AndOp, rewriter: PatternRewriter):
         """
         rewrite pattern to optimize bitwise and by 0
         x & 0 = 0
@@ -678,7 +678,7 @@ class BitwiseAndByZero(RewritePattern):
 
 class BitwiseAndBySelf(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.AndOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.AndOp, rewriter: PatternRewriter):
         """
         x & x = x
         """
@@ -687,7 +687,7 @@ class BitwiseAndBySelf(RewritePattern):
             rewriter.replace(op, riscv.ops.MVOp(op.rs1, rd=rd, comment=op.comment))
 
 
-def _has_complement_operands(op: riscv.ops.AndOp | riscv.ops.OrOp) -> bool:
+def _has_complement_operands(op: rv32.AndOp | rv32.OrOp) -> bool:
     """Return whether one operand is the bitwise complement (`xori _, -1`) of the other."""
     for rs1, rs2 in ((op.rs1, op.rs2), (op.rs2, op.rs1)):
         if (
@@ -707,7 +707,7 @@ class BitwiseAndByComplement(RewritePattern):
     """
 
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.AndOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.AndOp, rewriter: PatternRewriter):
         if _has_complement_operands(op):
             rewriter.replace(
                 op,
@@ -720,7 +720,7 @@ class BitwiseAndByComplement(RewritePattern):
 
 class BitwiseOrByZero(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.OrOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.OrOp, rewriter: PatternRewriter):
         """
         x | 0 = x
         """
@@ -740,7 +740,7 @@ class BitwiseOrByZero(RewritePattern):
 
 class BitwiseOrBySelf(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.OrOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.OrOp, rewriter: PatternRewriter):
         """
         x | x = x
         """
@@ -755,14 +755,14 @@ class BitwiseOrByComplement(RewritePattern):
     """
 
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.OrOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.OrOp, rewriter: PatternRewriter):
         if _has_complement_operands(op):
             rewriter.replace(op, rv32.LiOp(-1, rd=op.rd.type, comment=op.comment))
 
 
 class XorBySelf(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.XorOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.XorOp, rewriter: PatternRewriter):
         """
         x ^ x = 0
         """
@@ -779,7 +779,7 @@ class XorBySelf(RewritePattern):
 
 class BitwiseXorByZero(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: riscv.ops.XorOp, rewriter: PatternRewriter):
+    def match_and_rewrite(self, op: rv32.XorOp, rewriter: PatternRewriter):
         """
         x ^ 0 = x
         """
