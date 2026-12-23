@@ -18,6 +18,7 @@ from xdsl.utils.hints import isa
 
 @register_impls
 class Rv64Functions(InterpreterFunctions):
+    # TODO: interpret the register-register ops (add, slt, sub, sll, ...)
     @impl(rv64.SlliOp)
     def run_shift_left_i(
         self,

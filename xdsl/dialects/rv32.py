@@ -234,52 +234,52 @@ class SraiOp(RV32RdRsImmShiftOperation):
 
 
 @irdl_op_definition
-class AddOp(riscv.ops.AddOperation):
+class AddOp(riscv.abstract_ops.AddOperation):
     name = "rv32.add"
 
 
 @irdl_op_definition
-class SltOp(riscv.ops.SltOperation):
+class SltOp(riscv.abstract_ops.SltOperation):
     name = "rv32.slt"
 
 
 @irdl_op_definition
-class SltuOp(riscv.ops.SltuOperation):
+class SltuOp(riscv.abstract_ops.SltuOperation):
     name = "rv32.sltu"
 
 
 @irdl_op_definition
-class AndOp(riscv.ops.AndOperation):
+class AndOp(riscv.abstract_ops.AndOperation):
     name = "rv32.and"
 
 
 @irdl_op_definition
-class OrOp(riscv.ops.OrOperation):
+class OrOp(riscv.abstract_ops.OrOperation):
     name = "rv32.or"
 
 
 @irdl_op_definition
-class XorOp(riscv.ops.XorOperation):
+class XorOp(riscv.abstract_ops.XorOperation):
     name = "rv32.xor"
 
 
 @irdl_op_definition
-class SllOp(riscv.ops.SllOperation):
+class SllOp(riscv.abstract_ops.SllOperation):
     name = "rv32.sll"
 
 
 @irdl_op_definition
-class SrlOp(riscv.ops.SrlOperation):
+class SrlOp(riscv.abstract_ops.SrlOperation):
     name = "rv32.srl"
 
 
 @irdl_op_definition
-class SubOp(riscv.ops.SubOperation):
+class SubOp(riscv.abstract_ops.SubOperation):
     name = "rv32.sub"
 
 
 @irdl_op_definition
-class SraOp(riscv.ops.SraOperation):
+class SraOp(riscv.abstract_ops.SraOperation):
     name = "rv32.sra"
 
 
