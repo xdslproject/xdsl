@@ -668,6 +668,7 @@ class BitwiseAndByZero(RewritePattern):
             # if the first operand is 0, set the destination to 0
             rd = op.rd.type
             rewriter.replace(op, riscv.ops.MVOp(op.rs1, rd=rd))
+            return
 
         # check if the second operand is 0
         if (rs2 := get_constant_value(op.rs2)) is not None and rs2.value.data == 0:
@@ -786,6 +787,7 @@ class BitwiseXorByZero(RewritePattern):
         if (rs1 := get_constant_value(op.rs1)) is not None and rs1.value.data == 0:
             rd = op.rd.type
             rewriter.replace(op, riscv.ops.MVOp(op.rs2, rd=rd))
+            return
 
         if (rs2 := get_constant_value(op.rs2)) is not None and rs2.value.data == 0:
             rd = op.rd.type
