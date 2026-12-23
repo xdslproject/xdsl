@@ -9,7 +9,7 @@ See external [documentation](https://mlir.llvm.org/docs/Dialects/EmitC/).
 
 import abc
 from collections.abc import Iterable, Mapping, Sequence
-from typing import ClassVar, Generic, Literal
+from typing import ClassVar, Generic, Literal, Self
 
 from typing_extensions import TypeVar
 
@@ -30,6 +30,7 @@ from xdsl.dialects.builtin import (
     StringAttr,
     TensorType,
     TupleType,
+    UnitAttr,
     i1,
 )
 from xdsl.interfaces import HasFolderInterface
@@ -62,7 +63,7 @@ from xdsl.irdl import (
     var_operand_def,
     var_result_def,
 )
-from xdsl.parser import AttrParser
+from xdsl.parser import AttrParser, Parser
 from xdsl.printer import Printer
 from xdsl.traits import ConstantLike, MemoryWriteEffect, Pure
 from xdsl.utils.exceptions import VerifyException
@@ -836,6 +837,66 @@ class EmitC_DivOp(EmitC_BinaryOperation):
 
 
 @irdl_op_definition
+class EmitC_IncludeOp(IRDLOperation):
+    """
+    Include operation.
+
+    The `emitc.include` operation allows to define a source file inclusion via the
+    `#include` directive.
+
+    Example:
+
+    ```mlir
+    // Custom form defining the inclusion of `<myheader>`.
+    emitc.include <"myheader.h">
+
+    // Generic form of the same operation.
+    "emitc.include" (){include = "myheader.h", is_standard_include} : () -> ()
+
+    // Custom form defining the inclusion of `"myheader"`.
+    emitc.include "myheader.h"
+
+    // Generic form of the same operation.
+    "emitc.include" (){include = "myheader.h"} : () -> ()
+    ```
+    """
+
+    name = "emitc.include"
+
+    include = prop_def(StringAttr)
+    is_standard_include = opt_prop_def(UnitAttr)
+
+    def __init__(self, include: StringAttr | str, is_standard_include: bool = False):
+        if isinstance(include, str):
+            include = StringAttr(include)
+        super().__init__(
+            properties={
+                "include": include,
+                "is_standard_include": UnitAttr() if is_standard_include else None,
+            },
+        )
+
+    @classmethod
+    def parse(cls, parser: Parser) -> Self:
+        is_standard_include = parser.parse_optional_punctuation("<") is not None
+
+        include = parser.parse_str_literal()
+
+        if is_standard_include:
+            parser.parse_punctuation(">", " for standard include")
+
+        return cls(include, is_standard_include)
+
+    def print(self, printer: Printer) -> None:
+        printer.print_string(" ")
+        if self.is_standard_include is not None:
+            printer.print_string("<")
+        printer.print_string_literal(self.include.data)
+        if self.is_standard_include is not None:
+            printer.print_string(">")
+
+
+@irdl_op_definition
 class EmitC_LiteralOp(IRDLOperation):
     """
     Literal operation.
@@ -1328,6 +1389,7 @@ EmitC = Dialect(
         EmitC_ConstantOp,
         EmitC_DereferenceOp,
         EmitC_DivOp,
+        EmitC_IncludeOp,
         EmitC_LiteralOp,
         EmitC_LoadOp,
         EmitC_LogicalAndOp,
