@@ -89,13 +89,22 @@ class LowerHaloExchangeToMpi(RewritePattern):
                     "them are not supported yet"
                 )
 
+        # The halo buffers have the element type of the field, and
+        # mpi.unwrap_memref only takes elements that map to an MPI datatype.
+        element_type = input_type.get_element_type()
+        if not isa(element_type, mpi.AnyNumericType):
+            raise PassFailedException(
+                f"dmp-to-mpi cannot exchange the halo of {input_type}: "
+                f"{element_type} elements have no MPI datatype"
+            )
+
         rewriter.replace(
             op,
             list(
                 generate_mpi_calls_for(
                     op.input_stencil,
                     exchanges,
-                    input_type.get_element_type(),
+                    element_type,
                     op.strategy.comm_layout(),
                     emit_init=self.init,
                     emit_debug=self.debug_prints,
