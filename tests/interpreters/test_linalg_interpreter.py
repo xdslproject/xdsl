@@ -499,3 +499,49 @@ def test_linalg_conv_2d_nchw_fchw():
         TypedPtr.new_float32([54, 63, 72, 99, 108, 117, 144, 153, 162]),
         [1, 1, 3, 3],
     )
+
+
+def test_linalg_generic_multiple_outputs():
+    """Each yielded result is stored into its own output, not always outputs[0]."""
+    interpreter = Interpreter(ModuleOp([]))
+    interpreter.register_implementations(LinalgFunctions())
+    interpreter.register_implementations(ArithFunctions())
+
+    indexing_maps = (AffineMapAttr(AffineMap.identity(1)),) * 3
+    iterator_types = (linalg.attrs.IteratorTypeAttr.parallel(),)
+
+    def make_op(input_type, output_type, result_types):
+        op = linalg.ops.GenericOp(
+            (create_ssa_value(input_type),),
+            (create_ssa_value(output_type), create_ssa_value(output_type)),
+            Region(Block(arg_types=(i32, i32, i32))),
+            indexing_maps,
+            iterator_types,
+            result_types,
+        )
+        with ImplicitBuilder(op.body) as (x, _, _):
+            linalg.ops.YieldOp(arith.AddiOp(x, x).result, arith.MuliOp(x, x).result)
+        op.verify()
+        return op
+
+    a = ShapedArray(TypedPtr.new_int32([1, 2, 3]), [3])
+    o1 = ShapedArray(TypedPtr.new_int32([0, 0, 0]), [3])
+    o2 = ShapedArray(TypedPtr.new_int32([0, 0, 0]), [3])
+
+    memref_op = make_op(MemRefType(i32, [3]), MemRefType(i32, [3]), ())
+    interpreter.run_op(memref_op, (a, o1, o2))
+    assert o1.data == [2, 4, 6]
+    assert o2.data == [1, 4, 9]
+
+    tensor_op = make_op(
+        TensorType(i32, [3]),
+        TensorType(i32, [3]),
+        (TensorType(i32, [3]), TensorType(i32, [3])),
+    )
+    c1 = ShapedArray(TypedPtr.new_int32([0, 0, 0]), [3])
+    c2 = ShapedArray(TypedPtr.new_int32([0, 0, 0]), [3])
+    (r1, r2) = interpreter.run_op(tensor_op, (a, c1, c2))
+    assert c1.data == [0, 0, 0]
+    assert c2.data == [0, 0, 0]
+    assert r1.data == [2, 4, 6]
+    assert r2.data == [1, 4, 9]
