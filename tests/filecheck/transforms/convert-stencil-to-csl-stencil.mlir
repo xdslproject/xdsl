@@ -257,6 +257,38 @@ builtin.module {
 // CHECK-NEXT:   func.return
 // CHECK-NEXT: }
 
+  // Only part of the exchanged cells is read, the slice is kept but no longer skips the ghost cells.
+  func.func @partial_neighbour_column(%a: !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>, %b: !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>) {
+    "dmp.swap"(%a) {"strategy" = #dmp.grid_slice_2d<#dmp.topo<1022x510>, false>, "swaps" = [#dmp.exchange<at [-1, 0, 0] size [1, 1, 510] source offset [1, 0, 0] to [-1, 0, 0]>]} : (!stencil.field<[-1,1]x[0,1]xtensor<512xf32>>) -> ()
+    stencil.apply(%0 = %a : !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>) outs (%b : !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>) {
+      %1 = stencil.access %0[-1, 0] : !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>
+      %2 = tensor.extract_slice %1[1] [508] [1] : tensor<512xf32> to tensor<508xf32>
+      %3 = stencil.access %0[0, 0] : !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>
+      %4 = tensor.extract_slice %3[2] [508] [1] : tensor<512xf32> to tensor<508xf32>
+      %5 = arith.addf %2, %4 : tensor<508xf32>
+      stencil.return %5 : tensor<508xf32>
+    } to <[0, 0], [1, 1]>
+    func.return
+  }
+
+// CHECK-NEXT: func.func @partial_neighbour_column(%a: !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>, %b: !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>) {
+// CHECK-NEXT:   %0 = tensor.empty() : tensor<510xf32>
+// CHECK-NEXT:   csl_stencil.apply(%a : !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>, %0 : tensor<510xf32>) outs (%b : !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>) <{swaps = [#csl_stencil.exchange<to [-1, 0]>], topo = #dmp.topo<1022x510>, num_chunks = 2 : i64, bounds = #stencil.bounds<[0, 0], [1, 1]>, operandSegmentSizes = array<i32: 1, 1, 0, 0, 1>}> ({
+// CHECK-NEXT:   ^bb0(%1: tensor<1x255xf32>, %2: index, %3: tensor<510xf32>):
+// CHECK-NEXT:     %4 = csl_stencil.access %1[-1, 0] : tensor<1x255xf32>
+// CHECK-NEXT:     %5 = tensor.insert_slice %4 into %3[%2] [255] [1] : tensor<255xf32> into tensor<510xf32>
+// CHECK-NEXT:     csl_stencil.yield %5 : tensor<510xf32>
+// CHECK-NEXT:   }, {
+// CHECK-NEXT:   ^bb0(%6: !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>, %7: tensor<510xf32>):
+// CHECK-NEXT:     %8 = tensor.extract_slice %7[0] [508] [1] : tensor<510xf32> to tensor<508xf32>
+// CHECK-NEXT:     %9 = csl_stencil.access %6[0, 0] : !stencil.field<[-1,1]x[0,1]xtensor<512xf32>>
+// CHECK-NEXT:     %10 = tensor.extract_slice %9[2] [508] [1] : tensor<512xf32> to tensor<508xf32>
+// CHECK-NEXT:     %11 = arith.addf %8, %10 : tensor<508xf32>
+// CHECK-NEXT:     csl_stencil.yield %11 : tensor<508xf32>
+// CHECK-NEXT:   }) to <[0, 0], [1, 1]>
+// CHECK-NEXT:   func.return
+// CHECK-NEXT: }
+
 
 }
 // CHECK-NEXT: }

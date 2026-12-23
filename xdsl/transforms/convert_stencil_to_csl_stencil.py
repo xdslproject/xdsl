@@ -7,6 +7,7 @@ from xdsl.context import Context
 from xdsl.dialects import arith, builtin, csl_stencil, stencil, tensor, varith
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
+    DenseArrayBase,
     DenseIntOrFPElementsAttr,
     FloatAttr,
     IndexType,
@@ -15,6 +16,7 @@ from xdsl.dialects.builtin import (
     MemRefType,
     ModuleOp,
     TensorType,
+    i64,
 )
 from xdsl.dialects.experimental import dmp
 from xdsl.ir import (
@@ -42,6 +44,7 @@ from xdsl.transforms.varith_transformations import (
     ConvertArithToVarithPass,
     ConvertVarithToArithPass,
 )
+from xdsl.utils.exceptions import PassFailedException
 from xdsl.utils.hints import isa
 
 
@@ -114,6 +117,7 @@ class ConvertAccessOpPattern(RewritePattern):
             res_type = TensorType(
                 op.temp.type.get_element_type(), op.temp.type.get_shape()[1:]
             )
+            self._remove_ghost_cell_offsets(op, res_type.get_shape()[0], rewriter)
         else:
             assert isa(op.res.type, TensorType)
             res_type = op.res.type
@@ -141,6 +145,34 @@ class ConvertAccessOpPattern(RewritePattern):
             and len(use.strides) == 0
         ):
             rewriter.replace(use, [], new_results=[new_access_op.result])
+
+    @staticmethod
+    def _remove_ghost_cell_offsets(
+        op: stencil.AccessOp, prefetched_size: int, rewriter: PatternRewriter
+    ):
+        """
+        Makes the slices of a neighbour's z column relative to its prefetched cells.
+
+        Ghost cells are not prefetched and are assumed to be symmetric, as in
+        lower-csl-stencil, so the prefetched cells are the ones in the middle of the column.
+        """
+        assert isa(op.res.type, TensorType)
+        prefetched_offset = (op.res.type.get_shape()[0] - prefetched_size) // 2
+
+        for use in op.res.uses:
+            if not isinstance(slice_op := use.operation, tensor.ExtractSliceOp):
+                continue
+            offset = slice_op.static_offsets.get_values()[0]
+            size = slice_op.static_sizes.get_values()[0]
+            if offset != prefetched_offset or size > prefetched_size:
+                raise PassFailedException(
+                    "convert-stencil-to-csl-stencil cannot convert the access to "
+                    f"neighbour {list(op.offset)}: it reads {size} cells at offset "
+                    f"{offset} of the z column, but the {prefetched_size} exchanged "
+                    f"cells are at offset {prefetched_offset}"
+                )
+            slice_op.static_offsets = DenseArrayBase.from_list(i64, [0])
+            rewriter.notify_op_modified(slice_op)
 
 
 @dataclass
