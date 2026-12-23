@@ -48,6 +48,11 @@ class HoistIndexTimesConstantOp(RewritePattern):
                         ]
                     )
                 case riscv.ops.MulOp():
+                    # Multiplication scales the loop step, so the factor must be
+                    # positive. A zero or negative factor would make a loop that
+                    # counts up stop running.
+                    if constant <= 0:
+                        return
                     # All the uses are multiplications by a constant, we can fold
                     step_attr = op.step_attr
                     if step_attr is not None:
