@@ -175,6 +175,18 @@ emitc.assign %assign_value : i32 to %assign_var : !emitc.lvalue<i32>
 // CHECK-GENERIC: %div_size = "emitc.div"(%size_lhs, %size_rhs) : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 
 //===----------------------------------------------------------------------===//
+// IncludeOp
+//===----------------------------------------------------------------------===//
+
+emitc.include <"test.h">
+// CHECK: emitc.include <"test.h">
+// CHECK-GENERIC: "emitc.include"() <{include = "test.h", is_standard_include}> : () -> ()
+
+emitc.include "test.h"
+// CHECK: emitc.include "test.h"
+// CHECK-GENERIC: "emitc.include"() <{include = "test.h"}> : () -> ()
+
+//===----------------------------------------------------------------------===//
 // LiteralOp
 //===----------------------------------------------------------------------===//
 
