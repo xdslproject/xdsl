@@ -63,7 +63,7 @@
     // CHECK-NEXT: %{{.*}} = affine.apply affine_map<(d0)[s0] -> (((d0 + (s0 * 42)) + -1))> (%{{.*}})[%{{.*}}]
     // CHECK-NEXT: %{{.*}} = affine.min affine_map<(d0) -> ((d0 + 41), d0)> (%{{.*}})
     // CHECK-NEXT: %{{.*}} = affine.load %{{.*}}[%{{.*}}, %{{.*}}] : memref<2x3xf64>
-    // CHECK-NEXT: %{{.*}} = affine.load %{{.*}}[%{{.*}}, %{{.*}}] : memref<2x3xf64>
+    // CHECK-NEXT: %{{.*}} = affine.load %{{.*}}[%{{.*}}, symbol(%{{.*}})] : memref<2x3xf64>
 
     %vmemref = "test.op"() : () -> memref<2x3xf64>
     %vvalue = "test.op"() : () -> vector<2xf64>
