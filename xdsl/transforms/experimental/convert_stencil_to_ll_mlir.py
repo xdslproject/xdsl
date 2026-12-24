@@ -447,6 +447,13 @@ class ApplyOpToParallel(RewritePattern):
         else:
             unroll = [i for i in unroll]
 
+        for dim, (dim_lb, dim_ub, factor) in enumerate(zip(lb, ub, unroll)):
+            if (dim_ub - dim_lb) % factor != 0:
+                raise VerifyException(
+                    f"Cannot lower an apply whose extent {dim_ub - dim_lb} in dimension "
+                    f"{dim} is not a multiple of its unroll factor {factor}."
+                )
+
         # Then create the corresponding scf.parallel
         lowerBounds, steps, upperBounds = (
             [
