@@ -196,6 +196,14 @@ class ConvertSwapToPrefetchPattern(RewritePattern):
             ),
         )
 
+        if isinstance(lb := op.attributes.get("stencil.z_lb"), IntegerAttr):
+            offsets = {
+                swap.source_area().offset[2] - lb.value.data for swap in op.swaps
+            }
+            if len(offsets) != 1:
+                raise ValueError("CSL requires the same z offset for all exchanges")
+            prefetch_op.core_offset = IntegerAttr(offsets.pop(), 64)
+
         # if the rewriter needs a result, use `input_stencil` as a drop-in replacement
         # prefetch_op produces a result that needs to be handled separately
         # note, that only un-bufferized dmp.swaps produce a result
@@ -540,6 +548,7 @@ class ConvertApplyOpPattern(RewritePattern):
                 ],
                 properties={
                     "swaps": prefetch.op.swaps,
+                    "core_offset": prefetch.op.core_offset,
                     "topo": prefetch.op.topo,
                     "num_chunks": IntegerAttr(self.num_chunks, IntegerType(64)),
                     "bounds": op.bounds,
@@ -637,6 +646,7 @@ class TransformPrefetch(RewritePattern):
             regions=[Region(block), Region(block2)],
             properties={
                 "swaps": op.swaps,
+                "core_offset": op.core_offset,
                 "topo": op.topo,
                 "num_chunks": op.num_chunks,
             },

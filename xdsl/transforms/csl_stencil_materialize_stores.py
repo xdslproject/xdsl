@@ -43,10 +43,7 @@ class MaterializeInApplyDest(RewritePattern):
             views.append(
                 memref.SubviewOp.get(
                     dst_arg,
-                    [
-                        (d - s) // 2  # symmetric offset
-                        for s, d in zip(src.type.get_shape(), dst.type.get_shape())
-                    ],
+                    apply.core_offsets(dst.type.get_shape(), src.type.get_shape()),
                     src.type.get_shape(),
                     len(src.type.get_shape()) * [1],
                     src.type,

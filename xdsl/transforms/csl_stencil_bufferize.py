@@ -435,13 +435,7 @@ class InjectApplyOutsIntoLinalgOuts(RewritePattern):
             )
             arg_to_tensor = to_tensor_op(arg, writable=True)
 
-            # offset of core data, assuming symmetric ghost cells in each direction
-            offsets = tuple(
-                (src - dst) // 2  # symmetric offset
-                for src, dst in zip(
-                    arg_t.get_shape(), yld_arg.type.get_shape(), strict=True
-                )
-            )
+            offsets = op.core_offsets(arg_t.get_shape(), yld_arg.type.get_shape())
 
             extract_slice_op = tensor.ExtractSliceOp(
                 arg_to_tensor,
