@@ -162,6 +162,15 @@ class ContainerType(ABC, Generic[_ContainerElementTypeT]):
         pass
 
 
+class MemRefElementTypeInterface(Attribute, ABC):
+    """
+    Interface for types that can be used as element types of ranked or unranked
+    memrefs.
+
+    See the [MLIR MemRefType documentation](https://mlir.llvm.org/docs/Dialects/Builtin/#memreftype).
+    """
+
+
 class _BuiltinData(Data[DataElement], BuiltinAttribute, ABC, Generic[DataElement]):
     """
     Helper superclass to implement dummy print and parse parameter methods.
@@ -736,6 +745,7 @@ class IntegerType(
     StructPackableType[int],
     FixedBitwidthType,
     BuiltinAttribute,
+    MemRefElementTypeInterface,
     Generic[_IntCovT, _SignednessCovT],
 ):
     name = "integer_type"
@@ -1036,7 +1046,12 @@ UNKNOWN_LOC: LocationAttr = UnknownLoc()
 
 
 @irdl_attr_definition
-class IndexType(ParametrizedAttribute, BuiltinAttribute, StructPackableType[int]):
+class IndexType(
+    ParametrizedAttribute,
+    BuiltinAttribute,
+    StructPackableType[int],
+    MemRefElementTypeInterface,
+):
     name = "index"
 
     def print_builtin(self, printer: Printer):
@@ -1184,7 +1199,13 @@ class IntegerAttr(
 BoolAttr: TypeAlias = IntegerAttr[I1]
 
 
-class _FloatType(PackableType[float], FixedBitwidthType, BuiltinAttribute, ABC):
+class _FloatType(
+    PackableType[float],
+    FixedBitwidthType,
+    BuiltinAttribute,
+    MemRefElementTypeInterface,
+    ABC,
+):
     @property
     @abstractmethod
     def bitwidth(self) -> int:
@@ -1970,6 +1991,7 @@ class ComplexType(
     BuiltinAttribute,
     ContainerType[_ComplexElementCovT],
     TypeAttribute,
+    MemRefElementTypeInterface,
     Generic[_ComplexElementCovT],
 ):
     name = "complex"
@@ -2086,6 +2108,7 @@ class VectorType(
     TypeAttribute,
     ShapedType,
     ContainerType[AttributeCovT],
+    MemRefElementTypeInterface,
     Generic[AttributeCovT],
 ):
     name = "vector"
@@ -3049,6 +3072,7 @@ class MemRefType(
     TypeAttribute,
     ShapedType,
     ContainerType[AttributeCovT],
+    MemRefElementTypeInterface,
     Generic[AttributeCovT],
 ):
     name = "memref"
@@ -3191,7 +3215,7 @@ class MemRefType(
                 return self.layout.get_offset()
 
     def verify(self) -> None:
-        if not is_valid_memref_element_type(self.element_type):
+        if not isa(self.element_type, MemRefElementTypeInterface):
             raise VerifyException(f"invalid memref element type: {self.element_type}")
 
     @staticmethod
@@ -3216,6 +3240,7 @@ class UnrankedMemRefType(
     BuiltinAttribute,
     TypeAttribute,
     ContainerType[AttributeCovT],
+    MemRefElementTypeInterface,
     Generic[AttributeCovT],
 ):
     name = "unranked_memref"
@@ -3242,26 +3267,8 @@ class UnrankedMemRefType(
         return self.element_type
 
     def verify(self) -> None:
-        if not is_valid_memref_element_type(self.element_type):
+        if not isa(self.element_type, MemRefElementTypeInterface):
             raise VerifyException(f"invalid memref element type: {self.element_type}")
-
-
-# https://mlir.llvm.org/docs/Dialects/Builtin/#memreftype
-MemRefElementType: TypeAlias = (
-    IntegerType
-    | IndexType
-    | AnyFloat
-    | ComplexType
-    | VectorType
-    | MemRefType
-    | UnrankedMemRefType
-)
-"""Element types supported by `MemRefType` and `UnrankedMemRefType` in MLIR."""
-
-
-def is_valid_memref_element_type(attr: Attribute) -> bool:
-    """Return whether `attr` is a valid memref element type according to MLIR."""
-    return isa(attr, MemRefElementType)
 
 
 RankedStructure: TypeAlias = (

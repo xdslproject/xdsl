@@ -25,6 +25,7 @@ from xdsl.dialects.builtin import (
     IntAttr,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     StringAttr,
     SymbolNameConstraint,
     SymbolRefAttr,
@@ -837,7 +838,7 @@ class CharacterType(ParametrizedAttribute, TypeAttribute):
 
 
 @irdl_attr_definition
-class RecordType(ParametrizedAttribute, TypeAttribute):
+class RecordType(ParametrizedAttribute, TypeAttribute, MemRefElementTypeInterface):
     """
     Fortran derived type (TYPE).
 
@@ -908,7 +909,7 @@ class RecordType(ParametrizedAttribute, TypeAttribute):
 
 
 @irdl_attr_definition
-class LogicalType(ParametrizedAttribute, TypeAttribute):
+class LogicalType(ParametrizedAttribute, TypeAttribute, MemRefElementTypeInterface):
     """
     Model of a Fortran LOGICAL intrinsic type, including the KIND type
     parameter
