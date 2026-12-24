@@ -4,7 +4,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
 from xdsl.ir import (
-    Attribute,
+    AttributeInvT,
     Block,
     BlockArgument,
     Operation,
@@ -178,7 +178,9 @@ class Rewriter:
         block.erase_op(op, safe_erase=safe_erase)
 
     @staticmethod
-    def replace_value_with_new_type(val: SSAValue, new_type: Attribute) -> SSAValue:
+    def replace_value_with_new_type(
+        val: SSAValue, new_type: AttributeInvT
+    ) -> SSAValue[AttributeInvT]:
         """
         Replace a value with a value of a new type, and return the new value.
         This will insert the new value in the operation or block, and remove the existing

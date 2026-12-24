@@ -2,6 +2,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from io import StringIO
+from typing import assert_type
 
 import pytest
 
@@ -11,6 +12,7 @@ from xdsl.dialects import arith, test
 from xdsl.dialects.arith import AddiOp, Arith, ConstantOp, MuliOp
 from xdsl.dialects.builtin import (
     Builtin,
+    Float32Type,
     IndexType,
     IntegerAttr,
     IntegerType,
@@ -36,7 +38,7 @@ from xdsl.pattern_rewriter import (
     op_type_rewrite_pattern,
 )
 from xdsl.printer import Printer
-from xdsl.rewriter import BlockInsertPoint, InsertPoint
+from xdsl.rewriter import BlockInsertPoint, InsertPoint, Rewriter
 
 
 def test_init():
@@ -2267,3 +2269,12 @@ def test_deprecated_current_operation_still_works():
     rewriter.current_operation = op1
     with pytest.deprecated_call():
         assert rewriter.current_operation is op1  # pyright: ignore[reportDeprecated]
+
+
+def test_replacement_value_type():
+    block = Block(arg_types=[i32])
+    rewriter = PatternRewriter(InsertPoint.at_end(block))
+    value = Rewriter.replace_value_with_new_type(block.args[0], IndexType())
+    assert_type(value, SSAValue[IndexType])
+    result = rewriter.replace_value_with_new_type(value, Float32Type())
+    assert_type(result, SSAValue[Float32Type])
