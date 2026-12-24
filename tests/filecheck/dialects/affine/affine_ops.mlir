@@ -58,11 +58,11 @@
     %min_none = affine.min affine_map<() -> (0)>
     %same_value = affine.load %memref[%zero, %zero] : memref<2x3xf64>
     %nested = affine.load %memref[3 + %zero * 7 + %zero, %zero + 7] : memref<2x3xf64>
-    // Dimension and symbol operands, which the custom syntax cannot express, so generic input
+    // Dimension and symbol operands
     %dim_sym_idx = "test.op"() : () -> index
     %sym_idx = "test.op"() : () -> index
-    %dim_sym_load = "affine.load"(%memref, %dim_sym_idx, %sym_idx) <{"map" = affine_map<(d0)[s0] -> (d0, s0)>}> : (memref<2x3xf64>, index, index) -> f64
-    "affine.store"(%dim_sym_load, %memref, %sym_idx, %dim_sym_idx) <{"map" = affine_map<(d0)[s0] -> (d0, s0 * 2)>}> : (f64, memref<2x3xf64>, index, index) -> ()
+    %dim_sym_load = affine.load %memref[%dim_sym_idx, symbol(%sym_idx)] : memref<2x3xf64>
+    affine.store %dim_sym_load, %memref[%dim_sym_idx, symbol(%sym_idx) * 2] : memref<2x3xf64>
 
     // CHECK:      %zero = "test.op"() : () -> index
     // CHECK-NEXT: %{{.*}} = affine.apply affine_map<(d0)[s0] -> (((d0 + (s0 * 42)) + -1))> (%{{.*}})[%{{.*}}]
@@ -73,8 +73,8 @@
     // CHECK-NEXT: %nested = affine.load %memref[%zero * 7 + 3 + %zero, %zero + 7] : memref<2x3xf64>
     // CHECK-NEXT: %dim_sym_idx = "test.op"() : () -> index
     // CHECK-NEXT: %sym_idx = "test.op"() : () -> index
-    // CHECK-NEXT: %dim_sym_load = affine.load %memref[%dim_sym_idx, %sym_idx] : memref<2x3xf64>
-    // CHECK-NEXT: affine.store %dim_sym_load, %memref[%sym_idx, %dim_sym_idx * 2] : memref<2x3xf64>
+    // CHECK-NEXT: %dim_sym_load = affine.load %memref[%dim_sym_idx, symbol(%sym_idx)] : memref<2x3xf64>
+    // CHECK-NEXT: affine.store %dim_sym_load, %memref[%dim_sym_idx, symbol(%sym_idx) * 2] : memref<2x3xf64>
 
     %vmemref = "test.op"() : () -> memref<2x3xf64>
     %vvalue = "test.op"() : () -> vector<2xf64>

@@ -250,31 +250,66 @@ class AffineParser(BaseParser):
 
     def _get_parse_optional_ssa_value(
         self,
-    ) -> tuple[Callable[[], AffineExpr | None], dict[str, int], list[Span]]:
+    ) -> tuple[
+        Callable[[], AffineExpr | None],
+        dict[str, int],
+        dict[str, int],
+        list[Span],
+        list[Span],
+    ]:
         """
-        Returns function to parse an affine symbol expr represented by an SSA value
-        identifier, the dictionary mapping SSA value name to the corresponding
-        symbol index, and the list of each name's first-occurence span (in
-        symbol-index order), all populated by the function as it encounters
-        new values.
+        Returns function to parse an affine expr represented by an SSA value
+        identifier: a bare `%id` is a dimension, and `symbol(%id)` is a symbol.
+        Also returns the dictionaries mapping SSA value names to their dimension
+        and symbol indices, and the list of each name's first-occurence span (in
+        index order) for dimensions and symbols, all populated by the function as
+        it encounters new values.
         """
-        symbol_by_ssa_name: dict[str, int] = {}
-        spans: list[Span] = []
+        dim_by_ssa_name: dict[str, int] = {}
+        sym_by_ssa_name: dict[str, int] = {}
+        dim_spans: list[Span] = []
+        sym_spans: list[Span] = []
+
+        def use(
+            token_span: Span,
+            index_by_name: dict[str, int],
+            other: dict[str, int],
+            spans: list[Span],
+        ) -> int:
+            ident = token_span.text
+            if ident in other:
+                raise ParseError(
+                    token_span, f"{ident} is used both as a dimension and a symbol"
+                )
+            if ident not in index_by_name:
+                index_by_name[ident] = len(index_by_name)
+                spans.append(token_span)
+            return index_by_name[ident]
 
         def parse_optional_ssa_value() -> AffineExpr | None:
             if (
                 ident_token := self._parse_optional_token(MLIRTokenKind.PERCENT_IDENT)
             ) is not None:
-                ident = ident_token.span.text
-                try:
-                    symbol = symbol_by_ssa_name[ident]
-                except KeyError:
-                    symbol = len(symbol_by_ssa_name)
-                    symbol_by_ssa_name[ident] = symbol
-                    spans.append(ident_token.span)
-                return AffineExpr.symbol(symbol)
+                return AffineExpr.dimension(
+                    use(ident_token.span, dim_by_ssa_name, sym_by_ssa_name, dim_spans)
+                )
+            if self.parse_optional_keyword("symbol") is not None:
+                self._parse_token(MLIRTokenKind.L_PAREN, "Expected `(` after `symbol`")
+                ident_token = self._parse_token(
+                    MLIRTokenKind.PERCENT_IDENT, "Expected an SSA value in `symbol(`"
+                )
+                self._parse_token(MLIRTokenKind.R_PAREN, "Expected `)`")
+                return AffineExpr.symbol(
+                    use(ident_token.span, sym_by_ssa_name, dim_by_ssa_name, sym_spans)
+                )
 
-        return parse_optional_ssa_value, symbol_by_ssa_name, spans
+        return (
+            parse_optional_ssa_value,
+            dim_by_ssa_name,
+            sym_by_ssa_name,
+            dim_spans,
+            sym_spans,
+        )
 
     def parse_affine_map_of_ssa_ids(self) -> tuple[AffineMap, Sequence[Span]]:
         """
@@ -283,7 +318,7 @@ class AffineParser(BaseParser):
         `[` affine-expr (`,` affine-expr)* `]`
         ```
         """
-        parse_optional_bare_id, symbol_by_ssa_name, spans = (
+        parse_optional_bare_id, dims, syms, dim_spans, sym_spans = (
             self._get_parse_optional_ssa_value()
         )
         exprs = self.parse_comma_separated_list(
@@ -291,4 +326,4 @@ class AffineParser(BaseParser):
             lambda: self._parse_affine_expr(parse_optional_bare_id),
         )
 
-        return AffineMap(0, len(symbol_by_ssa_name), tuple(exprs)), tuple(spans)
+        return AffineMap(len(dims), len(syms), tuple(exprs)), (*dim_spans, *sym_spans)

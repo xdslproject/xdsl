@@ -537,7 +537,9 @@ def _print_affine_expr_of_ssa_ids(
         case AffineDimExpr(position=position):
             printer.print_ssa_value(operands[position])
         case AffineSymExpr(position=position):
+            printer.print_string("symbol(")
             printer.print_ssa_value(operands[num_dims + position])
+            printer.print_string(")")
         case AffineBinaryOpExpr(kind=kind, lhs=lhs, rhs=rhs):
             prec = _AFFINE_EXPR_PRECEDENCE[kind]
             needs_parens = prec < min_prec
