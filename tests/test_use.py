@@ -72,6 +72,10 @@ def test_operand_value():
     assert use1.value is val2
     assert use2.value is val2
 
+    uses = tuple(val2.uses)
+    op.operands[1] = val2
+    assert tuple(val2.uses) == uses
+
 
 @pytest.mark.parametrize("new_length", [0, 1, 2])
 def test_operand_value_invalidated(new_length: int):
@@ -105,6 +109,10 @@ def test_successor_value():
 
     assert use1.value is block2
     assert use2.value is block2
+
+    uses = tuple(block2.uses)
+    op.successors[1] = block2
+    assert tuple(block2.uses) == uses
 
 
 @pytest.mark.parametrize("new_length", [0, 1, 2])
