@@ -261,7 +261,11 @@ class _MPIToLLVMRewriteBase(RewritePattern, ABC):
                 [u]i16  -> MPI_[UNSIGNED]_SHORT
                 [u]i32  -> MPI_UNSIGNED / MPI_INT
                 [u]i64  -> MPI_UNSIGNED_LONG_LONG / MPI_LONG_LONG_INT
+            index:
+                index   -> MPI_LONG_LONG_INT (64-bit index)
         """
+        if isinstance(mpi_type, builtin.IndexType):
+            return self.info.MPI_LONG_LONG_INT
         if isinstance(mpi_type, builtin.Float32Type):
             return self.info.MPI_FLOAT
         if isinstance(mpi_type, builtin.Float64Type):
