@@ -24,13 +24,17 @@ class MemRefFunctions(InterpreterFunctions):
     ) -> PythonValues:
         memref_type = op.memref.type
 
-        shape = memref_type.get_shape()
+        dynamic_sizes = iter(args[: len(op.dynamic_sizes)])
+        shape = [
+            next(dynamic_sizes).value.data if dim == builtin.DYNAMIC_INDEX else dim
+            for dim in memref_type.get_shape()
+        ]
         size = prod(shape)
         xtype = xtype_for_el_type(
             memref_type.get_element_type(), interpreter.index_bitwidth
         )
 
-        shaped_array = ShapedArray(TypedPtr[Any].zeros(size, xtype=xtype), list(shape))
+        shaped_array = ShapedArray(TypedPtr[Any].zeros(size, xtype=xtype), shape)
         return (shaped_array,)
 
     @impl(memref.DeallocOp)
