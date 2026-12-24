@@ -265,11 +265,6 @@ class LoopLikeOpInterface(Operation, abc.ABC):
         """Returns the regions that make up the body of the loop."""
         raise NotImplementedError()
 
-    def is_defined_outside_of_loop(self, value: SSAValue) -> bool:
-        """Returns True if the value is defined outside of the loop body."""
-        owner = value.owner
-        return owner is self or not self.is_ancestor(owner)
-
     def move_out_of_loop(self, op: Operation) -> None:
         """Moves the operation from the loop body to just before the loop."""
         op.detach()

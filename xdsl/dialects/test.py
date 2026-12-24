@@ -418,15 +418,9 @@ class TestLoopLikeOp(IRDLOperation, LoopLikeOpInterface):
         print(f"{self.name}: get_loop_regions")
         return tuple(self.regs)
 
-    def is_defined_outside_of_loop(self, value: SSAValue) -> bool:
-        result = super().is_defined_outside_of_loop(value)
-        print(
-            f"{self.name}: is_defined_outside_of_loop(%{value.name_hint}) -> {result}"
-        )
-        return result
-
     def move_out_of_loop(self, op: Operation) -> None:
-        print(f"{self.name}: move_out_of_loop({op.name})")
+        results = ", ".join(f"%{res.name_hint}" for res in op.results)
+        print(f"{self.name}: move_out_of_loop({results} = {op.name})")
         super().move_out_of_loop(op)
 
 

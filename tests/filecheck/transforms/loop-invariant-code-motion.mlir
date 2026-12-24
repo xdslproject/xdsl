@@ -17,21 +17,11 @@
 }) : () -> ()
 
 // CHECK:      test.loop_like: get_loop_regions
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%b) -> True
-// CHECK-NEXT: test.loop_like: move_out_of_loop(test.pureop)
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%c) -> True
-// CHECK-NEXT: test.loop_like: move_out_of_loop(test.pureop)
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%j) -> False
+// CHECK-NEXT: test.loop_like: move_out_of_loop(%e = test.pureop)
+// CHECK-NEXT: test.loop_like: move_out_of_loop(%f = test.pureop)
 // CHECK-NEXT: test.loop_like: get_loop_regions
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%a) -> True
-// CHECK-NEXT: test.loop_like: move_out_of_loop(test.pureop)
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%i) -> False
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%a) -> True
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%b) -> True
-// CHECK-NEXT: test.loop_like: move_out_of_loop(test.pureop)
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%c) -> False
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%e) -> True
-// CHECK-NEXT: test.loop_like: is_defined_outside_of_loop(%f) -> False
+// CHECK-NEXT: test.loop_like: move_out_of_loop(%b = test.pureop)
+// CHECK-NEXT: test.loop_like: move_out_of_loop(%e = test.pureop)
 // CHECK-NEXT: builtin.module {
 // CHECK-NEXT:   %a = "test.op"() : () -> index
 // CHECK-NEXT:   %b = "test.pureop"(%a) : (index) -> index
