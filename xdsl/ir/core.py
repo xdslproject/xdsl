@@ -906,6 +906,7 @@ class OpOperands(Sequence[SSAValue]):
         operand_uses = self._op._operand_uses  # pyright: ignore[reportPrivateUsage]
         operands[idx].remove_use(operand_uses[idx])
         operand.add_use(operand_uses[idx])
+        idx = idx + len(operand_uses) if idx < 0 else idx
         new_operands = SSAValues((*operands[:idx], operand, *operands[idx + 1 :]))
         self._op._operands = new_operands  # pyright: ignore[reportPrivateUsage]
 
@@ -2243,6 +2244,7 @@ class OpSuccessors(Sequence[Block]):
         successor_uses = self._op._successor_uses  # pyright: ignore[reportPrivateUsage]
         successors[idx].remove_use(successor_uses[idx])
         successor.add_use(successor_uses[idx])
+        idx = idx + len(successor_uses) if idx < 0 else idx
         new_successors = (*successors[:idx], successor, *successors[idx + 1 :])
         self._op._successors = new_successors  # pyright: ignore[reportPrivateUsage]
 

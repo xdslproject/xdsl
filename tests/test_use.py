@@ -72,6 +72,16 @@ def test_operand_value():
     assert use1.value is val2
     assert use2.value is val2
 
+    op.operands[-1] = val1
+
+    with pytest.raises(IndexError):
+        op.operands[-3] = val2
+
+    assert tuple(op.operands) == (val2, val1)
+    assert use2.value is val1
+    assert val1.get_unique_use() is use2
+    assert val2.get_unique_use() is use1
+
 
 @pytest.mark.parametrize("new_length", [0, 1, 2])
 def test_operand_value_invalidated(new_length: int):
@@ -105,6 +115,16 @@ def test_successor_value():
 
     assert use1.value is block2
     assert use2.value is block2
+
+    op.successors[-1] = block1
+
+    with pytest.raises(IndexError):
+        op.successors[-3] = block2
+
+    assert tuple(op.successors) == (block2, block1)
+    assert use2.value is block1
+    assert block1.get_unique_use() is use2
+    assert block2.get_unique_use() is use1
 
 
 @pytest.mark.parametrize("new_length", [0, 1, 2])
