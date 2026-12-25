@@ -2,6 +2,7 @@ from math import prod
 from typing import Any, cast
 
 from xdsl.dialects import builtin, memref
+from xdsl.dialects.utils import get_dynamic_index_list
 from xdsl.interpreter import (
     Interpreter,
     InterpreterFunctions,
@@ -24,11 +25,12 @@ class MemRefFunctions(InterpreterFunctions):
     ) -> PythonValues:
         memref_type = op.memref.type
 
-        dynamic_sizes = iter(args[: len(op.dynamic_sizes)])
-        shape = [
-            next(dynamic_sizes).value.data if dim == builtin.DYNAMIC_INDEX else dim
-            for dim in memref_type.get_shape()
-        ]
+        dynamic_sizes = interpreter.get_values(op.dynamic_sizes)
+        shape = get_dynamic_index_list(
+            memref_type.get_shape(),
+            [size.value.data for size in dynamic_sizes],
+            builtin.DYNAMIC_INDEX,
+        )
         size = prod(shape)
         xtype = xtype_for_el_type(
             memref_type.get_element_type(), interpreter.index_bitwidth

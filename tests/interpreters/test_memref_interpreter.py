@@ -83,6 +83,7 @@ def test_memref_alloc_dynamic_sizes():
     )
 
     sizes = interpreter.run_op(three_op, ()) + interpreter.run_op(four_op, ())
+    interpreter.set_values(zip(alloc_op.dynamic_sizes, sizes, strict=True))
     (shaped_array,) = interpreter.run_op(alloc_op, sizes)
 
     assert shaped_array == ShapedArray(
