@@ -928,6 +928,36 @@ class OpOperands(Sequence[SSAValue]):
         return hash(self._op._operands)  # pyright: ignore[reportPrivateUsage]
 
 
+@dataclass
+class OpOperandUses(Sequence[Use[SSAValue]]):
+    """
+    A read-only lazy view of the uses corresponding to an operation's operands.
+    Slices return tuples of the selected use objects.
+
+    This class is still valid after an operation's operands are mutated, but the uses
+    that were returned by it may not be.
+    """
+
+    _op: Operation
+
+    @overload
+    def __getitem__(self, idx: int) -> Use[SSAValue]: ...
+
+    @overload
+    def __getitem__(self, idx: slice) -> tuple[Use[SSAValue], ...]: ...
+
+    def __getitem__(
+        self, idx: int | slice
+    ) -> Use[SSAValue] | tuple[Use[SSAValue], ...]:
+        return self._op._operand_uses[idx]  # pyright: ignore[reportPrivateUsage]
+
+    def __len__(self) -> int:
+        return len(self._op._operand_uses)  # pyright: ignore[reportPrivateUsage]
+
+    def __iter__(self) -> Iterator[Use[SSAValue]]:
+        return iter(self._op._operand_uses)  # pyright: ignore[reportPrivateUsage]
+
+
 class OpTraits(Iterable[OpTrait]):
     """
     An operation's traits.
@@ -1127,6 +1157,11 @@ class Operation(_IRNode):
             operand.add_use(use)
         self._operands = new
         self._operand_uses = new_uses
+
+    @property
+    def operand_uses(self) -> OpOperandUses:
+        """A read-only lazy view of the uses corresponding to this operation's operands."""
+        return OpOperandUses(self)
 
     @property
     def successors(self) -> OpSuccessors:
