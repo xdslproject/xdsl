@@ -1818,28 +1818,6 @@ def test_unregistered_type_unexpected_eof():
         Parser(ctx, "!unknowndialect.t<no close").parse_type()
 
 
-@pytest.mark.parametrize(
-    "prefix",
-    [
-        "",
-        '"test.dummy"() : () -> ()\n',
-    ],
-)
-def test_unregistered_op_custom_format(prefix: str):
-    """
-    An unregistered op in custom format is reported by name, whether or not it was
-    already parsed in generic format.
-    """
-    ctx = Context(allow_unregistered=True)
-    ctx.load_dialect(Builtin)
-    with pytest.raises(
-        ParseError,
-        match=r"Operation test\.dummy is not registered and cannot be parsed in custom format\.",
-    ) as e:
-        Parser(ctx, f"{prefix}test.dummy : () -> ()").parse_module()
-    assert e.value.span.text == "test.dummy"
-
-
 def test_unregistered_attr_name_rejected():
     """An unknown attr name is rejected when allow_unregistered is False."""
     ctx = Context(allow_unregistered=False)

@@ -1,4 +1,4 @@
-// RUN: xdsl-opt --parsing-diagnostics --split-input-file %s | filecheck %s --strict-whitespace --match-full-lines
+// RUN: xdsl-opt --allow-unregistered-dialect --parsing-diagnostics --split-input-file %s | filecheck %s --strict-whitespace --match-full-lines
 
 "test.op"(abc) : () -> ()
 //      CHECK:{{\S*}}:3:11
@@ -39,3 +39,18 @@ module {
 // CHECK-NEXT:                              ^^^^^^^^^^^^^^^^^^^^
 // CHECK-NEXT:                              pointers to lvalues are not allowed
 "test.op"() : () -> !emitc.ptr<!emitc.lvalue<i32>>
+
+// -----
+
+//      CHECK:unregistered.custom : () -> ()
+// CHECK-NEXT:^^^^^^^^^^^^^^^^^^^
+// CHECK-NEXT:Operation unregistered.custom is not registered and cannot be parsed in custom format.
+unregistered.custom : () -> ()
+
+// -----
+
+//      CHECK:unregistered.generic_first : () -> ()
+// CHECK-NEXT:^^^^^^^^^^^^^^^^^^^^^^^^^^
+// CHECK-NEXT:Operation unregistered.generic_first is not registered and cannot be parsed in custom format.
+"unregistered.generic_first"() : () -> ()
+unregistered.generic_first : () -> ()
