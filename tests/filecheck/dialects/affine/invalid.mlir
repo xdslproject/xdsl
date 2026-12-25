@@ -105,3 +105,11 @@ affine.for %i = 0 to affine_map<()[s0] -> (s0)>() {
 %min = affine.min 42 : i32 (%zero)
 
 // CHECK: Expected affine map attr
+
+// -----
+
+%memref = "test.op"() : () -> memref<2x3xf64>
+%i = "test.op"() : () -> index
+%l = affine.load %memref[%i + symbol(%i)] : memref<2x3xf64>
+
+// CHECK: %i is used both as a dimension and a symbol

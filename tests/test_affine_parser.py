@@ -2,7 +2,6 @@ import pytest
 
 from xdsl.ir.affine import AffineMap
 from xdsl.parser import AffineParser, ParserState
-from xdsl.utils.exceptions import ParseError
 from xdsl.utils.lexer import Input
 from xdsl.utils.mlir_lexer import MLIRLexer
 
@@ -79,9 +78,3 @@ def test_parse_affine_map_of_ssa_ids(
 
     assert amap == expected_map
     assert tuple(span.text for span in spans) == expected_names
-
-
-def test_parse_affine_map_of_ssa_ids_dim_and_symbol_clash():
-    parser = AffineParser(ParserState(MLIRLexer(Input("[%i0 + symbol(%i0)]", ""))))
-    with pytest.raises(ParseError, match="both as a dimension and a symbol"):
-        parser.parse_affine_map_of_ssa_ids()
