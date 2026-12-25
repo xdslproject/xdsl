@@ -16,6 +16,7 @@ from xdsl.dialects.utils import (
     parse_assignment,
     print_assignment,
 )
+from xdsl.interfaces import LoopLikeOpInterface
 from xdsl.ir import (
     Attribute,
     Block,
@@ -57,7 +58,7 @@ from xdsl.utils.exceptions import VerifyException
 
 
 @irdl_op_definition
-class WhileOp(IRDLOperation):
+class WhileOp(IRDLOperation, LoopLikeOpInterface):
     name = "scf.while"
     arguments = var_operand_def()
 
@@ -95,6 +96,9 @@ class WhileOp(IRDLOperation):
                     f"Block arguments with wrong type, expected {res.type}, "
                     f"got {self.after_region.block.args[idx].type}"
                 )
+
+    def get_loop_regions(self) -> Sequence[Region]:
+        return (self.before_region, self.after_region)
 
     @staticmethod
     def _print_pair(printer: Printer, pair: tuple[SSAValue, SSAValue]):
@@ -379,7 +383,7 @@ class ForOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class ForOp(IRDLOperation):
+class ForOp(IRDLOperation, LoopLikeOpInterface):
     name = "scf.for"
 
     T: ClassVar = VarConstraint.get("T", IndexType | AnySignlessIntegerType)
@@ -416,6 +420,9 @@ class ForOp(IRDLOperation):
             result_types=[[SSAValue.get(a).type for a in iter_args]],
             regions=[body],
         )
+
+    def get_loop_regions(self) -> Sequence[Region]:
+        return (self.body,)
 
     def verify_(self):
         # body block verification
