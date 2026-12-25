@@ -5,6 +5,7 @@ from xdsl.dialects.builtin import (
     FloatAttr,
     IntegerAttr,
     StringAttr,
+    UnitAttr,
     f32,
     i32,
     i64,
@@ -16,6 +17,7 @@ from xdsl.dialects.emitc import (
     EmitC_CallOpaqueOp,
     EmitC_ConstantOp,
     EmitC_DereferenceOp,
+    EmitC_IncludeOp,
     EmitC_LiteralOp,
     EmitC_LoadOp,
     EmitC_LValueType,
@@ -160,6 +162,22 @@ def test_dereference_op_init():
     op.verify()
     assert op.pointer is pointer
     assert op.result.type == EmitC_LValueType(i32)
+
+
+def test_include_op_init():
+    op = EmitC_IncludeOp("test.h")
+
+    op.verify()
+    assert op.include == StringAttr("test.h")
+    assert op.is_standard_include is None
+
+
+def test_include_op_init_standard():
+    op = EmitC_IncludeOp(StringAttr("test.h"), is_standard_include=True)
+
+    op.verify()
+    assert op.include == StringAttr("test.h")
+    assert op.is_standard_include == UnitAttr()
 
 
 def test_literal_op_init():
