@@ -83,6 +83,50 @@ def test_operand_value():
     assert val2.get_unique_use() is use1
 
 
+def test_operand_uses_sequence():
+    x, y = TestOp.create(result_types=[i32, i32]).results
+    op0 = TestOp.create(operands=[x, y, x])
+    op1 = TestOp.create(operands=[x])
+    uses0 = op0.operand_uses
+    uses1 = op1.operand_uses
+
+    assert len(uses0) == 3
+    assert tuple(use.value for use in uses0) == (x, y, x)
+    assert tuple(use.index for use in uses0) == (0, 1, 2)
+    assert all(use.operation is op0 for use in uses0)
+    assert uses0[0] is not uses0[2]
+    assert set(x.uses) == {uses0[0], uses0[2], uses1[0]}
+    assert y.get_unique_use() is uses0[1]
+    assert uses0[-1] is uses0[2]
+    assert uses0[-3] is uses0[0]
+    assert uses0[1:] == (uses0[1], uses0[2])
+    assert uses0[::2] == (uses0[0], uses0[2])
+    assert uses0[::-1] == (uses0[2], uses0[1], uses0[0])
+    for index in (3, -4):
+        with pytest.raises(IndexError):
+            _ = uses0[index]
+
+
+def test_operand_uses_live_view():
+    x, y = TestOp.create(result_types=[i32, i32]).results
+    op = TestOp.create(operands=[x, y])
+    uses = op.operand_uses
+
+    op.operands[0] = y
+    assert tuple(use.value for use in uses) == (y, y)
+
+    for values in ((y,), (x, y, x), (), (y, x)):
+        op.set_operands(values)
+        assert len(uses) == len(values)
+        assert tuple(use.value for use in uses) == values
+        assert tuple(use.index for use in uses) == tuple(range(len(values)))
+        assert set(uses) == set(x.uses) | set(y.uses)
+
+    op.drop_all_references()
+    assert len(uses) == 0
+    assert tuple(uses) == ()
+
+
 @pytest.mark.parametrize("new_length", [0, 1, 2])
 def test_operand_value_invalidated(new_length: int):
     values = TestOp.create(result_types=[i32, i32]).results
