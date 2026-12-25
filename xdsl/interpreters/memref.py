@@ -65,6 +65,24 @@ class MemRefFunctions(InterpreterFunctions):
 
         return (scalar_attr(value, op.res.type, interpreter.index_bitwidth),)
 
+    @impl(memref.DimOp)
+    def run_dim(
+        self,
+        interpreter: Interpreter,
+        op: memref.DimOp,
+        args: PythonValues,
+    ) -> PythonValues:
+        memref_value = cast(ShapedArray[Any], args[0])
+        dim = cast(builtin.IntegerAttr, args[1]).value.data
+
+        assert isinstance(memref_value, ShapedArray)
+
+        return (
+            scalar_attr(
+                memref_value.shape[dim], op.result.type, interpreter.index_bitwidth
+            ),
+        )
+
     @impl(memref.GetGlobalOp)
     def run_get_global(
         self, interpreter: Interpreter, op: memref.GetGlobalOp, args: PythonValues
