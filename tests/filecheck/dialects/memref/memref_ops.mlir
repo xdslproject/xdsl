@@ -58,6 +58,9 @@ builtin.module {
     %20 = arith.constant 2 : index
     %dyn19 = "memref.cast"(%19) : (memref<20xindex>) -> memref<?xindex>
     %21 = memref.expand_shape %dyn19 [[0, 1]] output_shape [%20, 10] : memref<?xindex> into memref<?x10xindex>
+    %unit = "test.op"() : () -> memref<1x1xindex>
+    %collapsed_rank0 = memref.collapse_shape %unit [] : memref<1x1xindex> into memref<index>
+    %expanded_rank0 = memref.expand_shape %collapsed_rank0 [] output_shape [1, 1] : memref<index> into memref<1x1xindex>
     %22 = memref.reinterpret_cast %5 to offset: [0], sizes: [5, 4], strides: [1, 1] : memref<10x2xindex> to memref<5x4xindex>
     %23 = memref.assume_alignment %5, 16 : memref<10x2xindex>
     memref.dealloc %2 : memref<1xindex>
@@ -142,6 +145,9 @@ builtin.module {
 // CHECK-NEXT:    %{{.*}} = "memref.cast"(%{{.*}}) : (memref<20xindex>) -> memref<?xindex>
 // CHECK-NEXT:    %{{.*}} = memref.expand_shape %{{\S*}}
 // CHECK-SAME{LITERAL}: [[0 : i64, 1 : i64]] output_shape [%20, 10] : memref<?xindex> into memref<?x10xindex>
+// CHECK-NEXT:     %{{.*}} = "test.op"() : () -> memref<1x1xindex>
+// CHECK-NEXT:     %{{.*}} = memref.collapse_shape %{{.*}} [] : memref<1x1xindex> into memref<index>
+// CHECK-NEXT:     %{{.*}} = memref.expand_shape %{{.*}} [] output_shape [1, 1] : memref<index> into memref<1x1xindex>
 // CHECK-NEXT:     %{{.*}} = memref.reinterpret_cast %5 to offset: [0], sizes: [5, 4], strides: [1, 1] : memref<10x2xindex> to memref<5x4xindex>
 // CHECK-NEXT:     %{{.*}} = memref.assume_alignment %{{.*}}, 16 : memref<10x2xindex>
 // CHECK-NEXT:     memref.dealloc %{{.*}} : memref<1xindex>
