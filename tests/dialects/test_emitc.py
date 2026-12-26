@@ -5,6 +5,7 @@ from xdsl.dialects.builtin import (
     FloatAttr,
     IntegerAttr,
     StringAttr,
+    UnitAttr,
     f32,
     i32,
     i64,
@@ -16,6 +17,7 @@ from xdsl.dialects.emitc import (
     EmitC_CallOpaqueOp,
     EmitC_ConstantOp,
     EmitC_DereferenceOp,
+    EmitC_IncludeOp,
     EmitC_LiteralOp,
     EmitC_LoadOp,
     EmitC_LValueType,
@@ -26,6 +28,8 @@ from xdsl.dialects.emitc import (
     EmitC_SignedSizeT,
     EmitC_SizeT,
     EmitC_VariableOp,
+    EmitC_VerbatimOp,
+    parse_format_string,
     verify_initialization_attribute,
 )
 from xdsl.ir import Attribute
@@ -160,6 +164,22 @@ def test_dereference_op_init():
     assert op.result.type == EmitC_LValueType(i32)
 
 
+def test_include_op_init():
+    op = EmitC_IncludeOp("test.h")
+
+    op.verify()
+    assert op.include == StringAttr("test.h")
+    assert op.is_standard_include is None
+
+
+def test_include_op_init_standard():
+    op = EmitC_IncludeOp(StringAttr("test.h"), is_standard_include=True)
+
+    op.verify()
+    assert op.include == StringAttr("test.h")
+    assert op.is_standard_include == UnitAttr()
+
+
 def test_literal_op_init():
     op = EmitC_LiteralOp("M_PI", f32)
 
@@ -210,3 +230,44 @@ def test_variable_op_opaque_init():
     op.verify()
     assert op.value == value
     assert op.result.type == result_type
+
+
+def test_verbatim_op_init():
+    op = EmitC_VerbatimOp("typedef float f32;")
+
+    op.verify()
+    assert op.value == StringAttr("typedef float f32;")
+    assert not op.fmt_args
+
+
+def test_verbatim_op_init_with_args():
+    lhs = create_ssa_value(EmitC_PointerType(i32))
+    rhs = create_ssa_value(EmitC_LValueType(i32))
+    op = EmitC_VerbatimOp("{} + {};", [lhs, rhs])
+
+    op.verify()
+    assert op.value == StringAttr("{} + {};")
+    assert tuple(op.fmt_args) == (lhs, rhs)
+
+
+def test_parse_format_string():
+    assert parse_format_string("{} {{ {", False) == ["{} {{ {"]
+
+    assert parse_format_string("{} + {}; {{ }", True) == [
+        None,
+        " + ",
+        None,
+        "; ",
+        "{",
+        " }",
+    ]
+
+
+def test_parse_format_string_unescaped_brace():
+    with pytest.raises(ValueError, match=r"expected '\}' after unescaped '\{'$"):
+        parse_format_string("{ ", True)
+
+    with pytest.raises(
+        ValueError, match=r"expected '\}' after unescaped '\{' at end of string"
+    ):
+        parse_format_string("{} {", True)

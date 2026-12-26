@@ -12,7 +12,13 @@ from typing_extensions import deprecated
 
 from xdsl.context import Context
 from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface
-from xdsl.dialects.builtin import DictionaryAttr, IndexType, LocationAttr, ModuleOp
+from xdsl.dialects.builtin import (
+    DictionaryAttr,
+    IndexType,
+    LocationAttr,
+    ModuleOp,
+    UnregisteredOp,
+)
 from xdsl.ir import (
     Attribute,
     AttributeCovT,
@@ -798,6 +804,12 @@ class Parser(AttrParser):
         ) is not None:
             # Custom operation format
             op_type = self._get_op_by_name(op_name.text)
+            if issubclass(op_type, UnregisteredOp):
+                self.raise_error(
+                    f"Operation {op_name.text} is not registered and cannot be parsed "
+                    "in custom format.",
+                    op_name.span,
+                )
             dialect_name = op_type.dialect_name()
             self._parser_state.dialect_stack.append(dialect_name)
             op = op_type.parse(self)

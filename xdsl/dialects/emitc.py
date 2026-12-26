@@ -9,7 +9,7 @@ See external [documentation](https://mlir.llvm.org/docs/Dialects/EmitC/).
 
 import abc
 from collections.abc import Iterable, Mapping, Sequence
-from typing import ClassVar, Generic, Literal
+from typing import ClassVar, Generic, Literal, Self
 
 from typing_extensions import TypeVar
 
@@ -30,6 +30,7 @@ from xdsl.dialects.builtin import (
     StringAttr,
     TensorType,
     TupleType,
+    UnitAttr,
     i1,
 )
 from xdsl.interfaces import HasFolderInterface
@@ -62,7 +63,7 @@ from xdsl.irdl import (
     var_operand_def,
     var_result_def,
 )
-from xdsl.parser import AttrParser
+from xdsl.parser import AttrParser, Parser
 from xdsl.printer import Printer
 from xdsl.traits import ConstantLike, MemoryWriteEffect, Pure
 from xdsl.utils.exceptions import VerifyException
@@ -282,6 +283,9 @@ class EmitCTypeConstraint(AttrConstraint):
 
         EmitCArrayElementTypeConstr.verify(attr, constraint_context)
 
+    def get_bases(self) -> set[type[Attribute]] | None:
+        return _EMIT_C_TYPE_BASES
+
     def mapping_type_vars(
         self, type_var_mapping: Mapping[TypeVar, AttrConstraint | IntConstraint]
     ) -> AttrConstraint:
@@ -322,6 +326,27 @@ class EmitC_PointerType(ParametrizedAttribute, TypeAttribute):
     def verify(self) -> None:
         if isinstance(self.pointee_type, EmitC_LValueType):
             raise VerifyException("pointers to lvalues are not allowed")
+
+
+_EMIT_C_TYPE_BASES: set[type[Attribute]] = {
+    IntegerType,
+    IndexType,
+    EmitC_OpaqueType,
+    Float16Type,
+    BFloat16Type,
+    Float32Type,
+    Float64Type,
+    EmitC_PtrDiffT,
+    EmitC_SignedSizeT,
+    EmitC_SizeT,
+    TensorType,
+    EmitC_ArrayType,
+    EmitC_PointerType,
+    TupleType,
+}
+"""
+The attribute classes that can satisfy `EmitCTypeConstraint`.
+"""
 
 
 class EmitC_BinaryOperation(IRDLOperation, abc.ABC):
@@ -812,6 +837,66 @@ class EmitC_DivOp(EmitC_BinaryOperation):
 
 
 @irdl_op_definition
+class EmitC_IncludeOp(IRDLOperation):
+    """
+    Include operation.
+
+    The `emitc.include` operation allows to define a source file inclusion via the
+    `#include` directive.
+
+    Example:
+
+    ```mlir
+    // Custom form defining the inclusion of `<myheader>`.
+    emitc.include <"myheader.h">
+
+    // Generic form of the same operation.
+    "emitc.include" (){include = "myheader.h", is_standard_include} : () -> ()
+
+    // Custom form defining the inclusion of `"myheader"`.
+    emitc.include "myheader.h"
+
+    // Generic form of the same operation.
+    "emitc.include" (){include = "myheader.h"} : () -> ()
+    ```
+    """
+
+    name = "emitc.include"
+
+    include = prop_def(StringAttr)
+    is_standard_include = opt_prop_def(UnitAttr)
+
+    def __init__(self, include: StringAttr | str, is_standard_include: bool = False):
+        if isinstance(include, str):
+            include = StringAttr(include)
+        super().__init__(
+            properties={
+                "include": include,
+                "is_standard_include": UnitAttr() if is_standard_include else None,
+            },
+        )
+
+    @classmethod
+    def parse(cls, parser: Parser) -> Self:
+        is_standard_include = parser.parse_optional_punctuation("<") is not None
+
+        include = parser.parse_str_literal()
+
+        if is_standard_include:
+            parser.parse_punctuation(">", " for standard include")
+
+        return cls(include, is_standard_include)
+
+    def print(self, printer: Printer) -> None:
+        printer.print_string(" ")
+        if self.is_standard_include is not None:
+            printer.print_string("<")
+        printer.print_string_literal(self.include.data)
+        if self.is_standard_include is not None:
+            printer.print_string(">")
+
+
+@irdl_op_definition
 class EmitC_LiteralOp(IRDLOperation):
     """
     Literal operation.
@@ -1169,6 +1254,125 @@ class EmitC_VariableOp(IRDLOperation):
         verify_initialization_attribute(self.result.type, self.value)
 
 
+def parse_format_string(to_parse: str, has_fmt_args: bool) -> list[str | None]:
+    """
+    Parse a format string and return a list of its parts.
+    A part is either a `str` that has to be printed as-is, or
+    `None` which requires printing the next operand of the VerbatimOp.
+    In the format string, all `{}` are replaced by `None`, except if the
+    `{` is escaped by `{{` - then it doesn't start a placeholder.
+    """
+    # If there are not operands, the format string is not interpreted.
+    if not has_fmt_args:
+        return [to_parse]
+
+    items: list[str | None] = []
+    while to_parse:
+        idx = to_parse.find("{")
+        if idx == -1:
+            # No '{'
+            items.append(to_parse)
+            break
+        if idx > 0:
+            # Take all chars excluding the '{'.
+            items.append(to_parse[:idx])
+            to_parse = to_parse[idx:]
+            continue
+        if len(to_parse) < 2:
+            raise ValueError("expected '}' after unescaped '{' at end of string")
+        # to_parse contains at least two characters and starts with `{`.
+        next_char = to_parse[1]
+        if next_char == "{":
+            # Double '{{' -> '{' (escaping).
+            items.append("{")
+        elif next_char == "}":
+            items.append(None)
+        else:
+            raise ValueError("expected '}' after unescaped '{'")
+        to_parse = to_parse[2:]
+
+    return items
+
+
+@irdl_op_definition
+class EmitC_VerbatimOp(IRDLOperation):
+    """
+    Verbatim operation.
+
+    The `emitc.verbatim` operation produces no results and the value is emitted as is
+    followed by a line break  ('\\n' character) during translation.
+
+    Note: Use with caution. This operation can have arbitrary effects on the
+    semantics of the emitted code. Use semantically more meaningful operations
+    whenever possible. Additionally this op is *NOT* intended to be used to
+    inject large snippets of code.
+
+    This operation can be used in situations where a more suitable operation is
+    not yet implemented in the dialect or where preprocessor directives
+    interfere with the structure of the code. One example of this is to declare
+    the linkage of external symbols to make the generated code usable in both C
+    and C++ contexts:
+
+    ```c++
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+
+    ...
+
+    #ifdef __cplusplus
+    }
+    #endif
+    ```
+
+    If the `emitc.verbatim` op has operands, then the `value` is interpreted as
+    format string, where `{}` is a placeholder for an operand in their order.
+    For example, `emitc.verbatim "#pragma my src={} dst={}" %src, %dest : i32, i32`
+    would be emitted as `#pragma my src=a dst=b` if `%src` became `a` and
+    `%dest` became `b` in the C code.
+    `{{` in the format string is interpreted as a single `{` and doesn't introduce
+    a placeholder.
+
+    Example:
+
+    ```mlir
+    emitc.verbatim "typedef float f32;"
+    emitc.verbatim "#pragma my var={} property" args %arg : f32
+    ```
+    ```c++
+    // Code emitted for the operation above.
+    typedef float f32;
+    #pragma my var=v1 property
+    ```
+    """
+
+    name = "emitc.verbatim"
+
+    value = prop_def(StringAttr)
+    fmt_args = var_operand_def(EmitCTypeConstr | EmitC_LValueType)
+
+    assembly_format = "$value (`args` $fmt_args^ `:` type($fmt_args))? attr-dict"
+
+    def __init__(
+        self,
+        value: StringAttr | str,
+        fmt_args: Sequence[SSAValue | Operation] = (),
+    ):
+        if isinstance(value, str):
+            value = StringAttr(value)
+        super().__init__(operands=[fmt_args], properties={"value": value})
+
+    def verify_(self) -> None:
+        try:
+            items = parse_format_string(self.value.data, bool(self.fmt_args))
+        except ValueError as e:
+            raise VerifyException(str(e)) from e
+        if items.count(None) != len(self.fmt_args):
+            raise VerifyException(
+                "requires operands for each placeholder in the format string"
+            )
+
+
 EmitC = Dialect(
     "emitc",
     [
@@ -1185,6 +1389,7 @@ EmitC = Dialect(
         EmitC_ConstantOp,
         EmitC_DereferenceOp,
         EmitC_DivOp,
+        EmitC_IncludeOp,
         EmitC_LiteralOp,
         EmitC_LoadOp,
         EmitC_LogicalAndOp,
@@ -1196,6 +1401,7 @@ EmitC = Dialect(
         EmitC_UnaryMinusOp,
         EmitC_UnaryPlusOp,
         EmitC_VariableOp,
+        EmitC_VerbatimOp,
     ],
     [
         EmitC_ArrayType,
