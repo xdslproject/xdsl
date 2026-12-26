@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Self, cast
 
-from typing_extensions import deprecated
+from typing_extensions import TypeVar, deprecated
 
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
@@ -84,6 +84,8 @@ from xdsl.traits import (
 from xdsl.utils.bitwise_casts import is_power_of_two
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
+
+_MemRefElementInvT = TypeVar("_MemRefElementInvT", bound=MemRefElementTypeInterface)
 
 
 def _verify_memref_alloc_alignment(alignment: IntegerAttr | None) -> None:
@@ -209,7 +211,7 @@ class AllocOp(IRDLOperation):
     @classmethod
     def get(
         cls,
-        return_type: Attribute,
+        return_type: MemRefElementTypeInterface,
         alignment: int | IntegerAttr | None = None,
         shape: Iterable[int | IntAttr] | None = None,
         dynamic_sizes: Sequence[OperandArg] | None = None,
@@ -390,7 +392,7 @@ class AllocaOp(IRDLOperation):
 
     @staticmethod
     def get(
-        return_type: Attribute,
+        return_type: MemRefElementTypeInterface,
         alignment: int | IntegerAttr | None = None,
         shape: Iterable[int | IntAttr] | None = None,
         dynamic_sizes: Sequence[OperandArg] | None = None,
@@ -838,13 +840,13 @@ class SubviewOp(IRDLOperation):
 
     @staticmethod
     def infer_result_type(
-        source_type: MemRefType[MemRefElementTypeInterface],
+        source_type: MemRefType[_MemRefElementInvT],
         offsets: Sequence[SSAValue | int],
         sizes: Sequence[SSAValue | int],
         strides: Sequence[SSAValue | int],
         *,
         reduce_rank: bool = False,
-    ) -> MemRefType[MemRefElementTypeInterface]:
+    ) -> MemRefType[_MemRefElementInvT]:
         """
         Infer the result type of a memref.subview from its source type and
         offsets/sizes/strides.

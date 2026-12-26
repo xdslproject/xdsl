@@ -1,6 +1,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from typing_extensions import TypeVar
+
 from xdsl.context import Context
 from xdsl.dialects import (
     arith,
@@ -22,7 +24,6 @@ from xdsl.dialects.builtin import (
 )
 from xdsl.ir import (
     Attribute,
-    AttributeInvT,
     Block,
     BlockArgument,
     Operation,
@@ -30,7 +31,6 @@ from xdsl.ir import (
     Region,
     SSAValue,
 )
-from xdsl.irdl import BaseAttr
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
     GreedyRewritePatternApplier,
@@ -44,15 +44,24 @@ from xdsl.pattern_rewriter import (
 from xdsl.rewriter import InsertPoint
 from xdsl.utils.hints import isa
 
+_MemRefElementInvT = TypeVar("_MemRefElementInvT", bound=MemRefElementTypeInterface)
+
 
 def tensor_to_memref_type(
-    t: TensorType[AttributeInvT],
-) -> MemRefType[MemRefElementTypeInterface]:
+    t: TensorType[_MemRefElementInvT],
+) -> MemRefType[_MemRefElementInvT]:
     """Type conversion from tensor to memref."""
     element_type = t.get_element_type()
-    if not isa(element_type, MemRefElementTypeInterface):
-        raise ValueError(f"invalid memref element type: {element_type}")
     return MemRefType(element_type, t.get_shape())
+
+
+def _checked_tensor_to_memref_type(
+    t: TensorType[Attribute],
+) -> MemRefType:
+    """Convert a tensor type to a memref type, checking its element type."""
+    if not isa(t, TensorType[MemRefElementTypeInterface]):
+        raise ValueError(f"invalid memref element type: {t.get_element_type()}")
+    return tensor_to_memref_type(t)
 
 
 def to_buffer_op(op: SSAValue) -> bufferization.ToBufferOp:
@@ -87,7 +96,7 @@ class StencilTypeConversion(TypeConversionPattern):
     @attr_type_rewrite_pattern
     def convert_type(self, typ: stencil.FieldType[TensorType[Attribute]]) -> MemRefType:
         # todo should this convert to `memref` or `stencil.field<..xmemref<..>>`?
-        return tensor_to_memref_type(typ.get_element_type())
+        return _checked_tensor_to_memref_type(typ.get_element_type())
 
 
 @dataclass(frozen=True)
@@ -194,18 +203,13 @@ class ApplyOpBufferize(RewritePattern):
     @staticmethod
     def _get_empty_bufferized_region(args: Sequence[BlockArgument]) -> Region:
         """Helper function to create a new region with bufferized arg types."""
-        return Region(
-            Block(
-                arg_types=[
-                    (
-                        tensor_to_memref_type(arg.type)
-                        if BaseAttr(TensorType).verifies(arg.type)
-                        else arg.type
-                    )
-                    for arg in args
-                ]
-            )
-        )
+        arg_types: list[Attribute] = []
+        for arg in args:
+            if isa(arg.type, TensorType[Attribute]):
+                arg_types.append(_checked_tensor_to_memref_type(arg.type))
+            else:
+                arg_types.append(arg.type)
+        return Region(Block(arg_types=arg_types))
 
     @staticmethod
     def _inject_iter_arg_into_linalg_outs(
@@ -288,7 +292,7 @@ class AccessOpBufferize(RewritePattern):
     def match_and_rewrite(self, op: csl_stencil.AccessOp, rewriter: PatternRewriter, /):
         if not isa(op.result.type, TensorType[Attribute]):
             return
-        r_type = tensor_to_memref_type(op.result.type)
+        r_type = _checked_tensor_to_memref_type(op.result.type)
 
         # accesses to own data that (after bufferization) have the same input and output type can be safely folded away
         if op.op.type == r_type and all(o == 0 for o in op.offset):
@@ -346,23 +350,14 @@ class FuncOpBufferize(RewritePattern):
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: func.FuncOp, rewriter: PatternRewriter, /):
+        def convert_type(t: Attribute) -> Attribute:
+            if not isa(t, stencil.FieldType[TensorType[Attribute]]):
+                return t
+            return _checked_tensor_to_memref_type(t.get_element_type())
+
         function_type = FunctionType.from_lists(
-            [
-                (
-                    tensor_to_memref_type(t.get_element_type())
-                    if isa(t, stencil.FieldType[TensorType[Attribute]])
-                    else t
-                )
-                for t in op.function_type.inputs
-            ],
-            [
-                (
-                    tensor_to_memref_type(t.get_element_type())
-                    if isa(t, stencil.FieldType[TensorType[Attribute]])
-                    else t
-                )
-                for t in op.function_type.outputs
-            ],
+            [convert_type(t) for t in op.function_type.inputs],
+            [convert_type(t) for t in op.function_type.outputs],
         )
         if function_type == op.function_type:
             return

@@ -20,6 +20,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     ShapedType,
     Signedness,
@@ -238,13 +239,16 @@ class ConvertStencilFuncToModuleWrappedPattern(RewritePattern):
             if isa(arg.type, stencil.FieldType[TensorType[Attribute]]) or isa(
                 arg.type, MemRefType
             ):
-                arg_t = (
-                    csl_stencil_bufferize.tensor_to_memref_type(
-                        arg.type.get_element_type()
-                    )
-                    if isa(arg.type, stencil.FieldType[TensorType[Attribute]])
-                    else arg.type
-                )
+                if isa(arg.type, stencil.FieldType[TensorType[Attribute]]):
+                    tensor_type = arg.type.get_element_type()
+                    if not isa(tensor_type, TensorType[MemRefElementTypeInterface]):
+                        raise ValueError(
+                            f"invalid memref element type: {tensor_type.get_element_type()}"
+                        )
+                    arg_t = csl_stencil_bufferize.tensor_to_memref_type(tensor_type)
+                else:
+                    assert isa(arg.type, MemRefType)
+                    arg_t = arg.type
                 arg_ops.append(alloc := memref.AllocOp([], [], arg_t))
                 ptr_converts.append(
                     address := csl.AddressOfOp(

@@ -89,13 +89,17 @@ class LowerHaloExchangeToMpi(RewritePattern):
                     "them are not supported yet"
                 )
 
+        element_type = input_type.get_element_type()
+        if not isa(element_type, builtin.MemRefElementTypeInterface):
+            raise ValueError(f"invalid memref element type: {element_type}")
+
         rewriter.replace(
             op,
             list(
                 generate_mpi_calls_for(
                     op.input_stencil,
                     exchanges,
-                    input_type.get_element_type(),
+                    element_type,
                     op.strategy.comm_layout(),
                     emit_init=self.init,
                     emit_debug=self.debug_prints,
@@ -244,7 +248,7 @@ def _generate_dest_rank_computation(
 def generate_mpi_calls_for(
     source: SSAValue,
     exchanges: list[dmp.ExchangeDeclarationAttr],
-    dtype: Attribute,
+    dtype: builtin.MemRefElementTypeInterface,
     grid: dmp.RankTopoAttr,
     emit_init: bool = True,
     emit_debug: bool = False,
@@ -399,6 +403,8 @@ def generate_memcpy(
     """
     field_type = cast(stencil.FieldType[Attribute], field.type)
     assert isinstance(field_type.bounds, stencil.StencilBoundsAttr)
+    if not isa(field_type, stencil.FieldType[builtin.MemRefElementTypeInterface]):
+        raise ValueError(f"invalid memref element type: {field_type.element_type}")
     memref_type = StencilToMemRefType(field_type)
 
     uc = builtin.UnrealizedConversionCastOp.get([field], result_type=[memref_type])

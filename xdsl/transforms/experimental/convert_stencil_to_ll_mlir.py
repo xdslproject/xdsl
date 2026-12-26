@@ -3,6 +3,8 @@ from itertools import product
 from typing import cast
 from warnings import warn
 
+from typing_extensions import TypeVar
+
 from xdsl.context import Context
 from xdsl.dialects import arith, builtin, memref, scf
 from xdsl.dialects.builtin import (
@@ -58,24 +60,28 @@ from xdsl.utils.hints import isa
 
 # TODO docstrings and comments
 
+_StencilToMemRefElementT = TypeVar(
+    "_StencilToMemRefElementT", bound=MemRefElementTypeInterface
+)
+
 
 def StencilToMemRefType(
-    input_type: StencilType[Attribute],
-) -> MemRefType[MemRefElementTypeInterface]:
-    element_type = input_type.element_type
-    if not isa(element_type, MemRefElementTypeInterface):
-        raise ValueError(f"invalid memref element type: {element_type}")
-    return MemRefType(element_type, input_type.get_shape())
+    input_type: StencilType[_StencilToMemRefElementT],
+) -> MemRefType[_StencilToMemRefElementT]:
+    return MemRefType(input_type.element_type, input_type.get_shape())
 
 
 @dataclass
 class CastOpToMemRef(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: CastOp, rewriter: PatternRewriter, /):
-        assert isa(op.result.type, FieldType[Attribute])
-        assert isinstance(op.result.type.bounds, StencilBoundsAttr)
+        field_type = op.result.type
+        assert isa(field_type, FieldType[Attribute])
+        assert isinstance(field_type.bounds, StencilBoundsAttr)
+        if not isa(field_type, FieldType[MemRefElementTypeInterface]):
+            raise ValueError(f"invalid memref element type: {field_type.element_type}")
 
-        result_type = StencilToMemRefType(op.result.type)
+        result_type = StencilToMemRefType(field_type)
 
         cast = memref.CastOp.get(op.field, result_type)
 
@@ -118,6 +124,8 @@ def _field_subview(
     """
     field_type = field.type
     assert isa(field_type.bounds, StencilBoundsAttr)
+    if not isa(field_type, FieldType[MemRefElementTypeInterface]):
+        raise ValueError(f"invalid memref element type: {field_type.element_type}")
     return memref.SubviewOp.from_static_parameters(
         field,
         StencilToMemRefType(field_type),
@@ -346,6 +354,8 @@ class BufferOpToMemRef(RewritePattern):
         last_op = block.last_op
         assert last_op is not None
 
+        if not isa(temp_t, TempType[MemRefElementTypeInterface]):
+            raise ValueError(f"invalid memref element type: {temp_t.element_type}")
         alloc = memref.AllocOp.get(temp_t.get_element_type(), shape=temp_t.get_shape())
         alloc_type = alloc.memref.type
         assert isa(alloc_type, MemRefType)
@@ -388,9 +398,10 @@ def field_subview(field: SSAValue[FieldType[Attribute]]):
 class AllocOpToMemRef(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: AllocOp, rewriter: PatternRewriter, /):
-        alloc = memref.AllocOp(
-            [], [], StencilToMemRefType(cast(StencilType[Attribute], op.field.type))
-        )
+        field_type = cast(StencilType[Attribute], op.field.type)
+        if not isa(field_type, FieldType[MemRefElementTypeInterface]):
+            raise ValueError(f"invalid memref element type: {field_type.element_type}")
+        alloc = memref.AllocOp([], [], StencilToMemRefType(field_type))
         rewriter.replace(op, alloc)
 
 
@@ -578,9 +589,12 @@ class StencilStoreToSubview(RewritePattern):
 class TrivialExternalLoadOpCleanup(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ExternalLoadOp, rewriter: PatternRewriter, /):
-        assert isa(op.result.type, FieldType[Attribute])
+        result_type = op.result.type
+        assert isa(result_type, FieldType[Attribute])
+        if not isa(result_type, FieldType[MemRefElementTypeInterface]):
+            raise ValueError(f"invalid memref element type: {result_type.element_type}")
         rewriter.replace_value_with_new_type(
-            op.result, StencilToMemRefType(op.result.type)
+            op.result, StencilToMemRefType(result_type)
         )
 
         if op.field.type == op.result.type:
@@ -696,6 +710,12 @@ def return_target_analysis(
 class StencilTypeConversion(TypeConversionPattern):
     @attr_constr_rewrite_pattern(StencilTypeConstr)
     def convert_type(self, typ: StencilType[Attribute]) -> MemRefType:
+        if not isa(
+            typ,
+            FieldType[MemRefElementTypeInterface]
+            | TempType[MemRefElementTypeInterface],
+        ):
+            raise ValueError(f"invalid memref element type: {typ.element_type}")
         return StencilToMemRefType(typ)
 
 
