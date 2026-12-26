@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Literal, NamedTuple, overload
 
 from xdsl import traits
-from xdsl.dialects.builtin import StringAttr, SymbolRefAttr
+from xdsl.dialects.builtin import StringAttr, SymbolRefAttr, UnregisteredOp
 from xdsl.ir import Operation, Region
 from xdsl.rewriter import InsertPoint
 from xdsl.utils.str_enum import StrEnum
@@ -45,6 +45,11 @@ class SymbolUse(NamedTuple):
     """The operation that this access is held by."""
     symbol_ref: SymbolRefAttr
     """The symbol reference that this use represents."""
+
+
+def _is_potentially_unknown_symbol_table(op: Operation) -> bool:
+    """Return whether an unregistered operation may be a symbol table."""
+    return isinstance(op, UnregisteredOp) and len(op.regions) == 1
 
 
 def get_name_if_symbol(op: Operation) -> StringAttr | None:
@@ -180,6 +185,8 @@ class SymbolTable:
         """
         op: Operation | None = from_op
         while op is not None:
+            if _is_potentially_unknown_symbol_table(op):
+                return None
             if op.has_trait(traits.SymbolTable, value_if_unregistered=False):
                 return op
             op = op.parent_op()

@@ -1,6 +1,12 @@
 import pytest
 
-from xdsl.dialects.builtin import IntegerAttr, ModuleOp, StringAttr, SymbolRefAttr
+from xdsl.dialects.builtin import (
+    IntegerAttr,
+    ModuleOp,
+    StringAttr,
+    SymbolRefAttr,
+    UnregisteredOp,
+)
 from xdsl.dialects.test import TestOp, TestSymbolOp
 from xdsl.ir import Block, Region
 from xdsl.utils.symbol_table import (
@@ -302,6 +308,33 @@ def test_symbol_table_walk_symbol_tables():
     # This will raise NotImplementedError until implemented
     with pytest.raises(NotImplementedError):
         list(SymbolTable.walk_symbol_tables(test_op, True))
+
+
+@pytest.mark.parametrize("start_at_unknown", [True, False])
+def test_get_nearest_symbol_table_unknown(start_at_unknown: bool):
+    """Test that lookup stops at a potentially unknown symbol table."""
+    leaf = TestOp()
+    unknown = UnregisteredOp.with_name("demo.unknown").create(
+        regions=[Region(Block([leaf]))]
+    )
+    outer = ModuleOp([unknown])
+
+    assert unknown.parent_op() is outer
+
+    start = unknown if start_at_unknown else leaf
+
+    assert SymbolTable.get_nearest_symbol_table(start) is None
+
+
+@pytest.mark.parametrize("num_regions", [0, 2])
+def test_get_nearest_symbol_table_unknown_non_single_region(num_regions: int):
+    """Test that unknown operations without exactly one region are skipped."""
+    unknown = UnregisteredOp.with_name("demo.unknown").create(
+        regions=[Region(Block()) for _ in range(num_regions)]
+    )
+    outer = ModuleOp([unknown])
+
+    assert SymbolTable.get_nearest_symbol_table(unknown) is outer
 
 
 def test_symbol_table_lookup_symbol_in():
