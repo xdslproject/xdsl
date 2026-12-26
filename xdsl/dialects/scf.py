@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import ClassVar, Self
 
 from xdsl.dialects.builtin import (
@@ -20,6 +20,7 @@ from xdsl.interfaces import LoopLikeOpInterface
 from xdsl.ir import (
     Attribute,
     Block,
+    BlockArgument,
     Dialect,
     OperandArg,
     Operation,
@@ -42,8 +43,9 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import Parser, UnresolvedOperand
-from xdsl.pattern_rewriter import RewritePattern
+from xdsl.pattern_rewriter import PatternRewriter, RewritePattern
 from xdsl.printer import Printer
+from xdsl.rewriter import InsertPoint
 from xdsl.traits import (
     HasCanonicalizationPatternsTrait,
     HasParent,
@@ -423,6 +425,49 @@ class ForOp(IRDLOperation, LoopLikeOpInterface):
 
     def get_loop_regions(self) -> Sequence[Region]:
         return (self.body,)
+
+    def replace_with_additional_yields(
+        self,
+        rewriter: PatternRewriter,
+        new_init_operands: Sequence[SSAValue],
+        replace_init_operand_uses_in_loop: bool,
+        new_yield_values_fn: Callable[[Sequence[BlockArgument]], Sequence[SSAValue]],
+    ) -> ForOp:
+        body = rewriter.move_region_contents_to_new_regions(self.body)
+        block = body.block
+        new_iter_args = tuple(
+            rewriter.insert_block_argument(block, len(block.args), operand.type)
+            for operand in new_init_operands
+        )
+
+        # Generate the new yield values and append them to the scf.yield operation.
+        yield_op = block.last_op
+        assert isinstance(yield_op, YieldOp)
+        new_yield_values = new_yield_values_fn(new_iter_args)
+        assert len(new_yield_values) == len(new_init_operands), (
+            "expected as many new yield values as new init operands"
+        )
+        rewriter.replace(yield_op, YieldOp(*yield_op.arguments, *new_yield_values))
+
+        new_loop = ForOp(
+            self.lb, self.ub, self.step, (*self.iter_args, *new_init_operands), body
+        )
+        new_loop.attributes.update(self.attributes)
+        rewriter.insert(new_loop, InsertPoint.before(self))
+
+        if replace_init_operand_uses_in_loop:
+            for operand, iter_arg in zip(new_init_operands, new_iter_args):
+                rewriter.replace_uses_with_if(
+                    operand,
+                    iter_arg,
+                    lambda use: (
+                        use.operation is not new_loop
+                        and new_loop.is_ancestor(use.operation)
+                    ),
+                )
+
+        rewriter.replace(self, (), new_loop.res[: len(self.res)])
+        return new_loop
 
     def verify_(self):
         # body block verification
