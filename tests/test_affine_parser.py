@@ -14,20 +14,20 @@ from xdsl.utils.mlir_lexer import MLIRLexer
         # Just SSA dims
         (
             "[%i0, %i1]",
-            AffineMap.from_callable(lambda s0, s1: (s0, s1), dim_symbol_split=(0, 2)),
+            AffineMap.from_callable(lambda d0, d1: (d0, d1), dim_symbol_split=(2, 0)),
             ("%i0", "%i1"),
         ),
         # SSA dim & constant
         (
             "[%i0, 7]",
-            AffineMap.from_callable(lambda s0: (s0, 7), dim_symbol_split=(0, 1)),
+            AffineMap.from_callable(lambda d0: (d0, 7), dim_symbol_split=(1, 0)),
             ("%i0",),
         ),
         # SSA dims + const sums
         (
             "[%i0 + 3, %i1 + 7]",
             AffineMap.from_callable(
-                lambda s0, s1: (s0 + 3, s1 + 7), dim_symbol_split=(0, 2)
+                lambda d0, d1: (d0 + 3, d1 + 7), dim_symbol_split=(2, 0)
             ),
             ("%i0", "%i1"),
         ),
@@ -35,7 +35,7 @@ from xdsl.utils.mlir_lexer import MLIRLexer
         (
             "[%i0, %i1 + 7]",
             AffineMap.from_callable(
-                lambda s0, s1: (s0, s1 + 7), dim_symbol_split=(0, 2)
+                lambda d0, d1: (d0, d1 + 7), dim_symbol_split=(2, 0)
             ),
             ("%i0", "%i1"),
         ),
@@ -43,7 +43,7 @@ from xdsl.utils.mlir_lexer import MLIRLexer
         (
             "[3 + %i1, %i1 + 7]",
             AffineMap.from_callable(
-                lambda s0: (3 + s0, s0 + 7), dim_symbol_split=(0, 1)
+                lambda d0: (3 + d0, d0 + 7), dim_symbol_split=(1, 0)
             ),
             ("%i1",),
         ),
@@ -51,9 +51,22 @@ from xdsl.utils.mlir_lexer import MLIRLexer
         (
             "[3 + %i0 * 7 + %i1, 7]",
             AffineMap.from_callable(
-                lambda s0, s1: (3 + s0 * 7 + s1, 7), dim_symbol_split=(0, 2)
+                lambda d0, d1: (3 + d0 * 7 + d1, 7), dim_symbol_split=(2, 0)
             ),
             ("%i0", "%i1"),
+        ),
+        # A symbol operand is wrapped in `symbol(...)` and follows the dims
+        (
+            "[%i0 + symbol(%n)]",
+            AffineMap.from_callable(lambda d0, s0: (d0 + s0,), dim_symbol_split=(1, 1)),
+            ("%i0", "%n"),
+        ),
+        (
+            "[symbol(%n) + %i0, %i1]",
+            AffineMap.from_callable(
+                lambda d0, d1, s0: (s0 + d0, d1), dim_symbol_split=(2, 1)
+            ),
+            ("%i0", "%i1", "%n"),
         ),
     ],
 )
