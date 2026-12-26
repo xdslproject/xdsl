@@ -49,6 +49,48 @@ def test_walk_symbol_table():
     assert len(unique_sym_names) == len(sym_names)
 
 
+def test_symbol_table_init_no_regions():
+    """Test that a symbol table requires a region."""
+    module = ModuleOp.create(regions=[])
+
+    with pytest.raises(
+        AssertionError, match="Expected operation to have a single region"
+    ):
+        SymbolTable(module)
+
+
+def test_symbol_table_init_no_blocks():
+    """Test that a symbol table requires a block."""
+    module = ModuleOp.create(regions=[Region()])
+
+    with pytest.raises(
+        AssertionError, match="Expected operation to have a single block"
+    ):
+        SymbolTable(module)
+
+
+def test_symbol_table_init_multiple_blocks():
+    """Test that a symbol table requires exactly one block."""
+    module = ModuleOp([])
+    module.body.add_block(Block())
+
+    with pytest.raises(
+        AssertionError, match="Expected operation to have a single block"
+    ):
+        SymbolTable(module)
+
+
+def test_symbol_table_init_multiple_regions():
+    """Test that a symbol table requires exactly one region."""
+    module = ModuleOp([])
+    module.add_region(Region(Block()))
+
+    with pytest.raises(
+        AssertionError, match="Expected operation to have a single region"
+    ):
+        SymbolTable(module)
+
+
 def test_symbol_table_init():
     op_a = TestSymbolOp(properties={"sym_name": StringAttr("a")})
     op_b = TestSymbolOp(properties={"sym_name": StringAttr("b")})
