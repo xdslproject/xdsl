@@ -3,12 +3,14 @@ Test the usage of scf dialect.
 """
 
 import re
+from collections.abc import Sequence
 from typing import cast
 
 import pytest
 
 from xdsl.builder import Builder
-from xdsl.dialects.arith import ConstantOp
+from xdsl.context import Context
+from xdsl.dialects.arith import AddiOp, ConstantOp
 from xdsl.dialects.builtin import IndexType, ModuleOp, i32, i64
 from xdsl.dialects.scf import (
     ForOp,
@@ -16,11 +18,15 @@ from xdsl.dialects.scf import (
     ParallelOp,
     ReduceOp,
     ReduceReturnOp,
+    Scf,
     WhileOp,
     YieldOp,
 )
-from xdsl.dialects.test import TestTermOp
-from xdsl.ir import Block, BlockArgument, Region
+from xdsl.dialects.test import Test, TestTermOp
+from xdsl.ir import Block, BlockArgument, Region, SSAValue
+from xdsl.parser import Parser
+from xdsl.pattern_rewriter import PatternRewriter
+from xdsl.rewriter import InsertPoint
 from xdsl.utils.exceptions import DiagnosticException, VerifyException
 
 
@@ -435,3 +441,132 @@ def test_while():
     )
     assert (len(while_loop.results)) == 2
     assert (len(while_loop.operands)) == 2
+
+
+def _parse_module(program: str) -> ModuleOp:
+    ctx = Context()
+    ctx.load_dialect(Scf)
+    ctx.load_dialect(Test)
+    return Parser(ctx, program).parse_module()
+
+
+_FOR_LOOP = """
+%lb, %ub, %step, %init, %x = "test.op"() : () -> (index, index, index, i32, i32)
+%r = scf.for %i = %lb to %ub step %step iter_args(%acc = %init) -> (i32) {
+  %y = "test.op"(%acc, %x) : (i32, i32) -> i32
+  scf.yield %y : i32
+} {hello = "world"}
+"test.op"(%r) : (i32) -> ()
+"""
+
+
+@pytest.mark.parametrize(
+    "replace_uses, expected",
+    [
+        (
+            True,
+            """builtin.module {
+  %lb, %ub, %step, %init, %x = "test.op"() : () -> (index, index, index, i32, i32)
+  %r, %0 = scf.for %i = %lb to %ub step %step iter_args(%acc = %init, %x_1 = %x) -> (i32, i32) {
+    %y = "test.op"(%acc, %x_1) : (i32, i32) -> i32
+    scf.yield %y, %x_1 : i32, i32
+  } {hello = "world"}
+  "test.op"(%r) : (i32) -> ()
+}""",
+        ),
+        (
+            False,
+            """builtin.module {
+  %lb, %ub, %step, %init, %x = "test.op"() : () -> (index, index, index, i32, i32)
+  %r, %0 = scf.for %i = %lb to %ub step %step iter_args(%acc = %init, %1 = %x) -> (i32, i32) {
+    %y = "test.op"(%acc, %x) : (i32, i32) -> i32
+    scf.yield %y, %1 : i32, i32
+  } {hello = "world"}
+  "test.op"(%r) : (i32) -> ()
+}""",
+        ),
+    ],
+)
+def test_for_replace_with_additional_yields(replace_uses: bool, expected: str):
+    module = _parse_module(_FOR_LOOP)
+    loop = next(op for op in module.walk() if isinstance(op, ForOp))
+    y = loop.body.block.ops.first
+    assert y is not None
+    x_value = y.operands[1]
+    rewriter = PatternRewriter(loop)
+
+    new_loop = loop.replace_with_additional_yields(
+        rewriter,
+        [x_value],
+        replace_init_operand_uses_in_loop=replace_uses,
+        new_yield_values_fn=lambda new_iter_args: new_iter_args,
+    )
+
+    module.verify()
+    assert loop.parent is None
+    assert new_loop.parent_block() is module.body.block
+    assert str(module) == expected
+
+
+def test_for_replace_with_additional_yields_new_values():
+    module = _parse_module(_FOR_LOOP)
+    loop = next(op for op in module.walk() if isinstance(op, ForOp))
+    y = loop.body.block.ops.first
+    assert y is not None
+    x_value = y.operands[1]
+    rewriter = PatternRewriter(loop)
+
+    def new_yield_values_fn(
+        new_iter_args: Sequence[BlockArgument],
+    ) -> Sequence[SSAValue]:
+        (iter_arg,) = new_iter_args
+        add = AddiOp(iter_arg, iter_arg)
+        rewriter.insert(add, InsertPoint.at_start(iter_arg.block))
+        return add.results
+
+    loop.replace_with_additional_yields(
+        rewriter,
+        [x_value],
+        replace_init_operand_uses_in_loop=True,
+        new_yield_values_fn=new_yield_values_fn,
+    )
+
+    module.verify()
+    assert (
+        str(module)
+        == """builtin.module {
+  %lb, %ub, %step, %init, %x = "test.op"() : () -> (index, index, index, i32, i32)
+  %r, %0 = scf.for %i = %lb to %ub step %step iter_args(%acc = %init, %x_1 = %x) -> (i32, i32) {
+    %1 = arith.addi %x_1, %x_1 : i32
+    %y = "test.op"(%acc, %x_1) : (i32, i32) -> i32
+    scf.yield %y, %1 : i32, i32
+  } {hello = "world"}
+  "test.op"(%r) : (i32) -> ()
+}"""
+    )
+
+
+def test_while_replace_with_additional_yields_unsupported():
+    module = _parse_module(
+        """
+%init = "test.op"() : () -> i32
+%r = scf.while (%a = %init) : (i32) -> i32 {
+  %c = "test.op"(%a) : (i32) -> i1
+  scf.condition(%c) %a : i32
+} do {
+^bb0(%b: i32):
+  scf.yield %b : i32
+}
+"""
+    )
+    loop = next(op for op in module.walk() if isinstance(op, WhileOp))
+    rewriter = PatternRewriter(loop)
+    assert (
+        loop.replace_with_additional_yields(
+            rewriter,
+            [],
+            replace_init_operand_uses_in_loop=False,
+            new_yield_values_fn=lambda _: (),
+        )
+        is None
+    )
