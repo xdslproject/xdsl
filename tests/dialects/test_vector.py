@@ -11,6 +11,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntAttr,
     IntegerAttr,
+    MemRefElementTypeInterface,
     MemRefType,
     TensorType,
     VectorType,
@@ -40,7 +41,7 @@ from xdsl.utils.test_value import create_ssa_value
 
 
 def get_MemRef_SSAVal(
-    referenced_type: Attribute, shape: list[int | IntAttr]
+    referenced_type: MemRefElementTypeInterface, shape: list[int | IntAttr]
 ) -> SSAValue:
     memref_type = MemRefType(referenced_type, shape)
     return create_ssa_value(memref_type)

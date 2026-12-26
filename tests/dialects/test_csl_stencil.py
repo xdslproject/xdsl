@@ -16,7 +16,8 @@ from xdsl.utils.test_value import create_ssa_value
 def test_access_patterns():
     temp_t = TempType(IntAttr(5), f32)
     temp = create_ssa_value(temp_t)
-    mref = create_ssa_value(mref_t := MemRefType(tens_t := TensorType(f32, (5,)), (4,)))
+    tens_t = TensorType(f32, (5,))
+    mref = create_ssa_value(mref_t := MemRefType(f32, (4, 5)))
 
     @Builder.implicit_region((mref_t, temp_t))
     def region0(args: tuple[SSAValue, ...]):

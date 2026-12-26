@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Self, cast
 
-from typing_extensions import deprecated
+from typing_extensions import TypeVar, deprecated
 
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
@@ -20,6 +20,7 @@ from xdsl.dialects.builtin import (
     IntAttr,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefLayoutAttr,
     MemRefType,
     NoneAttr,
@@ -45,7 +46,6 @@ from xdsl.dialects.utils.reshape_ops_utils import (
 )
 from xdsl.ir import Attribute, Dialect, OperandArg, SSAValue
 from xdsl.irdl import (
-    AnyAttr,
     AttrSizedOperandSegments,
     IRDLOperation,
     ParsePropInAttrDict,
@@ -85,6 +85,8 @@ from xdsl.utils.bitwise_casts import is_power_of_two
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
+_MemRefElementInvT = TypeVar("_MemRefElementInvT", bound=MemRefElementTypeInterface)
+
 
 def _verify_memref_alloc_alignment(alignment: IntegerAttr | None) -> None:
     if alignment is None:
@@ -100,7 +102,7 @@ def _verify_memref_alloc_alignment(alignment: IntegerAttr | None) -> None:
 class LoadOp(IRDLOperation):
     name = "memref.load"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     nontemporal = opt_prop_def(BoolAttr, default_value=BoolAttr.from_bool(False))
 
@@ -135,7 +137,7 @@ class LoadOp(IRDLOperation):
 
 @irdl_op_definition
 class StoreOp(IRDLOperation):
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     name = "memref.store"
 
@@ -209,7 +211,7 @@ class AllocOp(IRDLOperation):
     @classmethod
     def get(
         cls,
-        return_type: Attribute,
+        return_type: MemRefElementTypeInterface,
         alignment: int | IntegerAttr | None = None,
         shape: Iterable[int | IntAttr] | None = None,
         dynamic_sizes: Sequence[OperandArg] | None = None,
@@ -387,7 +389,7 @@ class AllocaOp(IRDLOperation):
 
     @staticmethod
     def get(
-        return_type: Attribute,
+        return_type: MemRefElementTypeInterface,
         alignment: int | IntegerAttr | None = None,
         shape: Iterable[int | IntAttr] | None = None,
         dynamic_sizes: Sequence[OperandArg] | None = None,
@@ -832,13 +834,13 @@ class SubviewOp(IRDLOperation):
 
     @staticmethod
     def infer_result_type(
-        source_type: MemRefType[Attribute],
+        source_type: MemRefType[_MemRefElementInvT],
         offsets: Sequence[SSAValue | int],
         sizes: Sequence[SSAValue | int],
         strides: Sequence[SSAValue | int],
         *,
         reduce_rank: bool = False,
-    ) -> MemRefType[Attribute]:
+    ) -> MemRefType[_MemRefElementInvT]:
         """
         Infer the result type of a memref.subview from its source type and
         offsets/sizes/strides.

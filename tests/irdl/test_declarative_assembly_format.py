@@ -22,6 +22,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     ModuleOp,
     StringAttr,
@@ -3933,7 +3934,7 @@ def test_default_attr_in_attr_dict(program: str, generic: str):
 class AllOfExtractorOp(IRDLOperation):
     name = "test.all_of_extractor"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
     lhs = operand_def(T & MemRefType.constr(T))
     rhs = operand_def(T)
 

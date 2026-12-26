@@ -9,6 +9,7 @@ from xdsl.dialects.builtin import (
     DenseArrayBase,
     IndexType,
     IntAttr,
+    MemRefElementTypeInterface,
     MemRefType,
     f64,
     i32,
@@ -847,15 +848,20 @@ class StencilStoreToSubview(RewritePattern):
 
         for store in stores:
             field = store.field
-            assert isa(field.type, FieldType[Attribute])
-            assert isa(field.type.bounds, StencilBoundsAttr)
+            field_type = field.type
+            assert isa(field_type, FieldType[Attribute])
+            assert isa(field_type.bounds, StencilBoundsAttr)
             temp = store.temp
             assert isa(temp.type, TempType[Attribute])
-            offsets = [i for i in -field.type.bounds.lb]
+            offsets = [i for i in -field_type.bounds.lb]
             sizes = [i for i in temp.type.get_shape()]
+            if not isa(field_type, FieldType[MemRefElementTypeInterface]):
+                raise ValueError(
+                    f"invalid memref element type: {field_type.element_type}"
+                )
             subview = memref.SubviewOp.from_static_parameters(
                 field,
-                StencilToMemRefType(field.type),
+                StencilToMemRefType(field_type),
                 offsets,
                 sizes,
                 [1] * len(sizes),

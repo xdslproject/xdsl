@@ -744,20 +744,20 @@ def test_same_operands_and_result_type_trait_for_result_element_type_of_shaped_t
             TensorType(test.TestType("foo"), [2, 3]),
         ),
         (
-            MemRefType(test.TestType("foo"), [2, 3]),
-            MemRefType(test.TestType("qux"), [2, 3]),
+            MemRefType(i32, [2, 3]),
+            MemRefType(i64, [2, 3]),
         ),
         (
-            MemRefType(test.TestType("foo"), [2, 3]),
-            MemRefType(test.TestType("foo"), [2, 4]),
+            MemRefType(i32, [2, 3]),
+            MemRefType(i32, [2, 4]),
         ),
         (
-            MemRefType(test.TestType("qux"), [2, 3]),
-            MemRefType(test.TestType("foo"), [2, 3]),
+            MemRefType(i64, [2, 3]),
+            MemRefType(i32, [2, 3]),
         ),
         (
-            MemRefType(test.TestType("foo"), [2, 4]),
-            MemRefType(test.TestType("foo"), [2, 3]),
+            MemRefType(i32, [2, 4]),
+            MemRefType(i32, [2, 3]),
         ),
     ],
 )

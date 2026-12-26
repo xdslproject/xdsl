@@ -24,7 +24,7 @@ from xdsl.dialects.builtin import (
     UnrealizedConversionCastOp,
     VectorType,
 )
-from xdsl.ir import Attribute, AttributeCovT, Operation
+from xdsl.ir import Attribute, Operation
 from xdsl.ir.affine import AffineMap
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
@@ -195,9 +195,7 @@ class StreamOpLowering(RewritePattern):
             rewriter.replace_value_with_new_type(arg, stream_type)
 
 
-def strides_for_affine_map(
-    affine_map: AffineMap, memref_type: MemRefType[AttributeCovT]
-) -> list[int]:
+def strides_for_affine_map(affine_map: AffineMap, memref_type: MemRefType) -> list[int]:
     """
     Given an iteration space represented as an affine map (for indexing) and a shape (for
     bounds), returns the corresponding iteration strides for each dimension.

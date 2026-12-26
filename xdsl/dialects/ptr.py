@@ -15,6 +15,7 @@ Current deviations:
 from xdsl.dialects.builtin import (
     IndexType,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     UnitAttr,
 )
@@ -35,7 +36,7 @@ from xdsl.traits import HasCanonicalizationPatternsTrait, Pure
 
 
 @irdl_attr_definition
-class PtrType(ParametrizedAttribute, TypeAttribute):
+class PtrType(ParametrizedAttribute, TypeAttribute, MemRefElementTypeInterface):
     name = "ptr_xdsl.ptr"
 
 

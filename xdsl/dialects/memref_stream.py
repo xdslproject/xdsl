@@ -22,6 +22,7 @@ from xdsl.dialects.builtin import (
     IntAttr,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     StringAttr,
 )
@@ -933,7 +934,7 @@ class YieldOp(AbstractYieldOperation[Attribute]):
 class FillOp(IRDLOperation):
     name = "memref_stream.fill"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     memref = operand_def(MemRefType.constr(T))
     value = operand_def(T)
