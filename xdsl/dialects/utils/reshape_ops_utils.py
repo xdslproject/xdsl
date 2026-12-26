@@ -94,8 +94,9 @@ def verify_reshape_like_types(
         )
 
     # Check that the total reassociation dimensions match the expanded type's rank.
+    # A rank-0 collapsed type has no groups, so as in MLIR there is nothing to match.
     total_reassociation_dims = sum(len(rm) for rm in reassociation)
-    if total_reassociation_dims != expanded_rank:
+    if collapsed_rank != 0 and total_reassociation_dims != expanded_rank:
         raise VerifyException(
             f"expected the total number of reassociation dimensions ({total_reassociation_dims}) "
             f"to equal the expanded type's rank ({expanded_rank})."
