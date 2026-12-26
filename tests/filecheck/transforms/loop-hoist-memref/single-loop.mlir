@@ -115,3 +115,36 @@ func.func public @foo(%arg0: memref<8xf64>, %arg1: memref<8xf64>, %arg2: memref<
 // CHECK-NEXT:      memref.store %3, %arg3[] : memref<f64>
 // CHECK-NEXT:      func.return %arg2 : memref<f64>
 // CHECK-NEXT:    }
+
+// -----
+
+// keep the existing iter_args and append the hoisted value
+func.func @f(%m: memref<4xi32>, %n: index) -> i32 {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %z = arith.constant 0 : i32
+  %one = arith.constant 1 : i32
+  %r = scf.for %i = %c0 to %n step %c1 iter_args(%acc = %z) -> (i32) {
+    %v = memref.load %m[%c0] : memref<4xi32>
+    %w = arith.addi %v, %one : i32
+    memref.store %w, %m[%c0] : memref<4xi32>
+    %s = arith.addi %acc, %v : i32
+    scf.yield %s : i32
+  }
+  func.return %r : i32
+}
+
+// CHECK:         func.func @f(%m: memref<4xi32>, %n: index) -> i32 {
+// CHECK-NEXT:      %c0 = arith.constant 0 : index
+// CHECK-NEXT:      %c1 = arith.constant 1 : index
+// CHECK-NEXT:      %z = arith.constant 0 : i32
+// CHECK-NEXT:      %one = arith.constant 1 : i32
+// CHECK-NEXT:      %v = memref.load %m[%c0] : memref<4xi32>
+// CHECK-NEXT:      %r, %0 = scf.for %i = %c0 to %n step %c1 iter_args(%acc = %z, %v_1 = %v) -> (i32, i32) {
+// CHECK-NEXT:        %w = arith.addi %v_1, %one : i32
+// CHECK-NEXT:        %s = arith.addi %acc, %v_1 : i32
+// CHECK-NEXT:        scf.yield %s, %w : i32, i32
+// CHECK-NEXT:      }
+// CHECK-NEXT:      memref.store %0, %m[%c0] : memref<4xi32>
+// CHECK-NEXT:      func.return %r : i32
+// CHECK-NEXT:    }
