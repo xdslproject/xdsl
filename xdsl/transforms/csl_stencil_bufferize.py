@@ -50,27 +50,14 @@ def tensor_to_memref_type(
     t: TensorType[_MemRefElementInvT],
 ) -> MemRefType[_MemRefElementInvT]:
     """Type conversion from tensor to memref."""
-    element_type = t.get_element_type()
-    return MemRefType(element_type, t.get_shape())
-
-
-def _checked_tensor_to_memref_type(
-    t: TensorType[Attribute],
-) -> MemRefType:
-    """Convert a tensor type to a memref type, checking its element type."""
-    if not isa(t, TensorType[MemRefElementTypeInterface]):
-        raise ValueError(f"invalid memref element type: {t.get_element_type()}")
-    return tensor_to_memref_type(t)
+    return MemRefType(t.get_element_type(), t.get_shape())
 
 
 def to_buffer_op(op: SSAValue) -> bufferization.ToBufferOp:
     """Creates a `bufferization.to_memref` operation."""
-    assert isa(op.type, TensorType)
-    element_type = op.type.get_element_type()
-    if not isa(element_type, MemRefElementTypeInterface):
-        raise ValueError(f"invalid memref element type: {element_type}")
+    assert isa(op.type, TensorType[MemRefElementTypeInterface])
     r_type = MemRefType(
-        element_type, op.type.get_shape()
+        op.type.get_element_type(), op.type.get_shape()
     )  # todo set strided+offset here?
     return bufferization.ToBufferOp(operands=[op], result_types=[r_type])
 
@@ -93,9 +80,11 @@ class StencilTypeConversion(TypeConversionPattern):
     """
 
     @attr_type_rewrite_pattern
-    def convert_type(self, typ: stencil.FieldType[TensorType[Attribute]]) -> MemRefType:
+    def convert_type(
+        self, typ: stencil.FieldType[TensorType[MemRefElementTypeInterface]]
+    ) -> MemRefType:
         # todo should this convert to `memref` or `stencil.field<..xmemref<..>>`?
-        return _checked_tensor_to_memref_type(typ.get_element_type())
+        return tensor_to_memref_type(typ.get_element_type())
 
 
 @dataclass(frozen=True)
@@ -121,7 +110,7 @@ class ApplyOpBufferize(RewritePattern):
             lambda use: use.operation != buf_iter_arg,
         )
         for arg in [*op.args_rchunk, *op.args_dexchng]:
-            if isa(arg.type, TensorType[Attribute]):
+            if isa(arg.type, TensorType[MemRefElementTypeInterface]):
                 to_memrefs.append(new_arg := to_buffer_op(arg))
                 buf_args.append(new_arg.memref)
             else:
@@ -151,7 +140,7 @@ class ApplyOpBufferize(RewritePattern):
             zip(op.receive_chunk.block.args, buf_apply_op.receive_chunk.block.args)
         ):
             # arg0 has special meaning and does not need a `to_tensor` op
-            if isinstance(old_arg.type, TensorType) and idx != 0:
+            if isa(old_arg.type, TensorType[MemRefElementTypeInterface]) and idx != 0:
                 rewriter.insert(
                     # ensure iter_arg is writable
                     t := to_tensor_op(arg, writable=idx == 2),
@@ -165,7 +154,7 @@ class ApplyOpBufferize(RewritePattern):
         for idx, (old_arg, arg) in enumerate(
             zip(op.done_exchange.block.args, buf_apply_op.done_exchange.block.args)
         ):
-            if isinstance(old_arg.type, TensorType):
+            if isa(old_arg.type, TensorType[MemRefElementTypeInterface]):
                 rewriter.insert(
                     # ensure iter_arg is writable
                     t := to_tensor_op(arg, writable=idx == 1),
@@ -176,7 +165,7 @@ class ApplyOpBufferize(RewritePattern):
                 done_exchange_arg_mapping.append(arg)
 
         typ = op.receive_chunk.block.args[0].type
-        assert isa(typ, TensorType[Attribute])
+        assert isa(typ, TensorType[MemRefElementTypeInterface])
         chunk_type = TensorType(typ.get_element_type(), typ.get_shape()[1:])
 
         # inline blocks from old into new regions
@@ -202,13 +191,18 @@ class ApplyOpBufferize(RewritePattern):
     @staticmethod
     def _get_empty_bufferized_region(args: Sequence[BlockArgument]) -> Region:
         """Helper function to create a new region with bufferized arg types."""
-        arg_types: list[Attribute] = []
-        for arg in args:
-            if isa(arg.type, TensorType[Attribute]):
-                arg_types.append(_checked_tensor_to_memref_type(arg.type))
-            else:
-                arg_types.append(arg.type)
-        return Region(Block(arg_types=arg_types))
+        return Region(
+            Block(
+                arg_types=[
+                    (
+                        tensor_to_memref_type(arg.type)
+                        if isa(arg.type, TensorType[MemRefElementTypeInterface])
+                        else arg.type
+                    )
+                    for arg in args
+                ]
+            )
+        )
 
     @staticmethod
     def _inject_iter_arg_into_linalg_outs(
@@ -266,7 +260,7 @@ class ApplyOpBufferize(RewritePattern):
 
         # this is the unbufferized `tensor<(neighbours)x(ZDim)x(type)>` value
         typ = op.receive_chunk.block.args[0].type
-        assert isa(typ, TensorType[Attribute])
+        assert isa(typ, TensorType[MemRefElementTypeInterface])
 
         return tensor.ExtractSliceOp(
             to_tensor.tensor,
@@ -289,9 +283,9 @@ class AccessOpBufferize(RewritePattern):
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: csl_stencil.AccessOp, rewriter: PatternRewriter, /):
-        if not isa(op.result.type, TensorType[Attribute]):
+        if not isa(op.result.type, TensorType[MemRefElementTypeInterface]):
             return
-        r_type = _checked_tensor_to_memref_type(op.result.type)
+        r_type = tensor_to_memref_type(op.result.type)
 
         # accesses to own data that (after bufferization) have the same input and output type can be safely folded away
         if op.op.type == r_type and all(o == 0 for o in op.offset):
@@ -329,7 +323,7 @@ class YieldOpBufferize(RewritePattern):
         to_memrefs: list[Operation] = []
         args: list[SSAValue] = []
         for arg in op.arguments:
-            if isa(arg.type, TensorType[Attribute]):
+            if isa(arg.type, TensorType[MemRefElementTypeInterface]):
                 to_memrefs.append(new_arg := to_buffer_op(arg))
                 args.append(new_arg.memref)
             else:
@@ -349,14 +343,29 @@ class FuncOpBufferize(RewritePattern):
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: func.FuncOp, rewriter: PatternRewriter, /):
-        def convert_type(t: Attribute) -> Attribute:
-            if not isa(t, stencil.FieldType[TensorType[Attribute]]):
-                return t
-            return _checked_tensor_to_memref_type(t.get_element_type())
-
         function_type = FunctionType.from_lists(
-            [convert_type(t) for t in op.function_type.inputs],
-            [convert_type(t) for t in op.function_type.outputs],
+            [
+                (
+                    tensor_to_memref_type(t.get_element_type())
+                    if isa(
+                        t,
+                        stencil.FieldType[TensorType[MemRefElementTypeInterface]],
+                    )
+                    else t
+                )
+                for t in op.function_type.inputs
+            ],
+            [
+                (
+                    tensor_to_memref_type(t.get_element_type())
+                    if isa(
+                        t,
+                        stencil.FieldType[TensorType[MemRefElementTypeInterface]],
+                    )
+                    else t
+                )
+                for t in op.function_type.outputs
+            ],
         )
         if function_type == op.function_type:
             return
