@@ -129,6 +129,44 @@ def test_symbol_table_remove():
         table.remove(op_c)
 
 
+def test_symbol_table_remove_duplicate_names():
+    """Removing an unmapped duplicate preserves the mapped symbol."""
+    first = TestSymbolOp(properties={"sym_name": StringAttr("a")})
+    second = TestSymbolOp(properties={"sym_name": StringAttr("a")})
+
+    module = ModuleOp([first, second])
+    table = SymbolTable(module)
+
+    current = table.lookup("a")
+    assert current is first or current is second
+
+    duplicate = second if current is first else first
+    table.remove(duplicate)
+
+    assert table.lookup("a") is current
+
+
+def test_symbol_table_remove_wrong_parent():
+    """Test that a symbol from another table cannot be removed."""
+    first = TestSymbolOp(properties={"sym_name": StringAttr("a")})
+    second = TestSymbolOp(properties={"sym_name": StringAttr("a")})
+
+    module_a = ModuleOp([first])
+    module_b = ModuleOp([second])
+
+    table_a = SymbolTable(module_a)
+
+    assert second.parent_op() is module_b
+
+    with pytest.raises(
+        ValueError,
+        match="Expected this operation to be inside of the operation with this SymbolTable",
+    ):
+        table_a.remove(second)
+
+    assert table_a.lookup("a") is first
+
+
 def test_symbol_table_erase():
     """Test SymbolTable.erase method."""
     op_a = TestSymbolOp(properties={"sym_name": StringAttr("a")})
