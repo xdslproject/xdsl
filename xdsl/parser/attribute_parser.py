@@ -1149,13 +1149,26 @@ class AttrParser(BaseParser):
                 parser.raise_error("Expected integer value", at_position=self.span)
             return int(self.value)
 
-        def to_float(self, parser: AttrParser) -> float:
+        def to_float(self, parser: AttrParser, type: AnyFloat | None = None) -> float:
             """
             Convert the element to a float value. Raises an error if the type
             is compatible.
+            If `type` is given, hexadecimal integer literals are interpreted as the
+            bit pattern of a float of that type, as in MLIR.
             """
             if isinstance(self.value, tuple):
                 parser.raise_error("No conversion from complex to float")
+            if (
+                type is not None
+                and isinstance(self.value, int)
+                and (hex_match := re.match(r"(-?)\s*0[xX]", self.span.text))
+            ):
+                if hex_match.group(1):
+                    parser.raise_error(
+                        "Hexadecimal float literal should not have a leading minus",
+                        at_position=self.span,
+                    )
+                return parser._float_from_hex_bits(self.value, type, self.span)
             return float(self.value)
 
         def to_complex(
@@ -1178,7 +1191,7 @@ class AttrParser(BaseParser):
             type: AnyFloat | IntegerType | IndexType | ComplexType,
         ):
             if isinstance(type, AnyFloat):
-                return self.to_float(parser)
+                return self.to_float(parser, type)
 
             match type:
                 case IntegerType():
@@ -1465,15 +1478,9 @@ class AttrParser(BaseParser):
         if isinstance(type, AnyFloat):
             if is_hexadecimal_token:
                 assert isinstance(value, int)
-                # Check that the encoded bits fit within the bit pattern of the float
-                if value.bit_length() > type.bitwidth:
-                    self.raise_error(
-                        "Hexadecimal float constant out of range for type",
-                        literal_span,
-                    )
-                # The compile time size is at least the bitwidth
-                raw = value.to_bytes(type.compile_time_size, "little")
-                return FloatAttr(next(type.iter_unpack(raw)), type)
+                return FloatAttr(
+                    self._float_from_hex_bits(value, type, literal_span), type
+                )
             return FloatAttr(float(value), type)
 
         if isa(type, IntegerType | IndexType):
@@ -1482,6 +1489,18 @@ class AttrParser(BaseParser):
             return IntegerAttr(value, type)
 
         self.raise_error("Invalid type given for integer or float attribute.")
+
+    def _float_from_hex_bits(self, value: int, type: AnyFloat, span: Span) -> float:
+        """
+        Interpret `value` as the bit pattern of a float of type `type`, as MLIR does
+        for hexadecimal float literals such as `0x7FC00000 : f32`.
+        """
+        # Check that the encoded bits fit within the bit pattern of the float
+        if value.bit_length() > type.bitwidth:
+            self.raise_error("Hexadecimal float constant out of range for type", span)
+        # The compile time size is at least the bitwidth
+        raw = value.to_bytes(type.compile_time_size, "little")
+        return next(type.iter_unpack(raw))
 
     def try_parse_builtin_boolean_attr(
         self,
