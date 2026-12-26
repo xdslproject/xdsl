@@ -15,6 +15,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntAttr,
     IntegerAttr,
+    MemRefElementTypeInterface,
     MemRefType,
     StringAttr,
     SymbolRefAttr,
@@ -74,7 +75,7 @@ class AllocOp(IRDLOperation):
     def __init__(
         self,
         async_dependencies: Operation,
-        element_type: Attribute,
+        element_type: MemRefElementTypeInterface,
         shape: ArrayAttr[IntAttr],
     ):
         memref_type = MemRefType(element_type, shape)

@@ -806,10 +806,14 @@ class ConstantsOp(IRDLOperation):
 
     is_const = opt_prop_def(builtin.UnitAttr)
 
-    def __init__(self, size: OperandArg, value: OperandArg):
+    def __init__(
+        self,
+        size: OperandArg,
+        value: SSAValue[IntegerType | Float32Type | Float16Type],
+    ):
         super().__init__(
             operands=[size, value],
-            result_types=[MemRefType(SSAValue.get(value).type, [-1])],
+            result_types=[MemRefType(value.type, [-1])],
         )
 
 

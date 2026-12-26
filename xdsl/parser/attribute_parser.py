@@ -36,6 +36,7 @@ from xdsl.dialects.builtin import (
     IntegerAttr,
     IntegerType,
     LocationAttr,
+    MemRefElementTypeInterface,
     MemRefLayoutAttr,
     MemRefType,
     NameLoc,
@@ -679,6 +680,8 @@ class AttrParser(BaseParser):
         self,
     ) -> MemRefType | UnrankedMemRefType:
         shape, type = self.parse_shape()
+        if not isa(type, MemRefElementTypeInterface):
+            self.raise_error(f"invalid memref element type: {type}")
 
         # Unranked case
         if shape is None:

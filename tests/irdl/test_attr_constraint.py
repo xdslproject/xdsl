@@ -15,6 +15,7 @@ from xdsl.dialects.builtin import (
     IntAttr,
     IntAttrConstraint,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     NoneType,
     Signedness,
@@ -301,7 +302,9 @@ def test_attr_set_constraint():
     ],
 )
 def test_tensor_to_memref(
-    input: TensorType | UnrankedTensorType, output: MemRefType | UnrankedMemRefType
+    input: TensorType[MemRefElementTypeInterface]
+    | UnrankedTensorType[MemRefElementTypeInterface],
+    output: MemRefType | UnrankedMemRefType,
 ):
     assert TensorFromMemRefConstraint.tensor_to_memref(input) == output  # pyright: ignore[reportDeprecated]
 
@@ -314,7 +317,9 @@ def test_tensor_to_memref(
     ],
 )
 def test_memref_to_tensor(
-    input: MemRefType | UnrankedMemRefType, output: TensorType | UnrankedTensorType
+    input: MemRefType | UnrankedMemRefType,
+    output: TensorType[MemRefElementTypeInterface]
+    | UnrankedTensorType[MemRefElementTypeInterface],
 ):
     assert TensorFromMemRefConstraint.memref_to_tensor(input) == output  # pyright: ignore[reportDeprecated]
 

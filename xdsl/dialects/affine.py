@@ -13,6 +13,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     ShapedType,
     StringAttr,
@@ -37,7 +38,6 @@ from xdsl.ir.affine import (
     AffineSymExpr,
 )
 from xdsl.irdl import (
-    AnyAttr,
     AttrSizedOperandSegments,
     IRDLOperation,
     VarConstraint,
@@ -625,7 +625,7 @@ def _map_or_identity_attr(
 class StoreOp(IRDLOperation):
     name = "affine.store"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     value = operand_def(T)
     memref = operand_def(MemRefType.constr(T))
@@ -674,7 +674,7 @@ class StoreOp(IRDLOperation):
 class LoadOp(IRDLOperation):
     name = "affine.load"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     memref = operand_def(MemRefType.constr(T))
     indices = var_operand_def(IndexType)
@@ -819,7 +819,7 @@ class VectorLoadOp(IRDLOperation):
 
     name = "affine.vector_load"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     memref = operand_def(MemRefType.constr(T))
     indices = var_operand_def(IndexType)
@@ -877,7 +877,7 @@ class VectorStoreOp(IRDLOperation):
 
     name = "affine.vector_store"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     value = operand_def(VectorType.constr(T))
     memref = operand_def(MemRefType.constr(T))
