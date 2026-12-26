@@ -1,5 +1,5 @@
 from xdsl.context import Context
-from xdsl.dialects import builtin, riscv, riscv_cf, riscv_scf
+from xdsl.dialects import builtin, riscv, riscv_cf, riscv_scf, rv32
 from xdsl.dialects.builtin import IntegerAttr
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
@@ -117,7 +117,8 @@ class LowerRiscvScfForPattern(RewritePattern):
                         f"addi lowering; got {step_attr.type}"
                     )
             case _:
-                add_op = riscv.ops.AddOp(iv, op.step, rd=iv_reg)
+                # TODO: this assumes rv32, generalise to rv64
+                add_op = rv32.AddOp(iv, op.step, rd=iv_reg)
 
         rewriter.replace(
             yield_op,

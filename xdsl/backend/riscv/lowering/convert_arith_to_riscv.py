@@ -237,8 +237,9 @@ class LowerBinaryFloatOp(RewritePattern):
         rewriter.replace(op, (lhs, rhs, new_op, cast))
 
 
-lower_arith_addi = LowerBinaryIntegerOp(arith.AddiOp, riscv.ops.AddOp)
-lower_arith_subi = LowerBinaryIntegerOp(arith.SubiOp, riscv.ops.SubOp)
+# TODO: this assumes rv32, generalise to rv64
+lower_arith_addi = LowerBinaryIntegerOp(arith.AddiOp, rv32.AddOp)
+lower_arith_subi = LowerBinaryIntegerOp(arith.SubiOp, rv32.SubOp)
 lower_arith_muli = LowerBinaryIntegerOp(arith.MuliOp, riscv.ops.MulOp)
 lower_arith_divui = LowerBinaryIntegerOp(arith.DivUIOp, riscv.ops.DivuOp)
 lower_arith_divsi = LowerBinaryIntegerOp(arith.DivSIOp, riscv.ops.DivOp)
@@ -303,48 +304,49 @@ class LowerArithCmpi(RewritePattern):
         lhs, rhs = cast_operands_to_regs(rewriter, op)
         cast_op_results(rewriter, op)
 
+        # TODO: this assumes rv32, generalise to rv64
         match op.predicate.value.data:
             # eq
             case 0:
-                xor_op = riscv.ops.XorOp(lhs, rhs)
+                xor_op = rv32.XorOp(lhs, rhs)
                 seqz_op = riscv.ops.SltiuOp(xor_op, 1)
                 rewriter.replace(op, [xor_op, seqz_op])
             # ne
             case 1:
                 zero = rv32.GetRegisterOp(riscv.registers.Registers.ZERO)
-                xor_op = riscv.ops.XorOp(lhs, rhs)
-                snez_op = riscv.ops.SltuOp(zero, xor_op)
+                xor_op = rv32.XorOp(lhs, rhs)
+                snez_op = rv32.SltuOp(zero, xor_op)
                 rewriter.replace(op, [zero, xor_op, snez_op])
             # slt
             case 2:
-                rewriter.replace(op, [riscv.ops.SltOp(lhs, rhs)])
+                rewriter.replace(op, [rv32.SltOp(lhs, rhs)])
             # sle
             case 3:
-                slt = riscv.ops.SltOp(rhs, lhs)
+                slt = rv32.SltOp(rhs, lhs)
                 xori = riscv.ops.XoriOp(slt, 1)
                 rewriter.replace(op, [slt, xori])
             # sgt
             case 4:
-                rewriter.replace(op, [riscv.ops.SltOp(rhs, lhs)])
+                rewriter.replace(op, [rv32.SltOp(rhs, lhs)])
             # sge
             case 5:
-                slt = riscv.ops.SltOp(lhs, rhs)
+                slt = rv32.SltOp(lhs, rhs)
                 xori = riscv.ops.XoriOp(slt, 1)
                 rewriter.replace(op, [slt, xori])
             # ult
             case 6:
-                rewriter.replace(op, [riscv.ops.SltuOp(lhs, rhs)])
+                rewriter.replace(op, [rv32.SltuOp(lhs, rhs)])
             # ule
             case 7:
-                sltu = riscv.ops.SltuOp(rhs, lhs)
+                sltu = rv32.SltuOp(rhs, lhs)
                 xori = riscv.ops.XoriOp(sltu, 1)
                 rewriter.replace(op, [sltu, xori])
             # ugt
             case 8:
-                rewriter.replace(op, [riscv.ops.SltuOp(rhs, lhs)])
+                rewriter.replace(op, [rv32.SltuOp(rhs, lhs)])
             # uge
             case 9:
-                sltu = riscv.ops.SltuOp(lhs, rhs)
+                sltu = rv32.SltuOp(lhs, rhs)
                 xori = riscv.ops.XoriOp(sltu, 1)
                 rewriter.replace(op, [sltu, xori])
             case _:
@@ -357,12 +359,13 @@ class LowerArithSelect(RewritePattern):
         raise NotImplementedError("Select is not supported")
 
 
-lower_arith_andi = LowerBinaryIntegerOp(arith.AndIOp, riscv.ops.AndOp)
-lower_arith_ori = LowerBinaryIntegerOp(arith.OrIOp, riscv.ops.OrOp)
-lower_arith_xori = LowerBinaryIntegerOp(arith.XOrIOp, riscv.ops.XorOp)
-lower_arith_shli = LowerBinaryIntegerOp(arith.ShLIOp, riscv.ops.SllOp)
-lower_arith_shrui = LowerBinaryIntegerOp(arith.ShRUIOp, riscv.ops.SrlOp)
-lower_arith_shrsi = LowerBinaryIntegerOp(arith.ShRSIOp, riscv.ops.SraOp)
+# TODO: this assumes rv32, generalise to rv64
+lower_arith_andi = LowerBinaryIntegerOp(arith.AndIOp, rv32.AndOp)
+lower_arith_ori = LowerBinaryIntegerOp(arith.OrIOp, rv32.OrOp)
+lower_arith_xori = LowerBinaryIntegerOp(arith.XOrIOp, rv32.XorOp)
+lower_arith_shli = LowerBinaryIntegerOp(arith.ShLIOp, rv32.SllOp)
+lower_arith_shrui = LowerBinaryIntegerOp(arith.ShRUIOp, rv32.SrlOp)
+lower_arith_shrsi = LowerBinaryIntegerOp(arith.ShRSIOp, rv32.SraOp)
 
 
 lower_arith_addf = LowerBinaryFloatOp(
@@ -409,6 +412,7 @@ class LowerArithCmpf(RewritePattern):
 
         fastmath = riscv.attrs.FastMathFlagsAttr(op.fastmath.data)
 
+        # TODO: this assumes rv32, generalise to rv64
         match op.predicate.value.data:
             # false
             case 0:
@@ -437,7 +441,7 @@ class LowerArithCmpf(RewritePattern):
                     [
                         flt1,
                         flt2,
-                        riscv.ops.OrOp(flt2, flt1),
+                        rv32.OrOp(flt2, flt1),
                     ],
                 )
             # ord
@@ -449,14 +453,14 @@ class LowerArithCmpf(RewritePattern):
                     [
                         feq1,
                         feq2,
-                        riscv.ops.AndOp(feq2, feq1),
+                        rv32.AndOp(feq2, feq1),
                     ],
                 )
             # ueq
             case 8:
                 flt1 = riscv.ops.FltSOp(lhs, rhs, fastmath=fastmath)
                 flt2 = riscv.ops.FltSOp(rhs, lhs, fastmath=fastmath)
-                or_ = riscv.ops.OrOp(flt2, flt1)
+                or_ = rv32.OrOp(flt2, flt1)
                 rewriter.replace(op, [flt1, flt2, or_, riscv.ops.XoriOp(or_, 1)])
             # ugt
             case 9:
@@ -482,7 +486,7 @@ class LowerArithCmpf(RewritePattern):
             case 14:
                 feq1 = riscv.ops.FeqSOp(lhs, lhs, fastmath=fastmath)
                 feq2 = riscv.ops.FeqSOp(rhs, rhs, fastmath=fastmath)
-                and_ = riscv.ops.AndOp(feq2, feq1)
+                and_ = rv32.AndOp(feq2, feq1)
                 rewriter.replace(op, [feq1, feq2, and_, riscv.ops.XoriOp(and_, 1)])
             # true
             case 15:

@@ -19,7 +19,7 @@
 // CHECK-NEXT:  %li = llvm.inline_asm "li $0, 0", "=r" : () -> i32
 // CHECK-NEXT:  %li_1 = builtin.unrealized_conversion_cast %li : i32 to !riscv.reg
 
-%sub = riscv.sub %reg, %reg : (!riscv.reg, !riscv.reg) -> !riscv.reg
+%sub = rv32.sub %reg, %reg : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:  %sub = builtin.unrealized_conversion_cast %reg_1 : !riscv.reg to i32
 // CHECK-NEXT:  %sub_1 = builtin.unrealized_conversion_cast %reg_1 : !riscv.reg to i32
 // CHECK-NEXT:  %sub_2 = llvm.inline_asm "sub $0, $1, $2", "=r,rI,rI" %sub, %sub_1 : (i32, i32) -> i32
@@ -37,7 +37,7 @@
 // CHECK-NEXT:  %li_named = llvm.inline_asm "li $0, 0", "=r" : () -> i32
 // CHECK-NEXT:  %li_named_1 = builtin.unrealized_conversion_cast %li_named : i32 to !riscv.reg<a0>
 
-%sub_named = riscv.sub %a0, %a0 : (!riscv.reg<a0>, !riscv.reg<a0>) -> !riscv.reg
+%sub_named = rv32.sub %a0, %a0 : (!riscv.reg<a0>, !riscv.reg<a0>) -> !riscv.reg
 // CHECK-NEXT:  %sub_named = builtin.unrealized_conversion_cast %a0_1 : !riscv.reg<a0> to i32
 // CHECK-NEXT:  %sub_named_1 = builtin.unrealized_conversion_cast %a0_1 : !riscv.reg<a0> to i32
 // CHECK-NEXT:  %sub_named_2 = llvm.inline_asm "sub $0, $1, $2", "=r,rI,rI" %sub_named, %sub_named_1 : (i32, i32) -> i32

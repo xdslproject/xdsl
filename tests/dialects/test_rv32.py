@@ -118,7 +118,7 @@ def test_effect_traits():
     unknown_effects_ops = {op for op in operations if op not in effects_ops}
 
     # Sentinels to remind us to update this test when updating the dialect
-    assert len(effects_ops) == 10
+    assert len(effects_ops) == 20
     assert not unknown_effects_ops
 
     all_effects_trait_types = {
@@ -148,6 +148,16 @@ def test_effect_traits():
         rv32.BsetIOp,
         rv32.RorIOp,
         rv32.LiOp,
+        rv32.AddOp,
+        rv32.SltOp,
+        rv32.SltuOp,
+        rv32.AndOp,
+        rv32.OrOp,
+        rv32.XorOp,
+        rv32.SllOp,
+        rv32.SrlOp,
+        rv32.SubOp,
+        rv32.SraOp,
     }
     assert no_effects_ops == {
         rv32.GetRegisterOp,

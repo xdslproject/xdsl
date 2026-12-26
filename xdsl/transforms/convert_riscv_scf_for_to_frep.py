@@ -64,7 +64,8 @@ class ScfForLowering(RewritePattern):
         rewriter.replace(
             op,
             (
-                iter_count := riscv.ops.SubOp(op.stop, op.start),
+                # TODO: this assumes rv32, generalise to rv64
+                iter_count := rv32.SubOp(op.stop, op.start),
                 iter_count_minus_one := riscv.ops.AddiOp(iter_count, -1),
                 riscv_snitch.FrepOuterOp(
                     iter_count_minus_one,

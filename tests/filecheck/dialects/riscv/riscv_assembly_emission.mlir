@@ -6,8 +6,8 @@
     // CHECK:      li zero, 6
     %1 = rv32.li 5 : !riscv.reg<j_1>
     // CHECK-NEXT: li j_1, 5
-    %2 = riscv.add %0, %1 : (!riscv.reg<zero>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: add j_2, zero, j_1
+    %2 = riscv.mv %1 : (!riscv.reg<j_1>) -> !riscv.reg<j_2>
+    // CHECK-NEXT: mv j_2, j_1
     %mv = riscv.mv %0 : (!riscv.reg<zero>) -> !riscv.reg<j_2>
     // CHECK-NEXT: mv j_2, zero
     %seqz = riscv.seqz %1 : (!riscv.reg<j_1>) -> !riscv.reg<j_1>
@@ -40,27 +40,6 @@
     %auipc = riscv.auipc 1: () -> !riscv.reg<j_0>
     // CHECK-NEXT: auipc j_0, 1
 
-    // Integer Register-Register Operations
-    %add = riscv.add %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: add j_2, j_2, j_1
-    %slt = riscv.slt %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: slt j_2, j_2, j_1
-    %sltu = riscv.sltu %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: sltu j_2, j_2, j_1
-    %and = riscv.and %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: and j_2, j_2, j_1
-    %or = riscv.or %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: or j_2, j_2, j_1
-    %xor = riscv.xor %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: xor j_2, j_2, j_1
-    %sll = riscv.sll %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: sll j_2, j_2, j_1
-    %srl = riscv.srl %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: srl j_2, j_2, j_1
-    %sub = riscv.sub %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: sub j_2, j_2, j_1
-    %sra = riscv.sra %2, %1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: sra j_2, j_2, j_1
     riscv.nop
     // CHECK-NEXT: nop
 

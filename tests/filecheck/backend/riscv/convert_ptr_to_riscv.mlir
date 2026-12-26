@@ -8,7 +8,7 @@
 %r0 = ptr_xdsl.ptradd %p, %idx : (!ptr_xdsl.ptr, index) -> !ptr_xdsl.ptr
 "test.op"(%r0) : (!ptr_xdsl.ptr) -> ()
 // CHECK-NEXT:  %idx_1 = builtin.unrealized_conversion_cast %idx : index to !riscv.reg
-// CHECK-NEXT:  %r0 = riscv.add %p, %idx_1 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:  %r0 = rv32.add %p, %idx_1 : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:  "test.op"(%r0) : (!riscv.reg) -> ()
 
 ptr_xdsl.store %v, %p : i32, !ptr_xdsl.ptr

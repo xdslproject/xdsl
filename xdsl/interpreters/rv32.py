@@ -12,6 +12,8 @@ from xdsl.interpreter import (
     register_impls,
 )
 from xdsl.interpreters.riscv import RiscvFunctions
+from xdsl.interpreters.utils import ptr
+from xdsl.utils.comparisons import to_signed
 from xdsl.utils.exceptions import InterpretationError
 from xdsl.utils.hints import isa
 
@@ -44,6 +46,71 @@ class Rv32Functions(InterpreterFunctions):
         args: tuple[Any, ...],
     ):
         results = (RiscvFunctions.get_immediate_value(interpreter, op.immediate),)
+        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+
+    @impl(rv32.SltOp)
+    def run_slt(
+        self,
+        interpreter: Interpreter,
+        op: rv32.SltOp,
+        args: tuple[Any, ...],
+    ):
+        signed_lhs = to_signed(args[0].value.data, 32)
+        signed_rhs = to_signed(args[1].value.data, 32)
+        return (IntegerAttr(int(signed_lhs < signed_rhs), interpreter.index_bitwidth),)
+
+    @impl(rv32.AddOp)
+    def run_add(
+        self,
+        interpreter: Interpreter,
+        op: rv32.AddOp,
+        args: tuple[Any, ...],
+    ):
+        args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
+        if isinstance(args[0], ptr.RawPtr):
+            results = (args[0] + args[1].value.data,)
+        else:
+            results = (
+                IntegerAttr(
+                    args[0].value.data + args[1].value.data,
+                    interpreter.index_bitwidth,
+                    truncate_bits=True,
+                ),
+            )
+        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+
+    @impl(rv32.SubOp)
+    def run_sub(
+        self,
+        interpreter: Interpreter,
+        op: rv32.SubOp,
+        args: tuple[Any, ...],
+    ):
+        args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
+        results = (
+            IntegerAttr(
+                args[0].value.data - args[1].value.data,
+                interpreter.index_bitwidth,
+                truncate_bits=True,
+            ),
+        )
+        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+
+    @impl(rv32.SllOp)
+    def run_shift_left(
+        self,
+        interpreter: Interpreter,
+        op: rv32.SllOp,
+        args: tuple[Any, ...],
+    ):
+        args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
+        results = (
+            IntegerAttr(
+                args[0].value.data << args[1].value.data,
+                interpreter.index_bitwidth,
+                truncate_bits=True,
+            ),
+        )
         return RiscvFunctions.set_reg_values(interpreter, op.results, results)
 
     @impl(rv32.GetRegisterOp)
