@@ -19,12 +19,13 @@ from xdsl.dialects.builtin import (
     Float32Type,
     Float64Type,
     IntAttr,
+    MemRefElementTypeInterface,
     MemRefType,
     ModuleOp,
     UnrealizedConversionCastOp,
     VectorType,
 )
-from xdsl.ir import Attribute, AttributeCovT, Operation
+from xdsl.ir import Attribute, Operation
 from xdsl.ir.affine import AffineMap
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
@@ -196,7 +197,7 @@ class StreamOpLowering(RewritePattern):
 
 
 def strides_for_affine_map(
-    affine_map: AffineMap, memref_type: MemRefType[AttributeCovT]
+    affine_map: AffineMap, memref_type: MemRefType[MemRefElementTypeInterface]
 ) -> list[int]:
     """
     Given an iteration space represented as an affine map (for indexing) and a shape (for

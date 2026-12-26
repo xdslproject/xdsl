@@ -20,6 +20,7 @@ from xdsl.dialects.builtin import (
     IntAttr,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefLayoutAttr,
     MemRefType,
     NoneAttr,
@@ -45,7 +46,6 @@ from xdsl.dialects.utils.reshape_ops_utils import (
 )
 from xdsl.ir import Attribute, Dialect, OperandArg, SSAValue
 from xdsl.irdl import (
-    AnyAttr,
     AttrSizedOperandSegments,
     IRDLOperation,
     ParsePropInAttrDict,
@@ -100,7 +100,7 @@ def _verify_memref_alloc_alignment(alignment: IntegerAttr | None) -> None:
 class LoadOp(IRDLOperation):
     name = "memref.load"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     nontemporal = opt_prop_def(BoolAttr, default_value=BoolAttr.from_bool(False))
 
@@ -135,7 +135,7 @@ class LoadOp(IRDLOperation):
 
 @irdl_op_definition
 class StoreOp(IRDLOperation):
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     name = "memref.store"
 
@@ -221,6 +221,9 @@ class AllocOp(IRDLOperation):
 
         if dynamic_sizes is None:
             dynamic_sizes = []
+
+        if not isa(return_type, MemRefElementTypeInterface):
+            raise ValueError(f"invalid memref element type: {return_type}")
 
         if isinstance(alignment, int):
             alignment = IntegerAttr(alignment, 64)
@@ -399,6 +402,9 @@ class AllocaOp(IRDLOperation):
 
         if dynamic_sizes is None:
             dynamic_sizes = []
+
+        if not isa(return_type, MemRefElementTypeInterface):
+            raise ValueError(f"invalid memref element type: {return_type}")
 
         if isinstance(alignment, int):
             alignment = IntegerAttr(alignment, 64)
@@ -832,13 +838,13 @@ class SubviewOp(IRDLOperation):
 
     @staticmethod
     def infer_result_type(
-        source_type: MemRefType[Attribute],
+        source_type: MemRefType[MemRefElementTypeInterface],
         offsets: Sequence[SSAValue | int],
         sizes: Sequence[SSAValue | int],
         strides: Sequence[SSAValue | int],
         *,
         reduce_rank: bool = False,
-    ) -> MemRefType[Attribute]:
+    ) -> MemRefType[MemRefElementTypeInterface]:
         """
         Infer the result type of a memref.subview from its source type and
         offsets/sizes/strides.

@@ -15,6 +15,7 @@ from xdsl.dialects.builtin import (
     AnyDenseElement,
     DenseIntOrFPElementsAttr,
     FunctionType,
+    MemRefElementTypeInterface,
     MemRefType,
     ModuleOp,
     TensorType,
@@ -46,16 +47,22 @@ from xdsl.utils.hints import isa
 
 def tensor_to_memref_type(
     t: TensorType[AttributeInvT],
-) -> MemRefType[AttributeInvT]:
+) -> MemRefType[MemRefElementTypeInterface]:
     """Type conversion from tensor to memref."""
-    return MemRefType(t.get_element_type(), t.get_shape())
+    element_type = t.get_element_type()
+    if not isa(element_type, MemRefElementTypeInterface):
+        raise ValueError(f"invalid memref element type: {element_type}")
+    return MemRefType(element_type, t.get_shape())
 
 
 def to_buffer_op(op: SSAValue) -> bufferization.ToBufferOp:
     """Creates a `bufferization.to_memref` operation."""
     assert isa(op.type, TensorType)
+    element_type = op.type.get_element_type()
+    if not isa(element_type, MemRefElementTypeInterface):
+        raise ValueError(f"invalid memref element type: {element_type}")
     r_type = MemRefType(
-        op.type.get_element_type(), op.type.get_shape()
+        element_type, op.type.get_shape()
     )  # todo set strided+offset here?
     return bufferization.ToBufferOp(operands=[op], result_types=[r_type])
 
@@ -384,7 +391,8 @@ class ArithConstBufferize(RewritePattern):
         assert isa(op.value, DenseIntOrFPElementsAttr)
         assert isa(op.value.type, TensorType[AnyDenseElement])
         typ = DenseIntOrFPElementsAttr(
-            tensor_to_memref_type(op.value.type), op.value.data
+            MemRefType(op.value.type.get_element_type(), op.value.type.get_shape()),
+            op.value.data,
         )
         rewriter.replace(
             op,

@@ -3,11 +3,10 @@ from itertools import product
 from typing import cast
 from warnings import warn
 
-from typing_extensions import TypeVar
-
 from xdsl.context import Context
 from xdsl.dialects import arith, builtin, memref, scf
 from xdsl.dialects.builtin import (
+    MemRefElementTypeInterface,
     MemRefType,
     UnrealizedConversionCastOp,
 )
@@ -57,15 +56,16 @@ from xdsl.rewriter import InsertPoint
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
-_TypeElement = TypeVar("_TypeElement", bound=Attribute)
-
 # TODO docstrings and comments
 
 
 def StencilToMemRefType(
-    input_type: StencilType[_TypeElement],
-) -> MemRefType[_TypeElement]:
-    return MemRefType(input_type.element_type, input_type.get_shape())
+    input_type: StencilType[Attribute],
+) -> MemRefType[MemRefElementTypeInterface]:
+    element_type = input_type.element_type
+    if not isa(element_type, MemRefElementTypeInterface):
+        raise ValueError(f"invalid memref element type: {element_type}")
+    return MemRefType(element_type, input_type.get_shape())
 
 
 @dataclass

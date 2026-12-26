@@ -10,6 +10,7 @@ from xdsl.dialects.builtin import (
     AffineMapAttr,
     IndexType,
     IntegerAttr,
+    MemRefElementTypeInterface,
     MemRefType,
     TensorType,
 )
@@ -70,13 +71,13 @@ class OperandTileInfo:
       none, which no single loop range can be read back from.
     """
 
-    source_type: MemRefType[Attribute] | TensorType[Attribute]
+    source_type: MemRefType[MemRefElementTypeInterface] | TensorType[Attribute]
     loop_dims: tuple[int | None, ...]
 
     @staticmethod
     def analyze(
         indexing_map: AffineMap,
-        source_type: MemRefType[Attribute] | TensorType[Attribute],
+        source_type: MemRefType[MemRefElementTypeInterface] | TensorType[Attribute],
     ) -> "OperandTileInfo":
         """
         Analyze how one operand should be sliced for each tile.
@@ -556,7 +557,7 @@ def _build_tiled_slice(
     rewriter: PatternRewriter,
     insertion_point: InsertPoint,
     operand: SSAValue,
-    source_type: MemRefType[Attribute] | TensorType[Attribute],
+    source_type: MemRefType[MemRefElementTypeInterface] | TensorType[Attribute],
     parameters: SliceParameters,
 ) -> SSAValue:
     """

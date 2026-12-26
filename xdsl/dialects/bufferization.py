@@ -9,6 +9,7 @@ from typing_extensions import TypeVar, deprecated
 
 from xdsl.dialects.builtin import (
     IndexType,
+    MemRefElementTypeInterface,
     MemRefType,
     TensorType,
     UnitAttr,
@@ -55,10 +56,13 @@ class TensorFromMemRefConstraint(
     def tensor_to_memref(
         tensor: TensorType | UnrankedTensorType,
     ) -> MemRefType | UnrankedMemRefType:
+        element_type = tensor.element_type
+        if not isa(element_type, MemRefElementTypeInterface):
+            raise VerifyException(f"invalid memref element type: {element_type}")
         if isinstance(tensor, TensorType):
-            return MemRefType(tensor.element_type, tensor.shape)
+            return MemRefType(element_type, tensor.shape)
         else:
-            return UnrankedMemRefType.from_type(tensor.element_type)
+            return UnrankedMemRefType.from_type(element_type)
 
     @staticmethod
     def memref_to_tensor(
@@ -195,7 +199,7 @@ def _verify_rank(*vals: SSAValue | None):
 class ToTensorOp(IRDLOperation):
     name = "bufferization.to_tensor"
 
-    ELEM_T: ClassVar = VarConstraint("ELEM_T", AnyAttr())
+    ELEM_T: ClassVar = VarConstraint.get("ELEM_T", MemRefElementTypeInterface)
     SHAPE: ClassVar = VarConstraint("SHAPE", AnyAttr())
 
     memref = operand_def(
@@ -247,7 +251,7 @@ class ToTensorOp(IRDLOperation):
 class ToBufferOp(IRDLOperation):
     name = "bufferization.to_buffer"
 
-    ELEM_T: ClassVar = VarConstraint("ELEM_T", AnyAttr())
+    ELEM_T: ClassVar = VarConstraint.get("ELEM_T", MemRefElementTypeInterface)
     SHAPE: ClassVar = VarConstraint("SHAPE", AnyAttr())
 
     tensor = operand_def(
@@ -271,7 +275,7 @@ class ToBufferOp(IRDLOperation):
 class MaterializeInDestinationOp(IRDLOperation):
     name = "bufferization.materialize_in_destination"
 
-    ELEM_T: ClassVar = VarConstraint("ELEM_T", AnyAttr())
+    ELEM_T: ClassVar = VarConstraint.get("ELEM_T", MemRefElementTypeInterface)
     SHAPE: ClassVar = VarConstraint("SHAPE", AnyAttr())
     TENSOR_CONSTR: ClassVar = TensorType.constr(
         ELEM_T, shape=SHAPE

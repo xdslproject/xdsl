@@ -33,6 +33,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     ModuleOp,
     NoneAttr,
@@ -807,9 +808,12 @@ class ConstantsOp(IRDLOperation):
     is_const = opt_prop_def(builtin.UnitAttr)
 
     def __init__(self, size: OperandArg, value: OperandArg):
+        value_type = SSAValue.get(value).type
+        if not isa(value_type, MemRefElementTypeInterface):
+            raise ValueError(f"invalid memref element type: {value_type}")
         super().__init__(
             operands=[size, value],
-            result_types=[MemRefType(SSAValue.get(value).type, [-1])],
+            result_types=[MemRefType(value_type, [-1])],
         )
 
 

@@ -10,6 +10,7 @@ from xdsl.dialects.builtin import (
     AffineMapAttr,
     DenseArrayBase,
     IndexType,
+    MemRefElementTypeInterface,
     MemRefType,
     ModuleOp,
     TensorType,
@@ -272,7 +273,7 @@ def test_tiling_plan_marks_a_tile_larger_than_its_range_partial():
 
 def _compute_slice(
     indexing_map: AffineMap,
-    source_type: MemRefType[Attribute] | TensorType[Attribute],
+    source_type: MemRefType[MemRefElementTypeInterface] | TensorType[Attribute],
     tiled_loop_ivs: dict[int, SSAValue],
     effective_tile_sizes: dict[int, SSAValue | int],
     loop_ranges: Sequence[int] = (4, 5),
@@ -329,7 +330,9 @@ def test_slice_parameters_compute_follows_indexing_map():
     assert parameters.sizes == (5, 2)
 
 
-def _tiled_slice_for(source_type: MemRefType[Attribute] | TensorType[Attribute]):
+def _tiled_slice_for(
+    source_type: MemRefType[MemRefElementTypeInterface] | TensorType[Attribute],
+):
     """Slice dim 0 of a 2d operand at a loop induction variable, tile size 2."""
     op = _generic_2d_copy_op()
     ModuleOp([op])
