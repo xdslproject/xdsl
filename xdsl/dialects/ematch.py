@@ -171,6 +171,24 @@ class AreEquivalentOp(IRDLOperation):
         super().__init__(operands=[lhs, rhs], successors=[true_dest, false_dest])
 
 
+@irdl_op_definition
+class EquivalentOp(IRDLOperation):
+    """
+    The `match` dialect counterpart of `ematch.are_equivalent`: a test that
+    succeeds if the two values belong to the same e-class, and otherwise fails
+    the enclosing scope.
+    """
+
+    name = "ematch.equivalent"
+    lhs = operand_def(ValueType)
+    rhs = operand_def(ValueType)
+
+    assembly_format = "$lhs `,` $rhs attr-dict"
+
+    def __init__(self, lhs: SSAValue, rhs: SSAValue) -> None:
+        super().__init__(operands=[lhs, rhs])
+
+
 Ematch = Dialect(
     "ematch",
     [
@@ -181,5 +199,6 @@ Ematch = Dialect(
         UnionOp,
         DedupOp,
         AreEquivalentOp,
+        EquivalentOp,
     ],
 )
