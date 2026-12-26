@@ -224,9 +224,6 @@ class AllocOp(IRDLOperation):
         if dynamic_sizes is None:
             dynamic_sizes = []
 
-        if not isa(return_type, MemRefElementTypeInterface):
-            raise ValueError(f"invalid memref element type: {return_type}")
-
         if isinstance(alignment, int):
             alignment = IntegerAttr(alignment, 64)
 
@@ -404,9 +401,6 @@ class AllocaOp(IRDLOperation):
 
         if dynamic_sizes is None:
             dynamic_sizes = []
-
-        if not isa(return_type, MemRefElementTypeInterface):
-            raise ValueError(f"invalid memref element type: {return_type}")
 
         if isinstance(alignment, int):
             alignment = IntegerAttr(alignment, 64)

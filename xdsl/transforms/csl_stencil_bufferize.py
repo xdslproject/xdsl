@@ -14,7 +14,6 @@ from xdsl.dialects import (
     tensor,
 )
 from xdsl.dialects.builtin import (
-    AnyDenseElement,
     DenseIntOrFPElementsAttr,
     FunctionType,
     MemRefElementTypeInterface,
@@ -381,10 +380,11 @@ class ArithConstBufferize(RewritePattern):
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: arith.ConstantOp, rewriter: PatternRewriter, /):
-        if not isa(op.result.type, TensorType[Attribute]):
+        if not isa(op.value, DenseIntOrFPElementsAttr):
             return
-        assert isa(op.value, DenseIntOrFPElementsAttr)
-        assert isa(op.value.type, TensorType[AnyDenseElement])
+        value_type = op.value.type
+        if not isa(value_type, TensorType[MemRefElementTypeInterface]):
+            return
         typ = DenseIntOrFPElementsAttr(
             MemRefType(op.value.type.get_element_type(), op.value.type.get_shape()),
             op.value.data,
