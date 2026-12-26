@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 
+from typing_extensions import TypeVar
+
 from xdsl.dialects.builtin import DYNAMIC_INDEX, DenseArrayBase, IntegerType, i1, i64
 from xdsl.ir import Attribute, SSAValue
 from xdsl.irdl import IRDLOperation
@@ -27,6 +29,8 @@ from xdsl.parser import Parser, UnresolvedOperand
 from xdsl.printer import Printer
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
+
+_T = TypeVar("_T")
 
 
 def verify_dynamic_index_list(
@@ -52,19 +56,20 @@ def verify_dynamic_index_list(
 
 def get_dynamic_index_list(
     static_values: Sequence[int],
-    dynamic_values: Sequence[SSAValue],
+    dynamic_values: Sequence[_T],
     dynamic_index: int,
-) -> list[SSAValue | int]:
+) -> list[_T | int]:
     """
-    Get a mixed list of SSAValues and integers from the static and dynamic
+    Get a mixed list of dynamic values and integers from the static and dynamic
     lists. The static list contains integers, where the ones marked with
-    `dynamic_index` are to be replaced with the SSAValues from the dynamic list.
+    `dynamic_index` are to be replaced with the values from the dynamic list, such
+    as SSAValues, or the integers they hold when interpreting.
 
     For instance, given the static list `[1, 2, MARKER, 4, MARKER]` and the
     dynamic list `[%3, %5]`, the result will be `[1, 2, %3, 4, %5]`.
     """
     next_dynamic_index = 0
-    result: list[SSAValue | int] = []
+    result: list[_T | int] = []
     for pos in static_values:
         assert isinstance(pos, int)
         if pos == dynamic_index:

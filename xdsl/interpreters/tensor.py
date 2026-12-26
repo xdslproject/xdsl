@@ -5,6 +5,7 @@ from typing_extensions import TypeVar
 
 from xdsl.dialects import tensor
 from xdsl.dialects.builtin import DYNAMIC_INDEX, FloatAttr, IntegerAttr, TensorType
+from xdsl.dialects.utils import get_dynamic_index_list
 from xdsl.interpreter import (
     Interpreter,
     InterpreterFunctions,
@@ -31,13 +32,11 @@ class TensorFunctions(InterpreterFunctions):
     ) -> tuple[ShapedArray[Any]]:
         result_type = op.tensor.type
         assert isinstance(result_type, TensorType)
-        result_shape = list(result_type.get_shape())
-
-        dynamic_dims = (arg.value.data for arg in args)
-        for i in range(len(result_shape)):
-            if result_shape[i] == DYNAMIC_INDEX:
-                result_shape[i] = next(dynamic_dims)
-        assert next(dynamic_dims, None) is None
+        static_shape = result_type.get_shape()
+        assert static_shape.count(DYNAMIC_INDEX) == len(args)
+        result_shape = get_dynamic_index_list(
+            static_shape, [arg.value.data for arg in args], DYNAMIC_INDEX
+        )
 
         xtype = xtype_for_el_type(result_type.element_type, interpreter.index_bitwidth)
         return (
