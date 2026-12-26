@@ -1062,7 +1062,7 @@ class MatmulOp(NamedOperation):
             indexing_maps = parser.parse_attribute()
         op = super().parse(parser)
         if indexing_maps is not None:
-            op.properties["indexing_maps"] = indexing_maps
+            op.indexing_maps = indexing_maps
         return op
 
     def print(self, printer: Printer):
