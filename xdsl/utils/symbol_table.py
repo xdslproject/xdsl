@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Literal, NamedTuple, overload
 
 from xdsl import traits
-from xdsl.dialects.builtin import StringAttr, SymbolRefAttr
+from xdsl.dialects.builtin import StringAttr, SymbolRefAttr, UnregisteredOp
 from xdsl.ir import Operation, Region
 from xdsl.rewriter import InsertPoint
 from xdsl.utils.str_enum import StrEnum
@@ -47,6 +47,11 @@ class SymbolUse(NamedTuple):
     """The symbol reference that this use represents."""
 
 
+def _is_potentially_unknown_symbol_table(op: Operation) -> bool:
+    """Return whether an unregistered operation may be a symbol table."""
+    return isinstance(op, UnregisteredOp) and len(op.regions) == 1
+
+
 def get_name_if_symbol(op: Operation) -> StringAttr | None:
     """Returns the symbol name if this operation has one"""
     if (sym_interface := op.get_trait(traits.SymbolOpInterface)) is not None and (
@@ -77,6 +82,12 @@ class SymbolTable:
         assert symbol_table_op.get_trait(traits.SymbolTable) is not None, (
             "Expected operation to have SymbolTable trait"
         )
+        assert len(symbol_table_op.regions) == 1, (
+            "Expected operation to have a single region"
+        )
+        assert len(symbol_table_op.regions[0].blocks) == 1, (
+            "Expected operation to have a single block"
+        )
         self._symbol_table_op = symbol_table_op
         self._symbol_table = {}
         self._uniquing_counter = 0
@@ -84,7 +95,7 @@ class SymbolTable:
         block = self._symbol_table_op.regions[0].blocks[0]
         for op in block.ops:
             if (name := get_name_if_symbol(op)) is not None:
-                self._symbol_table[name] = op
+                self._symbol_table.setdefault(name, op)
 
     def lookup(self, name: str | StringAttr) -> Operation | None:
         """
@@ -99,10 +110,14 @@ class SymbolTable:
         if (name := get_name_if_symbol(op)) is None:
             raise ValueError("Expected valid 'name' attribute")
 
-        if self._symbol_table.pop(name, None) is None:
+        current = self._symbol_table.get(name)
+        if op.parent_op() is not self._symbol_table_op or current is None:
             raise ValueError(
                 "Expected this operation to be inside of the operation with this SymbolTable"
             )
+
+        if current is op:
+            del self._symbol_table[name]
 
     def erase(self, op: Operation) -> None:
         """Erase the given symbol from the table and delete the operation."""
@@ -180,6 +195,8 @@ class SymbolTable:
         """
         op: Operation | None = from_op
         while op is not None:
+            if _is_potentially_unknown_symbol_table(op):
+                return None
             if op.has_trait(traits.SymbolTable, value_if_unregistered=False):
                 return op
             op = op.parent_op()
