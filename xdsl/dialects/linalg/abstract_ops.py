@@ -427,15 +427,6 @@ class NamedOperation(LinalgStructuredOperation, ABC):
     @classmethod
     def parse(cls, parser: Parser):
         pos = parser.pos
-        prop_names = cls.get_irdl_definition().properties
-        # Ops that store their indexing maps, such as linalg.matmul, accept MLIR's
-        # `indexing_maps = [...]` syntax for non-default maps, before the attributes.
-        indexing_maps = None
-        if "indexing_maps" in prop_names and parser.parse_optional_keyword(
-            "indexing_maps"
-        ):
-            parser.parse_punctuation("=")
-            indexing_maps = parser.parse_attribute()
         if cls.PRINT_ATTRS_IN_FRONT:
             attrs = parser.parse_optional_attr_dict()
         else:
@@ -487,13 +478,13 @@ class NamedOperation(LinalgStructuredOperation, ABC):
         else:
             res_types = ()
 
+        prop_names = cls.get_irdl_definition().properties
+
         properties = {k: v for k, v in attrs.items() if k in prop_names}
         # Drop the values in properties from attrs
         for k in properties:
             if k in attrs:
                 del attrs[k]
-        if indexing_maps is not None:
-            properties["indexing_maps"] = indexing_maps
 
         try:
             return cls.build(
@@ -515,16 +506,6 @@ class NamedOperation(LinalgStructuredOperation, ABC):
         extra_attrs.pop("library_call", None)
         extra_attrs.pop("operandSegmentSizes", None)
 
-        # Ops that store their indexing maps, such as linalg.matmul, print them when
-        # they differ from the default and before the attributes, as MLIR does.
-        indexing_maps_def = self.get_irdl_definition().properties.get("indexing_maps")
-        if (
-            indexing_maps_def is not None
-            and (indexing_maps := self.properties.get("indexing_maps")) is not None
-            and indexing_maps != indexing_maps_def.default_value
-        ):
-            printer.print_string(" indexing_maps = ")
-            printer.print_attribute(indexing_maps)
         if extra_attrs and self.PRINT_ATTRS_IN_FRONT:
             printer.print_op_attributes(extra_attrs)
         if self.inputs:
