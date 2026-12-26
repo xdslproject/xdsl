@@ -64,6 +64,17 @@ def test_symbol_table_init():
         SymbolTable(op_a)
 
 
+def test_symbol_table_init_duplicate_names():
+    """Test that the first symbol is kept when names are duplicated."""
+    first = TestSymbolOp(properties={"sym_name": StringAttr("a")})
+    second = TestSymbolOp(properties={"sym_name": StringAttr("a")})
+
+    module = ModuleOp([first, second])
+    table = SymbolTable(module)
+
+    assert table.lookup("a") is first
+
+
 def test_symbol_table_lookup():
     """Test SymbolTable.lookup method."""
     op_a = TestSymbolOp(properties={"sym_name": StringAttr("a")})
