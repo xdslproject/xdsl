@@ -110,10 +110,14 @@ class SymbolTable:
         if (name := get_name_if_symbol(op)) is None:
             raise ValueError("Expected valid 'name' attribute")
 
-        if self._symbol_table.pop(name, None) is None:
+        current = self._symbol_table.get(name)
+        if op.parent_op() is not self._symbol_table_op or current is None:
             raise ValueError(
                 "Expected this operation to be inside of the operation with this SymbolTable"
             )
+
+        if current is op:
+            del self._symbol_table[name]
 
     def erase(self, op: Operation) -> None:
         """Erase the given symbol from the table and delete the operation."""
