@@ -1052,6 +1052,28 @@ class MatmulOp(NamedOperation):
 
         return hidden_region
 
+    @classmethod
+    def parse(cls, parser: Parser) -> Self:
+        # Like MLIR, accept non-default maps as `indexing_maps = [...]` right after
+        # the op name.
+        indexing_maps = None
+        if parser.parse_optional_keyword("indexing_maps"):
+            parser.parse_punctuation("=")
+            indexing_maps = parser.parse_attribute()
+        op = super().parse(parser)
+        if indexing_maps is not None:
+            op.indexing_maps = indexing_maps
+        return op
+
+    def print(self, printer: Printer):
+        # Like MLIR, print the maps right after the op name when they are not the
+        # default ones.
+        default = self.get_irdl_definition().properties["indexing_maps"].default_value
+        if self.indexing_maps != default:
+            printer.print_string(" indexing_maps = ")
+            printer.print_attribute(self.indexing_maps)
+        super().print(printer)
+
     def get_default_indexing_maps(self) -> Sequence[AffineMap]:
         return tuple(m.data for m in self.indexing_maps.data)
 
