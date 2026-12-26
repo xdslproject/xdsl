@@ -9,7 +9,6 @@ from xdsl.dialects.arith import (
 )
 from xdsl.dialects.builtin import (
     AnyFloat,
-    ArrayAttr,
     ContainerType,
     DenseIntOrFPElementsAttr,
     FloatAttr,
@@ -297,10 +296,20 @@ class DmpSwapOpTensorize(RewritePattern):
             and op.swapped_values
             and not is_tensorized(op.swapped_values.type)
         ):
-            rewriter.replace(
-                op,
-                dmp.SwapOp.get(op.input_stencil, op.strategy, ArrayAttr(op.swaps.data)),
-            )
+            swap = dmp.SwapOp.get(op.input_stencil, op.strategy, op.swaps)
+            # The tensor extent alone cannot distinguish lower and upper halos.
+            # Keep the column origin when it cannot be recovered by centering.
+            bounds = op.swapped_values.type.bounds
+            if isinstance(bounds, StencilBoundsAttr) and len(bounds.lb) == 3:
+                lb = bounds.lb.array.data[2].data
+                size = op.swapped_values.type.get_shape()[2]
+                if any(
+                    ex.dims == 3
+                    and ex.source_area().offset[2] - lb != (size - ex.size[2]) // 2
+                    for ex in op.swaps
+                ):
+                    swap.attributes["stencil.z_lb"] = builtin.IntegerAttr(lb, 64)
+            rewriter.replace(op, swap)
 
 
 class StoreOpTensorize(RewritePattern):

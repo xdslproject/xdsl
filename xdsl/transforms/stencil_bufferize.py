@@ -565,6 +565,7 @@ class SwapBufferize(RewritePattern):
         )
         new_swap = SwapOp.get(buffer.res, op.strategy)
         new_swap.swaps = op.swaps
+        new_swap.attributes.update(op.attributes)
         load = LoadOp.build(operands=[buffer.res], result_types=[temp_t])
 
         rewriter.replace(

@@ -129,6 +129,8 @@ class PrefetchOp(IRDLOperation):
 
     num_chunks = prop_def(IntegerAttr)
 
+    core_offset = opt_prop_def(IntegerAttr)
+
     result = result_def(MemRefType | TensorType)
 
     def __init__(
@@ -232,6 +234,21 @@ class ApplyOp(IRDLOperation):
     bounds = opt_prop_def(stencil.StencilBoundsAttr)
 
     coeffs = opt_prop_def(builtin.ArrayAttr[CoeffAttr])
+
+    core_offset = opt_prop_def(IntegerAttr)
+    """Start of the exchanged core in a tensorized column, in elements."""
+
+    def core_offsets(
+        self, column: Sequence[int], core: Sequence[int]
+    ) -> tuple[int, ...]:
+        """Map core data into a column, centering legacy IR without an offset."""
+        offsets = tuple((d - s) // 2 for d, s in zip(column, core, strict=True))
+        if self.core_offset is None or column[-1] == core[-1]:
+            return offsets
+        offset = self.core_offset.value.data
+        if not 0 <= offset <= column[-1] - core[-1]:
+            raise VerifyException("Stencil core does not fit in the column")
+        return (*offsets[:-1], offset)
 
     res = var_result_def(stencil.StencilTypeConstr)
 
