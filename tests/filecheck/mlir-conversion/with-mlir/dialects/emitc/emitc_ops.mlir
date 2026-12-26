@@ -12,6 +12,7 @@
 %ptr_i32 = "test.op"() : () -> !emitc.ptr<i32>
 %ptr_ptr_i32 = "test.op"() : () -> !emitc.ptr<!emitc.ptr<i32>>
 %lvalue_opaque = "test.op"() : () -> !emitc.lvalue<!emitc.opaque<"MyType">>
+%array_i32 = "test.op"() : () -> !emitc.array<3xi32>
 
 //===----------------------------------------------------------------------===//
 // CallOpaqueOp
@@ -91,6 +92,19 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 
 %bitwise_xor = emitc.bitwise_xor %i32_lhs, %i32_rhs : (i32, i32) -> i32
 // CHECK: {{%.*}} = emitc.bitwise_xor {{%.*}}, {{%.*}} : (i32, i32) -> i32
+
+//===----------------------------------------------------------------------===//
+// CastOp
+//===----------------------------------------------------------------------===//
+
+%cast = emitc.cast %i32_lhs : i32 to f32
+// CHECK: {{%.*}} = emitc.cast {{%.*}} : i32 to f32
+
+%cast_pure = emitc.cast %i32_lhs {pure} : i32 to f32
+// CHECK: {{%.*}} = emitc.cast {{%.*}} {pure} : i32 to f32
+
+%cast_array_to_pointer = emitc.cast %array_i32 : !emitc.array<3xi32> to !emitc.ptr<i32>
+// CHECK: {{%.*}} = emitc.cast {{%.*}} : !emitc.array<3xi32> to !emitc.ptr<i32>
 
 //===----------------------------------------------------------------------===//
 // ConstantOp

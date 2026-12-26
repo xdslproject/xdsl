@@ -119,6 +119,46 @@ emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
 // -----
 
 //===----------------------------------------------------------------------===//
+// CastOp
+//===----------------------------------------------------------------------===//
+
+%arg = "test.op"() : () -> tensor<f32>
+// CHECK: operand type 'tensor<f32>' and result type 'tensor<f32>' are cast incompatible
+%cast = emitc.cast %arg : tensor<f32> to tensor<f32>
+
+// -----
+
+%arg = "test.op"() : () -> f32
+// CHECK: operand type 'f32' and result type '!emitc.array<4xf32>' are cast incompatible
+%cast = emitc.cast %arg : f32 to !emitc.array<4xf32>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.array<1x2xi32>
+// CHECK: operand type '!emitc.array<1x2xi32>' and result type '!emitc.ptr<i32>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.array<1x2xi32> to !emitc.ptr<i32>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.array<0xi32>
+// CHECK: operand type '!emitc.array<0xi32>' and result type '!emitc.ptr<i32>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.array<0xi32> to !emitc.ptr<i32>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.array<3xi32>
+// CHECK: operand type '!emitc.array<3xi32>' and result type '!emitc.ptr<f16>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.array<3xi32> to !emitc.ptr<f16>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.ptr<i32>
+// CHECK: operand type '!emitc.ptr<i32>' and result type '!emitc.array<3xi32>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.ptr<i32> to !emitc.array<3xi32>
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // ConstantOp
 //===----------------------------------------------------------------------===//
 
