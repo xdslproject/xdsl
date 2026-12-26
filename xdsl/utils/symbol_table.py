@@ -77,6 +77,12 @@ class SymbolTable:
         assert symbol_table_op.get_trait(traits.SymbolTable) is not None, (
             "Expected operation to have SymbolTable trait"
         )
+        assert len(symbol_table_op.regions) == 1, (
+            "Expected operation to have a single region"
+        )
+        assert len(symbol_table_op.regions[0].blocks) == 1, (
+            "Expected operation to have a single block"
+        )
         self._symbol_table_op = symbol_table_op
         self._symbol_table = {}
         self._uniquing_counter = 0
