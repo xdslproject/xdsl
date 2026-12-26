@@ -3,13 +3,14 @@ Test the usage of scf dialect.
 """
 
 import re
+from collections.abc import Sequence
 from typing import cast
 
 import pytest
 
 from xdsl.builder import Builder
 from xdsl.context import Context
-from xdsl.dialects.arith import ConstantOp
+from xdsl.dialects.arith import AddiOp, ConstantOp
 from xdsl.dialects.builtin import IndexType, ModuleOp, i32, i64
 from xdsl.dialects.scf import (
     ForOp,
@@ -22,9 +23,10 @@ from xdsl.dialects.scf import (
     YieldOp,
 )
 from xdsl.dialects.test import Test, TestTermOp
-from xdsl.ir import Block, BlockArgument, Region
+from xdsl.ir import Block, BlockArgument, Region, SSAValue
 from xdsl.parser import Parser
 from xdsl.pattern_rewriter import PatternRewriter
+from xdsl.rewriter import InsertPoint
 from xdsl.utils.exceptions import DiagnosticException, VerifyException
 
 
@@ -494,13 +496,54 @@ def test_for_replace_with_additional_yields(replace_uses: bool, expected: str):
     rewriter = PatternRewriter(loop)
 
     new_loop = loop.replace_with_additional_yields(
-        rewriter, [x_value], replace_uses, lambda new_iter_args: new_iter_args
+        rewriter,
+        [x_value],
+        replace_init_operand_uses_in_loop=replace_uses,
+        new_yield_values_fn=lambda new_iter_args: new_iter_args,
     )
 
     module.verify()
     assert loop.parent is None
     assert new_loop.parent_block() is module.body.block
     assert str(module) == expected
+
+
+def test_for_replace_with_additional_yields_new_values():
+    module = _parse_module(_FOR_LOOP)
+    loop = next(op for op in module.walk() if isinstance(op, ForOp))
+    y = loop.body.block.ops.first
+    assert y is not None
+    x_value = y.operands[1]
+    rewriter = PatternRewriter(loop)
+
+    def new_yield_values_fn(
+        new_iter_args: Sequence[BlockArgument],
+    ) -> Sequence[SSAValue]:
+        (iter_arg,) = new_iter_args
+        add = AddiOp(iter_arg, iter_arg)
+        rewriter.insert(add, InsertPoint.at_start(iter_arg.block))
+        return add.results
+
+    loop.replace_with_additional_yields(
+        rewriter,
+        [x_value],
+        replace_init_operand_uses_in_loop=True,
+        new_yield_values_fn=new_yield_values_fn,
+    )
+
+    module.verify()
+    assert (
+        str(module)
+        == """builtin.module {
+  %lb, %ub, %step, %init, %x = "test.op"() : () -> (index, index, index, i32, i32)
+  %r, %0 = scf.for %i = %lb to %ub step %step iter_args(%acc = %init, %x_1 = %x) -> (i32, i32) {
+    %1 = arith.addi %x_1, %x_1 : i32
+    %y = "test.op"(%acc, %x_1) : (i32, i32) -> i32
+    scf.yield %y, %1 : i32, i32
+  } {hello = "world"}
+  "test.op"(%r) : (i32) -> ()
+}"""
+    )
 
 
 def test_while_replace_with_additional_yields_unsupported():
@@ -519,5 +562,11 @@ def test_while_replace_with_additional_yields_unsupported():
     loop = next(op for op in module.walk() if isinstance(op, WhileOp))
     rewriter = PatternRewriter(loop)
     assert (
-        loop.replace_with_additional_yields(rewriter, [], False, lambda _: ()) is None
+        loop.replace_with_additional_yields(
+            rewriter,
+            [],
+            replace_init_operand_uses_in_loop=False,
+            new_yield_values_fn=lambda _: (),
+        )
+        is None
     )

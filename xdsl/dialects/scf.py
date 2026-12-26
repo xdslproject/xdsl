@@ -430,6 +430,7 @@ class ForOp(IRDLOperation, LoopLikeOpInterface):
         self,
         rewriter: PatternRewriter,
         new_init_operands: Sequence[SSAValue],
+        *,
         replace_init_operand_uses_in_loop: bool,
         new_yield_values_fn: Callable[[Sequence[BlockArgument]], Sequence[SSAValue]],
     ) -> ForOp:
