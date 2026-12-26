@@ -71,7 +71,7 @@ bench = [
 ]
 
 [tool.setuptools]
-packages.find = {}
+packages.find = { include = [ "xdsl*" ] }
 package-data.xdsl = [ "**/*.irdl", "interactive/*.tcss", "py.typed" ]
 platforms = [ "Linux", "Mac OS-X", "Unix" ]
 zip-safe = false
