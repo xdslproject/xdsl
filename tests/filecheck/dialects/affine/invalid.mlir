@@ -113,3 +113,26 @@ affine.for %i = 0 to affine_map<()[s0] -> (s0)>() {
 %l = affine.load %memref[%i + symbol(%i)] : memref<2x3xf64>
 
 // CHECK: %i is used both as a dimension and a symbol
+
+// -----
+
+%memref = "test.op"() : () -> memref<2x3xf64>
+%i = "test.op"() : () -> index
+%l = affine.load %memref[symbol %i] : memref<2x3xf64>
+
+// CHECK: Expected `(` after `symbol`
+
+// -----
+
+%memref = "test.op"() : () -> memref<2x3xf64>
+%l = affine.load %memref[symbol()] : memref<2x3xf64>
+
+// CHECK: Expected an SSA value in `symbol(`
+
+// -----
+
+%memref = "test.op"() : () -> memref<2x3xf64>
+%i = "test.op"() : () -> index
+%l = affine.load %memref[symbol(%i] : memref<2x3xf64>
+
+// CHECK: Expected `)`

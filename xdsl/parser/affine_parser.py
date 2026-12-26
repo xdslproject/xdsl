@@ -24,11 +24,18 @@ class _AffineSSAOperandState:
     first-occurence order.
     """
 
-    def __init__(self) -> None:
-        self.dims: dict[str, int] = {}
-        self.syms: dict[str, int] = {}
-        self.dim_spans: list[Span] = []
-        self.sym_spans: list[Span] = []
+    parser: AffineParser
+    dims: dict[str, int]
+    syms: dict[str, int]
+    dim_spans: list[Span]
+    sym_spans: list[Span]
+
+    def __init__(self, parser: AffineParser) -> None:
+        self.parser = parser
+        self.dims = {}
+        self.syms = {}
+        self.dim_spans = []
+        self.sym_spans = []
 
     def _use(
         self,
@@ -53,6 +60,26 @@ class _AffineSSAOperandState:
 
     def use_symbol(self, token_span: Span) -> int:
         return self._use(token_span, self.syms, self.dims, self.sym_spans)
+
+    def parse_optional_ssa_value(self) -> AffineExpr | None:
+        if (
+            ident_token := self.parser._parse_optional_token(  # pyright: ignore[reportPrivateUsage]
+                MLIRTokenKind.PERCENT_IDENT
+            )
+        ) is not None:
+            return AffineExpr.dimension(self.use_dim(ident_token.span))
+        if self.parser.parse_optional_keyword("symbol") is not None:
+            self.parser._parse_token(  # pyright: ignore[reportPrivateUsage]
+                MLIRTokenKind.L_PAREN, "Expected `(` after `symbol`"
+            )
+            ident_token = self.parser._parse_token(  # pyright: ignore[reportPrivateUsage]
+                MLIRTokenKind.PERCENT_IDENT, "Expected an SSA value in `symbol(`"
+            )
+            self.parser._parse_token(  # pyright: ignore[reportPrivateUsage]
+                MLIRTokenKind.R_PAREN, "Expected `)`"
+            )
+            return AffineExpr.symbol(self.use_symbol(ident_token.span))
+        return None
 
 
 class AffineParser(BaseParser):
@@ -285,32 +312,6 @@ class AffineParser(BaseParser):
         # Create map and return.
         return AffineSet(len(dims), len(syms), tuple(constraints))
 
-    def _get_parse_optional_ssa_value(
-        self,
-    ) -> tuple[Callable[[], AffineExpr | None], _AffineSSAOperandState]:
-        """
-        Returns a function to parse an affine expr represented by an SSA value
-        identifier: a bare `%id` is a dimension, and `symbol(%id)` is a symbol.
-        Also returns the state tracking the dimension and symbol operands as the
-        function encounters them.
-        """
-        state = _AffineSSAOperandState()
-
-        def parse_optional_ssa_value() -> AffineExpr | None:
-            if (
-                ident_token := self._parse_optional_token(MLIRTokenKind.PERCENT_IDENT)
-            ) is not None:
-                return AffineExpr.dimension(state.use_dim(ident_token.span))
-            if self.parse_optional_keyword("symbol") is not None:
-                self._parse_token(MLIRTokenKind.L_PAREN, "Expected `(` after `symbol`")
-                ident_token = self._parse_token(
-                    MLIRTokenKind.PERCENT_IDENT, "Expected an SSA value in `symbol(`"
-                )
-                self._parse_token(MLIRTokenKind.R_PAREN, "Expected `)`")
-                return AffineExpr.symbol(state.use_symbol(ident_token.span))
-
-        return parse_optional_ssa_value, state
-
     def parse_affine_map_of_ssa_ids(self) -> tuple[AffineMap, Sequence[Span]]:
         """
         Parse an affine map where ssa values can be used inside the expressions.
@@ -318,10 +319,10 @@ class AffineParser(BaseParser):
         `[` affine-expr (`,` affine-expr)* `]`
         ```
         """
-        parse_optional_bare_id, state = self._get_parse_optional_ssa_value()
+        state = _AffineSSAOperandState(self)
         exprs = self.parse_comma_separated_list(
             self.Delimiter.SQUARE,
-            lambda: self._parse_affine_expr(parse_optional_bare_id),
+            lambda: self._parse_affine_expr(state.parse_optional_ssa_value),
         )
 
         return (
