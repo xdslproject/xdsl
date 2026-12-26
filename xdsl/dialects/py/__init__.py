@@ -10,8 +10,16 @@ The Python dialect is under heavy development, and the definitions are not yet s
         1. We assume no exceptions are raised in the code.
 """
 
-from collections.abc import Sequence
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
 from typing import cast
+
+from bytecode import (
+    BinaryOp,
+    Bytecode,
+    Instr,
+)
 
 from xdsl.dialects.builtin import (
     ArrayAttr,
@@ -95,7 +103,8 @@ class PyObjectType(ParametrizedAttribute, TypeAttribute):
 
 
 class PyOperation(IRDLOperation):
-    pass
+    def bytecode(self) -> list[Instr]:
+        return []
 
 
 @irdl_op_definition
@@ -146,7 +155,7 @@ class PyConstOp(PyOperation):
         super().__init__(properties={"const": const}, result_types=[PyObjectType()])
 
     @staticmethod
-    def from_value(value: int | bool | float | str | None) -> "PyConstOp":
+    def from_value(value: int | bool | float | str | None) -> PyConstOp:
         """Build the constant for a Python literal."""
         match value:
             case None:
@@ -175,7 +184,7 @@ class PyConstOp(PyOperation):
         return bool(const.value.data)
 
     @classmethod
-    def parse(cls, parser: Parser) -> "PyConstOp":
+    def parse(cls, parser: Parser) -> PyConstOp:
         if (string := parser.parse_optional_str_literal()) is not None:
             op = cls.from_value(string)
         elif (boolean := parser.parse_optional_boolean()) is not None:
@@ -200,6 +209,9 @@ class PyConstOp(PyOperation):
             case _:
                 printer.print_string(repr(value))
         printer.print_op_attributes(self.attributes)
+
+    def bytecode(self) -> Iterator[Instr]:
+        yield Instr("LOAD_CONST", self.value)
 
 
 class Operator(StrEnum):
@@ -227,6 +239,33 @@ class OperatorAttr(EnumAttribute[Operator], SpacedOpaqueSyntaxAttribute):
     name = "py.operator"
 
 
+def gen_binop_operand(ope: Operand) -> Iterator[Instr]:
+    owner = ope.owner
+    if isinstance(owner, PyConstOp):
+        yield from owner.bytecode()
+    elif owner.name_hint:
+        yield Instr("LOAD_FAST", owner.name_hint)
+    else:
+        raise NotImplementedError("")
+
+
+BinaryOp_Mapping = {
+    Operator.ADD: BinaryOp.ADD,
+    Operator.SUB: BinaryOp.SUBTRACT,
+    Operator.MULT: BinaryOp.MULTIPLY,
+    Operator.MAT_MULT: BinaryOp.MATRIX_MULTIPLY,
+    Operator.DIV: BinaryOp.TRUE_DIVIDE,
+    Operator.MOD: BinaryOp.REMAINDER,
+    Operator.POW: BinaryOp.POWER,
+    Operator.L_SHIFT: BinaryOp.LSHIFT,
+    Operator.R_SHIFT: BinaryOp.RSHIFT,
+    Operator.BIT_OR: BinaryOp.OR,
+    Operator.BIT_XOR: BinaryOp.XOR,
+    Operator.BIT_AND: BinaryOp.AND,
+    Operator.FLOOR_DIV: BinaryOp.FLOOR_DIVIDE,
+}
+
+
 @irdl_op_definition
 class PyBinOp(PyOperation):
     """
@@ -246,6 +285,11 @@ class PyBinOp(PyOperation):
             properties={"op": OperatorAttr.get(op)},
             result_types=[PyObjectType()],
         )
+
+    def bytecode(self) -> Iterator[Instr]:
+        yield from gen_binop_operand(self.lhs)
+        yield from gen_binop_operand(self.rhs)
+        yield Instr("BINARY_OP", BinaryOp_Mapping[self.op.data.value])
 
 
 @irdl_op_definition
@@ -423,7 +467,7 @@ class PyFuncOp(PyOperation):
         )
 
     @classmethod
-    def parse(cls, parser: Parser) -> "PyFuncOp":
+    def parse(cls, parser: Parser) -> PyFuncOp:
         pos = parser.pos
         name, inputs, outputs, body, extra_attrs, arg_attrs, res_attrs = (
             parse_func_op_like(
@@ -461,6 +505,24 @@ class PyFuncOp(PyOperation):
                 "Expected the block arguments to match the function type inputs"
             )
 
+    def bytecode(self) -> Iterator[Instr]:
+        yield Instr("RESUME", 0)
+
+        bc: list[Instr] = []
+        for op in self.body.walk():
+            if isinstance(op, PyOperation):
+                bc.extend(op.bytecode())
+
+        body = Bytecode(bc)
+
+        yield Instr("LOAD_CONST", body.to_code())
+        yield Instr("MAKE_FUNCTION", 0)
+        yield Instr("STORE_NAME", self.func_name.data)
+        yield Instr("PUSH_NULL")
+        yield Instr("LOAD_NAME", self.func_name.data)
+        yield Instr("CALL", 0)
+        yield Instr("RETURN_VALUE")
+
 
 @irdl_op_definition
 class PyReturnOp(PyOperation):
@@ -488,6 +550,14 @@ class PyReturnOp(PyOperation):
                 "Expected the returned value to have the function's result type "
                 f"{outputs[0]}, got {self.value.type}"
             )
+
+    def bytecode(self) -> list[Instr]:
+        if isinstance(self.value.owner, PyConstOp):
+            yield Instr("RETURN_VALUE")
+        elif self.value.name_hint:
+            return [Instr("LOAD_FAST", self.value.name_hint), Instr("RETURN_VALUE")]
+        else:
+            raise NotImplementedError("Return bytecode generation not implemented")
 
 
 Py = Dialect(
