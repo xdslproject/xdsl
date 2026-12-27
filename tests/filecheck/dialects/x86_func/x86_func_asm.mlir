@@ -30,6 +30,6 @@ x86_func.func public @visibility_public() {
 
 "x86_func.func"() ({
 "x86_func.ret"() : () -> ()
-}) {sym_name = "visibility_invalid", function_type = () -> (), sym_visibility = "invalid_visibility"} : () -> ()
+}) {sym_name = "visibility_invalid", function_type = () -> (), sym_visibility = "nested"} : () -> ()
 
-// CHECK:  Unexpected visibility invalid_visibility for function "visibility_invalid"
+// CHECK:  Unexpected visibility nested for function "visibility_invalid"
