@@ -175,17 +175,18 @@ class SymbolTable:
     @staticmethod
     def get_symbol_visibility(symbol: Operation) -> Visibility:
         """Returns the visibility of the given symbol operation."""
-        visibility = symbol.get_attr_or_prop("sym_visibility")
-        if visibility is None:
-            return Visibility.PUBLIC
-        if not isinstance(visibility, StringAttr):
-            raise ValueError("Expected 'sym_visibility' to be a StringAttr")
-        return Visibility(visibility.data)
+        interface = symbol.get_trait(traits.SymbolOpInterface)
+        if interface is None:
+            interface = traits.SymbolOpInterface()
+        return interface.get_visibility(symbol)
 
     @staticmethod
     def set_symbol_visibility(symbol: Operation, vis: Visibility) -> None:
         """Sets the visibility of the given symbol operation."""
-        raise NotImplementedError
+        interface = symbol.get_trait(traits.SymbolOpInterface)
+        if interface is None:
+            raise ValueError("Expected a symbol operation")
+        interface.set_visibility(symbol, vis)
 
     @staticmethod
     def get_nearest_symbol_table(from_op: Operation) -> Operation | None:
