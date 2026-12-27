@@ -121,7 +121,7 @@ class PrintlnOpToPrintfCall(RewritePattern):
         # e.g. floats must be promoted to double before calling
         for part in _format_string_spec_from_print_op(op):
             if isinstance(part, str):
-                format_str += part
+                format_str += part.replace("%", "%%")
             elif isinstance(part.type, builtin.IndexType):
                 # index must be cast to fixed bitwidth before printing
                 casts.append(new_val := arith.IndexCastOp(part, builtin.i64))
