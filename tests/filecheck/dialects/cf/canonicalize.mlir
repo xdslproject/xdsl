@@ -485,9 +485,9 @@ func.func @switch_from_switch_default_with_same_value(%flag: i32, %caseOperand0:
 /// Test that branches into a cycle of pass-through blocks are not collapsed forever.
 
 // CHECK:      func.func @br_passthrough_cycle() {
-// CHECK-NEXT:   cf.br ^bb[[#b0:]]
-// CHECK-NEXT: ^bb[[#b0]]:
-// CHECK-NEXT:   cf.br ^bb[[#b0]]
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   cf.br ^bb1
 // CHECK-NEXT: }
 func.func @br_passthrough_cycle() {
   cf.br ^bb1
@@ -498,10 +498,10 @@ func.func @br_passthrough_cycle() {
 }
 
 // CHECK:      func.func @cond_br_passthrough_cycle(%cond: i1) {
-// CHECK-NEXT:   cf.cond_br %cond, ^bb[[#b0:]], ^bb[[#b1:]]
-// CHECK-NEXT: ^bb[[#b0]]:
-// CHECK-NEXT:   cf.br ^bb[[#b0]]
-// CHECK-NEXT: ^bb[[#b1]]:
+// CHECK-NEXT:   cf.cond_br %cond, ^bb1, ^bb2
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: ^bb2:
 // CHECK-NEXT:   func.return
 // CHECK-NEXT: }
 func.func @cond_br_passthrough_cycle(%cond: i1) {
@@ -515,9 +515,9 @@ func.func @cond_br_passthrough_cycle(%cond: i1) {
 }
 
 // CHECK:      func.func @br_passthrough_into_cycle() {
-// CHECK-NEXT:   cf.br ^bb[[#b0:]]
-// CHECK-NEXT: ^bb[[#b0]]:
-// CHECK-NEXT:   cf.br ^bb[[#b0]]
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   cf.br ^bb1
 // CHECK-NEXT: }
 func.func @br_passthrough_into_cycle() {
   cf.br ^bb1
