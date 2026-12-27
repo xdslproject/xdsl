@@ -165,7 +165,7 @@ class SymbolTable:
         Returns the name of the given symbol operation, or `None` if no symbol is
         present.
         """
-        raise NotImplementedError
+        return get_name_if_symbol(symbol)
 
     @staticmethod
     def set_symbol_name(symbol: Operation, name: StringAttr | str) -> None:
