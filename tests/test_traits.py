@@ -18,6 +18,7 @@ from xdsl.dialects.builtin import (
     IntegerAttr,
     IntegerType,
     MemRefType,
+    ModuleOp,
     NoneAttr,
     StringAttr,
     SymbolNameConstraint,
@@ -474,6 +475,27 @@ def test_symbol_table(SymbolOp: type[PropSymbolOp | SymbolOp]):
 
     assert SymbolTable.lookup_symbol(op, "name") is None
     assert SymbolTable.lookup_symbol(op, SymbolRefAttr("nested", ["name"])) is symbol
+
+
+def test_symbol_table_verify_interface_name():
+    class CustomSymbol(SymbolOpInterface):
+        def get_sym_attr_name(self, op: Operation) -> StringAttr:
+            return StringAttr("alias")
+
+    @irdl_op_definition
+    class CustomSymbolOp(IRDLOperation):
+        name = "test.custom_symbol"
+        traits = traits_def(CustomSymbol())
+
+    module = ModuleOp([CustomSymbolOp(), SymbolOp("alias")])
+    with pytest.raises(VerifyException, match='Redefinition of symbol "alias"'):
+        module.verify()
+
+
+def test_symbol_table_verify_ignores_non_symbols():
+    op = test.TestOp(attributes={"sym_name": StringAttr("f")})
+    module = ModuleOp([op, SymbolOp("f"), ModuleOp([]), ModuleOp([])])
+    module.verify()
 
 
 @irdl_op_definition
