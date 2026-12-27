@@ -326,6 +326,26 @@ def test_match_result():
     }
 
 
+def test_match_result_index():
+    matcher = PDLMatcher()
+
+    type_op = pdl.TypeOp(i32)
+    operation_op = pdl.OperationOp(
+        op_name=None, type_values=(type_op.result, type_op.result)
+    )
+    result_op = pdl.ResultOp(1, operation_op.op)
+    xdsl_op = test.TestOp(result_types=(i32, i32))
+
+    # Another result of the matching operation
+    # The value must be the result at the given index, not any result of the op
+    assert not matcher.match_result(result_op.val, result_op, xdsl_op.res[0])
+    assert result_op.val not in matcher.matching_context
+
+    # The result at the given index
+    assert matcher.match_result(result_op.val, result_op, xdsl_op.res[1])
+    assert matcher.matching_context[result_op.val] == xdsl_op.res[1]
+
+
 def test_match_trivial_operation():
     matcher = PDLMatcher()
 

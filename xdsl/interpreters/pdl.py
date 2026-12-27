@@ -103,7 +103,11 @@ class PDLMatcher:
         if original_op.type_values and len(original_op.type_values) <= index:
             return False
 
-        self.matching_context[ssa_val] = xdsl_op.results[index]
+        # The operand must be the result at this index, not any result of the op.
+        if xdsl_operand.index != index:
+            return False
+
+        self.matching_context[ssa_val] = xdsl_operand
 
         return True
 
