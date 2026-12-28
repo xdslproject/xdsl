@@ -87,8 +87,6 @@ from xdsl.utils.test_value import create_ssa_value
 class OpDefTestOp(IRDLOperation):
     name = "test.op_def_test"
 
-    irdl_options = (AttrSizedOperandSegments(),)
-
     operand = operand_def()
     result = result_def()
     prop = prop_def()
@@ -111,30 +109,10 @@ def test_get_definition():
             )
         ],
         results=[("result", ResultDef(AnyRange().of_length(1)))],
-        attributes={
-            "attr": AttributeDef(AnyAttr()),
-            "operandSegmentSizes": AttributeDef(BaseAttr(DenseArrayBase)),
-        },
+        attributes={"attr": AttributeDef(AnyAttr())},
         properties={"prop": PropertyDef(AnyAttr())},
         regions=[("region", RegionDef())],
         accessor_names={"attr": ("attr", "attribute"), "prop": ("prop", "property")},
-        options=[AttrSizedOperandSegments()],
-    )
-
-
-@irdl_op_definition
-class PropOptionOp(IRDLOperation):
-    name = "test.prop_option_test"
-
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
-
-
-def test_property_option():
-    """Test retrieval of an IRDL definition from an operation"""
-    assert PropOptionOp.get_irdl_definition() == OpDef(
-        "test.prop_option_test",
-        properties={"operandSegmentSizes": PropertyDef(BaseAttr(DenseArrayBase))},
-        options=[AttrSizedOperandSegments(as_property=True)],
     )
 
 
@@ -1324,7 +1302,7 @@ def test_final_operation_field_is_reserved(field_name: str):
 @pytest.mark.parametrize("as_property", [True, False])
 @pytest.mark.parametrize("var_ir_construct", VarIRConstruct)
 def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct):
-    """Test segment size verification and named accessors."""
+    """Test segment size definitions, verification and named accessors."""
     operands: tuple[SSAValue, ...] = ()
     result_types: tuple[Attribute, ...] = ()
     regions: tuple[Region, ...] = ()
@@ -1335,7 +1313,7 @@ def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct)
             required_def = operand_def()
             optional_def = opt_operand_def()
             variadic_def = var_operand_def()
-            option = AttrSizedOperandSegments(as_property=as_property)
+            option_type = AttrSizedOperandSegments
             construct_name = "operand"
             key = "operandSegmentSizes"
             operands = tuple(create_ssa_value(i32) for _ in range(3))
@@ -1343,7 +1321,7 @@ def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct)
             required_def = result_def()
             optional_def = opt_result_def()
             variadic_def = var_result_def()
-            option = AttrSizedResultSegments(as_property=as_property)
+            option_type = AttrSizedResultSegments
             construct_name = "result"
             key = "resultSegmentSizes"
             result_types = (i32, i32, i32)
@@ -1351,7 +1329,7 @@ def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct)
             required_def = region_def()
             optional_def = opt_region_def()
             variadic_def = var_region_def()
-            option = AttrSizedRegionSegments(as_property=as_property)
+            option_type = AttrSizedRegionSegments
             construct_name = "region"
             key = "regionSegmentSizes"
             regions = (Region(), Region(), Region())
@@ -1359,10 +1337,12 @@ def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct)
             required_def = successor_def()
             optional_def = opt_successor_def()
             variadic_def = var_successor_def()
-            option = AttrSizedSuccessorSegments(as_property=as_property)
+            option_type = AttrSizedSuccessorSegments
             construct_name = "successor"
             key = "successorSegmentSizes"
             successors = (Block(), Block(), Block())
+
+    option = option_type(as_property=as_property)
 
     @irdl_op_definition
     class TestOp(IRDLOperation):
@@ -1375,6 +1355,16 @@ def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct)
 
         irdl_options = (option,)
         traits = traits_def(IsTerminator())
+
+    op_def = TestOp.get_irdl_definition()
+    assert op_def.options == [option]
+    constraint = BaseAttr(DenseArrayBase)
+    if as_property:
+        assert op_def.properties == {key: PropertyDef(constraint)}
+        assert op_def.attributes == {}
+    else:
+        assert op_def.attributes == {key: AttributeDef(constraint)}
+        assert op_def.properties == {}
 
     op = TestOp.create(
         operands=operands,

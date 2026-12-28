@@ -520,26 +520,28 @@ def test_irdl_segment_sizes_builder(
             required_def = operand_def()
             optional_def = opt_operand_def()
             variadic_def = var_operand_def()
-            option = AttrSizedOperandSegments(as_property=as_property)
+            option_type = AttrSizedOperandSegments
             key = "operandSegmentSizes"
         case VarIRConstruct.RESULT:
             required_def = result_def()
             optional_def = opt_result_def()
             variadic_def = var_result_def()
-            option = AttrSizedResultSegments(as_property=as_property)
+            option_type = AttrSizedResultSegments
             key = "resultSegmentSizes"
         case VarIRConstruct.REGION:
             required_def = region_def()
             optional_def = opt_region_def()
             variadic_def = var_region_def()
-            option = AttrSizedRegionSegments(as_property=as_property)
+            option_type = AttrSizedRegionSegments
             key = "regionSegmentSizes"
         case VarIRConstruct.SUCCESSOR:
             required_def = successor_def()
             optional_def = opt_successor_def()
             variadic_def = var_successor_def()
-            option = AttrSizedSuccessorSegments(as_property=as_property)
+            option_type = AttrSizedSuccessorSegments
             key = "successorSegmentSizes"
+
+    option = option_type(as_property=as_property)
 
     @irdl_op_definition
     class TestOp(IRDLOperation):
