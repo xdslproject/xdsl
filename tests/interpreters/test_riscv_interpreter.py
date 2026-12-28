@@ -1,4 +1,5 @@
 import struct
+from math import copysign, inf, isnan, nan
 from typing import Literal
 
 import pytest
@@ -458,3 +459,47 @@ def test_values():
         )
         == TypedPtr.new_int32(tuple(range(6))).raw
     )
+
+
+@pytest.mark.parametrize(
+    "op_type, lhs, rhs, expected",
+    [
+        (riscv.ops.FDivDOp, 1.0, 0.0, inf),
+        (riscv.ops.FDivDOp, 1.0, -0.0, -inf),
+        (riscv.ops.FDivDOp, -1.0, 0.0, -inf),
+        (riscv.ops.FDivDOp, -inf, -0.0, inf),
+        (riscv.ops.FDivDOp, 0.0, 0.0, nan),
+        (riscv.ops.FDivDOp, nan, 0.0, nan),
+        (riscv.ops.FMinDOp, nan, 1.0, 1.0),
+        (riscv.ops.FMinDOp, 1.0, nan, 1.0),
+        (riscv.ops.FMinDOp, nan, nan, nan),
+        (riscv.ops.FMinDOp, 0.0, -0.0, -0.0),
+        (riscv.ops.FMinDOp, -0.0, 0.0, -0.0),
+        (riscv.ops.FMaxDOp, nan, 1.0, 1.0),
+        (riscv.ops.FMaxDOp, 1.0, nan, 1.0),
+        (riscv.ops.FMaxDOp, nan, nan, nan),
+        (riscv.ops.FMaxDOp, 0.0, -0.0, 0.0),
+        (riscv.ops.FMaxDOp, -0.0, 0.0, 0.0),
+    ],
+)
+def test_double_special_values(
+    op_type: type[riscv.ops.FDivDOp | riscv.ops.FMinDOp | riscv.ops.FMaxDOp],
+    lhs: float,
+    rhs: float,
+    expected: float,
+):
+    interpreter = Interpreter(ModuleOp([]))
+    interpreter.register_implementations(RiscvFunctions())
+    fregister = riscv.registers.Registers.UNALLOCATED_FLOAT
+
+    (result,) = interpreter.run_op(
+        op_type(create_ssa_value(fregister), create_ssa_value(fregister)),
+        (FloatAttr(lhs, f64), FloatAttr(rhs, f64)),
+    )
+
+    value = result.value.data
+    if isnan(expected):
+        assert isnan(value)
+    else:
+        assert value == expected
+        assert copysign(1.0, value) == copysign(1.0, expected)

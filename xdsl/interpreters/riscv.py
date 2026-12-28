@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
+from math import copysign, inf, isnan, nan
 from typing import Any, TypeAlias, cast
 
 from typing_extensions import TypeVar
@@ -40,6 +41,42 @@ def pairs(els: list[_T]) -> Iterator[tuple[_T, _T]]:
     assert not count % 2
     for i in range(0, count, 2):
         yield els[i], els[i + 1]
+
+
+def _fdiv(lhs: float, rhs: float) -> float:
+    """
+    IEEE 754 division, as performed by `fdiv.d`. Python raises `ZeroDivisionError` when
+    dividing by zero, the hardware does not.
+    """
+    if rhs != 0.0:
+        return lhs / rhs
+    if lhs == 0.0 or isnan(lhs):
+        return nan
+    return copysign(inf, lhs) * copysign(1.0, rhs)
+
+
+def _fmin(lhs: float, rhs: float) -> float:
+    """
+    The smaller operand, as computed by `fmin.d`: a NaN operand is ignored in favour of
+    the other one, and -0.0 is smaller than +0.0.
+    """
+    if isnan(lhs):
+        return rhs
+    if isnan(rhs):
+        return lhs
+    return min(lhs, rhs, key=lambda value: (value, copysign(1.0, value)))
+
+
+def _fmax(lhs: float, rhs: float) -> float:
+    """
+    The larger operand, as computed by `fmax.d`: a NaN operand is ignored in favour of
+    the other one, and -0.0 is smaller than +0.0.
+    """
+    if isnan(lhs):
+        return rhs
+    if isnan(rhs):
+        return lhs
+    return max(lhs, rhs, key=lambda value: (value, copysign(1.0, value)))
 
 
 CustomInstructionFn: TypeAlias = Callable[
@@ -555,7 +592,9 @@ class RiscvFunctions(InterpreterFunctions):
         args: tuple[Any, ...],
     ):
         args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
-        results = (FloatAttr(args[0].value.data / args[1].value.data, builtin.f64),)
+        results = (
+            FloatAttr(_fdiv(args[0].value.data, args[1].value.data), builtin.f64),
+        )
         return RiscvFunctions.set_reg_values(interpreter, op.results, results)
 
     @impl(riscv.ops.FMinDOp)
@@ -566,7 +605,9 @@ class RiscvFunctions(InterpreterFunctions):
         args: tuple[Any, ...],
     ):
         args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
-        results = (min(args, key=lambda value: value.value.data),)
+        results = (
+            FloatAttr(_fmin(args[0].value.data, args[1].value.data), builtin.f64),
+        )
         return RiscvFunctions.set_reg_values(interpreter, op.results, results)
 
     @impl(riscv.ops.FMaxDOp)
@@ -577,7 +618,9 @@ class RiscvFunctions(InterpreterFunctions):
         args: tuple[Any, ...],
     ):
         args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
-        results = (max(args, key=lambda value: value.value.data),)
+        results = (
+            FloatAttr(_fmax(args[0].value.data, args[1].value.data), builtin.f64),
+        )
         return RiscvFunctions.set_reg_values(interpreter, op.results, results)
 
     @impl(riscv.ops.FCvtDWOp)
