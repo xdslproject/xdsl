@@ -413,25 +413,17 @@ class DivOp(ComplexBinaryOp):
     @staticmethod
     def py_operation(
         lhs: tuple[float, float], rhs: tuple[float, float]
-    ) -> tuple[float, float]:
-        re_lhs, im_lhs = lhs
-        re_rhs, im_rhs = rhs
-        # 0.0 == -0.0 -> True
-        if re_rhs == 0.0 and im_rhs == 0.0:
-            inf = float("inf")
-            if re_lhs == 0.0:
-                real = float("nan")
-            else:
-                real = math.copysign(inf, re_lhs) / math.copysign(1.0, re_rhs)
-            if im_lhs == 0.0:
-                imag = float("nan")
-            else:
-                # Positive infinity if signs match, negative otherwise
-                imag = math.copysign(inf, im_lhs) / math.copysign(1.0, im_rhs)
-        else:
-            real = (re_lhs * re_rhs + im_lhs * im_rhs) / (re_rhs**2 + im_rhs**2)
-            imag = (im_lhs * re_rhs - re_lhs * im_rhs) / (re_rhs**2 + im_rhs**2)
-        return (real, imag)
+    ) -> tuple[float, float] | None:
+        # Like MLIR, only fold division by the constant 1 + 0i. Folding a general
+        # division would have to match the runtime lowering (Smith's algorithm and
+        # the C99 special cases) exactly.
+        # a / (1 + 0i) is (a.re + a.im * 0, a.im - a.re * 0), which is only `a`
+        # when both parts of `a` are finite and non-zero.
+        if rhs != (1.0, 0.0):
+            return None
+        if not all(math.isfinite(x) and x != 0.0 for x in lhs):
+            return None
+        return lhs
 
 
 @irdl_op_definition
