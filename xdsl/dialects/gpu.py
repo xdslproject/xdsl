@@ -292,8 +292,6 @@ class DeallocOp(IRDLOperation):
     asyncDependencies = var_operand_def(AsyncTokenType)
     buffer = operand_def(MemRefType)
 
-    irdl_options = (AttrSizedOperandSegments(),)
-
     asyncToken = opt_result_def(AsyncTokenType)
 
     def __init__(
@@ -315,8 +313,6 @@ class MemcpyOp(IRDLOperation):
     asyncDependencies = var_operand_def(AsyncTokenType)
     dst = operand_def(MemRefType)
     src = operand_def(MemRefType)
-
-    irdl_options = (AttrSizedOperandSegments(),)
 
     asyncToken = opt_result_def(AsyncTokenType)
 
