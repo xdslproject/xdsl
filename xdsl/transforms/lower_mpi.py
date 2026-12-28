@@ -67,6 +67,10 @@ class MpiLibraryInfo:
     MPI_LONG_LONG_INT: int = 0x4C000809
     MPI_UNSIGNED_LONG_LONG: int = 0x4C000819
     MPI_LONG_LONG: int = 0x4C000809
+    # MPICH 3.3a2: 0x4c00<sizeof(MPI_Aint)>43, so 0x4c000443 on 32-bit aint
+    # and 0x4c000843 on 64-bit aint. The handle itself encodes the target's
+    # address width, unlike a fixed-width integer datatype.
+    MPI_AINT: int = 0x4C000843
 
     # MPI_Op
     MPI_Op_size: int = 4
@@ -262,10 +266,10 @@ class _MPIToLLVMRewriteBase(RewritePattern, ABC):
                 [u]i32  -> MPI_UNSIGNED / MPI_INT
                 [u]i64  -> MPI_UNSIGNED_LONG_LONG / MPI_LONG_LONG_INT
             index:
-                index   -> MPI_LONG_LONG_INT (64-bit index)
+                index   -> MPI_AINT (pointer-sized index)
         """
         if isinstance(mpi_type, builtin.IndexType):
-            return self.info.MPI_LONG_LONG_INT
+            return self.info.MPI_AINT
         if isinstance(mpi_type, builtin.Float32Type):
             return self.info.MPI_FLOAT
         if isinstance(mpi_type, builtin.Float64Type):

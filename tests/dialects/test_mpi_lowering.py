@@ -460,16 +460,26 @@ def test_mpi_type_conversion():
         MPI_SHORT=6,
         MPI_INT=7,
         MPI_LONG_LONG_INT=8,
+        MPI_AINT=9,
     )
 
     lowering = lower_mpi.LowerMpiRecv(info)
 
-    from xdsl.dialects.builtin import IntegerType, Signedness, f32, f64, i32, i64
+    from xdsl.dialects.builtin import (
+        IndexType,
+        IntegerType,
+        Signedness,
+        f32,
+        f64,
+        i32,
+        i64,
+    )
 
     u64 = IntegerType(64, Signedness.UNSIGNED)
     u32 = IntegerType(32, Signedness.UNSIGNED)
 
     checks = [
+        (IndexType(), info.MPI_AINT),
         (f32, info.MPI_FLOAT),
         (f64, info.MPI_DOUBLE),
         (i32, info.MPI_INT),
