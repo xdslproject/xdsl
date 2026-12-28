@@ -388,13 +388,21 @@ lower_arith_maxf = LowerBinaryFloatOp(
 class LowerArithNegf(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: arith.NegfOp, rewriter: PatternRewriter) -> None:
+        match op.result.type:
+            case Float32Type():
+                cls = riscv.ops.FSgnJNSOp
+            case Float64Type():
+                cls = riscv.ops.FSgnJNDOp
+            case _:
+                raise ValueError(f"Unexpected float type {op.result.type}")
+
         rewriter.replace(
             op,
             (
                 operand := UnrealizedConversionCastOp.get(
                     (op.operand,), (_FLOAT_REGISTER_TYPE,)
                 ),
-                negf := riscv.ops.FSgnJNSOp(operand, operand),
+                negf := cls(operand, operand),
                 UnrealizedConversionCastOp.get((negf.rd,), (op.result.type,)),
             ),
         )
@@ -404,6 +412,18 @@ class LowerArithCmpf(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: arith.CmpfOp, rewriter: PatternRewriter) -> None:
         # https://llvm.org/docs/LangRef.html#id309
+        match op.lhs.type:
+            case Float32Type():
+                feq_cls = riscv.ops.FeqSOp
+                flt_cls = riscv.ops.FltSOp
+                fle_cls = riscv.ops.FleSOp
+            case Float64Type():
+                feq_cls = riscv.ops.FeqDOp
+                flt_cls = riscv.ops.FltDOp
+                fle_cls = riscv.ops.FleDOp
+            case _:
+                raise ValueError(f"Unexpected float type {op.lhs.type}")
+
         lhs, rhs = cast_operands_to_regs(rewriter, op)
         cast_op_results(rewriter, op)
 
@@ -415,23 +435,23 @@ class LowerArithCmpf(RewritePattern):
                 rewriter.replace(op, [rv32.LiOp(0)])
             # oeq
             case 1:
-                rewriter.replace(op, [riscv.ops.FeqSOp(lhs, rhs, fastmath=fastmath)])
+                rewriter.replace(op, [feq_cls(lhs, rhs, fastmath=fastmath)])
             # ogt
             case 2:
-                rewriter.replace(op, [riscv.ops.FltSOp(rhs, lhs, fastmath=fastmath)])
+                rewriter.replace(op, [flt_cls(rhs, lhs, fastmath=fastmath)])
             # oge
             case 3:
-                rewriter.replace(op, [riscv.ops.FleSOp(rhs, lhs, fastmath=fastmath)])
+                rewriter.replace(op, [fle_cls(rhs, lhs, fastmath=fastmath)])
             # olt
             case 4:
-                rewriter.replace(op, [riscv.ops.FltSOp(lhs, rhs, fastmath=fastmath)])
+                rewriter.replace(op, [flt_cls(lhs, rhs, fastmath=fastmath)])
             # ole
             case 5:
-                rewriter.replace(op, [riscv.ops.FleSOp(lhs, rhs, fastmath=fastmath)])
+                rewriter.replace(op, [fle_cls(lhs, rhs, fastmath=fastmath)])
             # one
             case 6:
-                flt1 = riscv.ops.FltSOp(lhs, rhs, fastmath=fastmath)
-                flt2 = riscv.ops.FltSOp(rhs, lhs, fastmath=fastmath)
+                flt1 = flt_cls(lhs, rhs, fastmath=fastmath)
+                flt2 = flt_cls(rhs, lhs, fastmath=fastmath)
                 rewriter.replace(
                     op,
                     [
@@ -442,8 +462,8 @@ class LowerArithCmpf(RewritePattern):
                 )
             # ord
             case 7:
-                feq1 = riscv.ops.FeqSOp(lhs, lhs, fastmath=fastmath)
-                feq2 = riscv.ops.FeqSOp(rhs, rhs, fastmath=fastmath)
+                feq1 = feq_cls(lhs, lhs, fastmath=fastmath)
+                feq2 = feq_cls(rhs, rhs, fastmath=fastmath)
                 rewriter.replace(
                     op,
                     [
@@ -454,34 +474,34 @@ class LowerArithCmpf(RewritePattern):
                 )
             # ueq
             case 8:
-                flt1 = riscv.ops.FltSOp(lhs, rhs, fastmath=fastmath)
-                flt2 = riscv.ops.FltSOp(rhs, lhs, fastmath=fastmath)
+                flt1 = flt_cls(lhs, rhs, fastmath=fastmath)
+                flt2 = flt_cls(rhs, lhs, fastmath=fastmath)
                 or_ = riscv.ops.OrOp(flt2, flt1)
                 rewriter.replace(op, [flt1, flt2, or_, riscv.ops.XoriOp(or_, 1)])
             # ugt
             case 9:
-                fle = riscv.ops.FleSOp(lhs, rhs, fastmath=fastmath)
+                fle = fle_cls(lhs, rhs, fastmath=fastmath)
                 rewriter.replace(op, [fle, riscv.ops.XoriOp(fle, 1)])
             # uge
             case 10:
-                fle = riscv.ops.FltSOp(lhs, rhs, fastmath=fastmath)
+                fle = flt_cls(lhs, rhs, fastmath=fastmath)
                 rewriter.replace(op, [fle, riscv.ops.XoriOp(fle, 1)])
             # ult
             case 11:
-                fle = riscv.ops.FleSOp(rhs, lhs, fastmath=fastmath)
+                fle = fle_cls(rhs, lhs, fastmath=fastmath)
                 rewriter.replace(op, [fle, riscv.ops.XoriOp(fle, 1)])
             # ule
             case 12:
-                flt = riscv.ops.FltSOp(rhs, lhs, fastmath=fastmath)
+                flt = flt_cls(rhs, lhs, fastmath=fastmath)
                 rewriter.replace(op, [flt, riscv.ops.XoriOp(flt, 1)])
             # une
             case 13:
-                feq = riscv.ops.FeqSOp(lhs, rhs, fastmath=fastmath)
+                feq = feq_cls(lhs, rhs, fastmath=fastmath)
                 rewriter.replace(op, [feq, riscv.ops.XoriOp(feq, 1)])
             # uno
             case 14:
-                feq1 = riscv.ops.FeqSOp(lhs, lhs, fastmath=fastmath)
-                feq2 = riscv.ops.FeqSOp(rhs, rhs, fastmath=fastmath)
+                feq1 = feq_cls(lhs, lhs, fastmath=fastmath)
+                feq2 = feq_cls(rhs, rhs, fastmath=fastmath)
                 and_ = riscv.ops.AndOp(feq2, feq1)
                 rewriter.replace(op, [feq1, feq2, and_, riscv.ops.XoriOp(and_, 1)])
             # true
@@ -517,13 +537,21 @@ class LowerArithSIToFPOp(RewritePattern):
 class LowerArithFPToSIOp(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: arith.FPToSIOp, rewriter: PatternRewriter) -> None:
+        match op.input.type:
+            case Float32Type():
+                cls = riscv.ops.FCvtWSOp
+            case Float64Type():
+                cls = riscv.ops.FCvtWDOp
+            case _:
+                raise ValueError(f"Unexpected float type {op.input.type}")
+
         rewriter.replace(
             op,
             (
                 cast_input := UnrealizedConversionCastOp.get(
                     (op.input,), (_FLOAT_REGISTER_TYPE,)
                 ),
-                new_op := riscv.ops.FCvtWSOp(cast_input.results[0]),
+                new_op := cls(cast_input.results[0]),
                 UnrealizedConversionCastOp.get((new_op.rd,), (op.result.type,)),
             ),
         )

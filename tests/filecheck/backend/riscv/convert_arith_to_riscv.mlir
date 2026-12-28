@@ -238,14 +238,17 @@ builtin.module {
     %divf64 = arith.divf %lhsf64, %rhsf64 : f64
     %divf64_1 = builtin.unrealized_conversion_cast %divf64 : f64 to !riscv.freg
     // CHECK-NEXT: %{{.*}} = riscv.fdiv.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.freg
+    %negf64 = arith.negf %rhsf64 : f64
+    %negf64_1 = builtin.unrealized_conversion_cast %negf64 : f64 to !riscv.freg
+    // CHECK-NEXT: %{{.*}} = riscv.fsgnjn.d %rhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.freg
     %minf64 = arith.minimumf %lhsf64, %rhsf64 : f64
     %minf64_1 = builtin.unrealized_conversion_cast %minf64 : f64 to !riscv.freg
     // CHECK-NEXT: %{{.*}} = riscv.fmin.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.freg
     %maxf64 = arith.maximumf %lhsf64, %rhsf64 : f64
     %maxf64_1 = builtin.unrealized_conversion_cast %maxf64 : f64 to !riscv.freg
     // CHECK-NEXT: %{{.*}} = riscv.fmax.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.freg
-    "test.op"(%addf64_1, %subf64_1, %mulf64_1, %divf64_1, %minf64_1, %maxf64_1) : (!riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg) -> ()
-    // CHECK-NEXT: "test.op"(%addf64, %subf64, %mulf64, %divf64, %minf64, %maxf64) : (!riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg) -> ()
+    "test.op"(%addf64_1, %subf64_1, %mulf64_1, %divf64_1, %negf64_1, %minf64_1, %maxf64_1) : (!riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg) -> ()
+    // CHECK-NEXT: "test.op"(%addf64, %subf64, %mulf64, %divf64, %negf64, %minf64, %maxf64) : (!riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg, !riscv.freg) -> ()
 
     // f64 fastmath<fast>
     %addf64_fm = arith.addf %lhsf64, %rhsf64 fastmath<fast> : f64
@@ -301,8 +304,11 @@ builtin.module {
     %sitofp64 = arith.sitofp %lhsi32 : i32 to f64
     %sitofp64_1 = builtin.unrealized_conversion_cast %sitofp64 : f64 to !riscv.freg
     // CHECK-NEXT: %{{.*}} = riscv.fcvt.d.w %lhsi32 : (!riscv.reg) -> !riscv.freg
-    "test.op"(%sitofp32_1, %fp32tosi_1, %sitofp64_1) : (!riscv.freg, !riscv.reg, !riscv.freg) -> ()
-    // CHECK-NEXT: "test.op"(%sitofp32, %fp32tosi, %sitofp64) : (!riscv.freg, !riscv.reg, !riscv.freg) -> ()
+    %fp64tosi = arith.fptosi %lhsf64 : f64 to i32
+    %fp64tosi_1 = builtin.unrealized_conversion_cast %fp64tosi : i32 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.fcvt.w.d %lhsf64_reg : (!riscv.freg) -> !riscv.reg
+    "test.op"(%sitofp32_1, %fp32tosi_1, %sitofp64_1, %fp64tosi_1) : (!riscv.freg, !riscv.reg, !riscv.freg, !riscv.reg) -> ()
+    // CHECK-NEXT: "test.op"(%sitofp32, %fp32tosi, %sitofp64, %fp64tosi) : (!riscv.freg, !riscv.reg, !riscv.freg, !riscv.reg) -> ()
 
     // arith.cmpf
     %cmpf0 = arith.cmpf false, %lhsf32, %rhsf32 : f32
@@ -369,6 +375,73 @@ builtin.module {
     %cmpf15_1 = builtin.unrealized_conversion_cast %cmpf15 : i1 to !riscv.reg
     // CHECK-NEXT: %{{.*}} = rv32.li 1 : !riscv.reg
     "test.op"(%cmpf0_1, %cmpf1_1, %cmpf2_1, %cmpf3_1, %cmpf4_1, %cmpf5_1, %cmpf6_3, %cmpf7_3, %cmpf8_4, %cmpf9_2, %cmpf10_2, %cmpf11_2, %cmpf12_2, %cmpf13_2, %cmpf14_4, %cmpf15_1) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+    // CHECK-NEXT: "test.op"(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
+
+    // arith.cmpf f64
+    %cmpd0 = arith.cmpf false, %lhsf64, %rhsf64 : f64
+    %cmpd0_1 = builtin.unrealized_conversion_cast %cmpd0 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = rv32.li 0 : !riscv.reg
+    %cmpd1 = arith.cmpf oeq, %lhsf64, %rhsf64 : f64
+    %cmpd1_1 = builtin.unrealized_conversion_cast %cmpd1 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.feq.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    %cmpd2 = arith.cmpf ogt, %lhsf64, %rhsf64 : f64
+    %cmpd2_1 = builtin.unrealized_conversion_cast %cmpd2 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %rhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    %cmpd3 = arith.cmpf oge, %lhsf64, %rhsf64 : f64
+    %cmpd3_1 = builtin.unrealized_conversion_cast %cmpd3 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.fle.d %rhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    %cmpd4 = arith.cmpf olt, %lhsf64, %rhsf64 : f64
+    %cmpd4_1 = builtin.unrealized_conversion_cast %cmpd4 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    %cmpd5 = arith.cmpf ole, %lhsf64, %rhsf64 : f64
+    %cmpd5_1 = builtin.unrealized_conversion_cast %cmpd5 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.fle.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    %cmpd6 = arith.cmpf one, %lhsf64, %rhsf64 : f64
+    %cmpd6_3 = builtin.unrealized_conversion_cast %cmpd6 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %rhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.or %cmpd6_1, %cmpd6 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    %cmpd7 = arith.cmpf ord, %lhsf64, %rhsf64 : f64
+    %cmpd7_3 = builtin.unrealized_conversion_cast %cmpd7 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.feq.d %lhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.feq.d %rhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.and %cmpd7_1, %cmpd7 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    %cmpd8 = arith.cmpf ueq, %lhsf64, %rhsf64 : f64
+    %cmpd8_4 = builtin.unrealized_conversion_cast %cmpd8 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %rhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.or %cmpd8_1, %cmpd8 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpd8_2, 1 : (!riscv.reg) -> !riscv.reg
+    %cmpd9 = arith.cmpf ugt, %lhsf64, %rhsf64 : f64
+    %cmpd9_2 = builtin.unrealized_conversion_cast %cmpd9 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.fle.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpd9, 1 : (!riscv.reg) -> !riscv.reg
+    %cmpd10 = arith.cmpf uge, %lhsf64, %rhsf64 : f64
+    %cmpd10_2 = builtin.unrealized_conversion_cast %cmpd10 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpd10, 1 : (!riscv.reg) -> !riscv.reg
+    %cmpd11 = arith.cmpf ult, %lhsf64, %rhsf64 : f64
+    %cmpd11_2 = builtin.unrealized_conversion_cast %cmpd11 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.fle.d %rhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpd11, 1 : (!riscv.reg) -> !riscv.reg
+    %cmpd12 = arith.cmpf ule, %lhsf64, %rhsf64 : f64
+    %cmpd12_2 = builtin.unrealized_conversion_cast %cmpd12 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.flt.d %rhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpd12, 1 : (!riscv.reg) -> !riscv.reg
+    %cmpd13 = arith.cmpf une, %lhsf64, %rhsf64 : f64
+    %cmpd13_2 = builtin.unrealized_conversion_cast %cmpd13 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.feq.d %lhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpd13, 1 : (!riscv.reg) -> !riscv.reg
+    %cmpd14 = arith.cmpf uno, %lhsf64, %rhsf64 : f64
+    %cmpd14_4 = builtin.unrealized_conversion_cast %cmpd14 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.feq.d %lhsf64_reg, %lhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.feq.d %rhsf64_reg, %rhsf64_reg : (!riscv.freg, !riscv.freg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.and %cmpd14_1, %cmpd14 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    // CHECK-NEXT: %{{.*}} = riscv.xori %cmpd14_2, 1 : (!riscv.reg) -> !riscv.reg
+    %cmpd15 = arith.cmpf true, %lhsf64, %rhsf64 : f64
+    %cmpd15_1 = builtin.unrealized_conversion_cast %cmpd15 : i1 to !riscv.reg
+    // CHECK-NEXT: %{{.*}} = rv32.li 1 : !riscv.reg
+    "test.op"(%cmpd0_1, %cmpd1_1, %cmpd2_1, %cmpd3_1, %cmpd4_1, %cmpd5_1, %cmpd6_3, %cmpd7_3, %cmpd8_4, %cmpd9_2, %cmpd10_2, %cmpd11_2, %cmpd12_2, %cmpd13_2, %cmpd14_4, %cmpd15_1) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
     // CHECK-NEXT: "test.op"(%{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}}) : (!riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg, !riscv.reg) -> ()
 
     // arith.cmpf fastmath<fast>

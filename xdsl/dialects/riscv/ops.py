@@ -2920,6 +2920,22 @@ class FLdOpHasCanonicalizationPatternTrait(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
+class FSgnJNDOp(RdRsRsFloatOperation[FloatRegisterType, FloatRegisterType]):
+    """
+    Produce a result that takes all bits except the sign bit from rs1.
+    The result's sign bit is opposite of rs2's sign bit.
+
+    ```C
+    f[rd] = {~f[rs2][63], f[rs1][62:0]}
+    ```
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvfd.html#fsgnjn.d).
+    """
+
+    name = "riscv.fsgnjn.d"
+
+
+@irdl_op_definition
 class FMinDOp(RdRsRsFloatOperationWithFastMath):
     """
     Write the smaller of double precision data in rs1 and rs2 to rd.
@@ -2947,6 +2963,70 @@ class FMaxDOp(RdRsRsFloatOperationWithFastMath):
     name = "riscv.fmax.d"
 
     traits = traits_def(AlwaysSpeculatable())
+
+
+@irdl_op_definition
+class FeqDOp(RdRsRsFloatFloatIntegerOperationWithFastMath):
+    """
+    Performs a quiet equal comparison between floating-point registers rs1 and rs2 and
+    record the Boolean result in integer register rd.
+    Only signaling NaN inputs cause an Invalid Operation exception.
+    The result is 0 if either operand is NaN.
+
+    x[rd] = f[rs1] == f[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvfd.html#feq.d).
+    """
+
+    name = "riscv.feq.d"
+
+
+@irdl_op_definition
+class FltDOp(RdRsRsFloatFloatIntegerOperationWithFastMath):
+    """
+    Performs a signaling less comparison between floating-point registers rs1 and rs2
+    and record the Boolean result in integer register rd.
+    Any NaN input causes an Invalid Operation exception.
+    The result is 0 if either operand is NaN.
+
+    x[rd] = f[rs1] < f[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvfd.html#flt.d).
+    """
+
+    name = "riscv.flt.d"
+
+
+@irdl_op_definition
+class FleDOp(RdRsRsFloatFloatIntegerOperationWithFastMath):
+    """
+    Performs a signaling less or equal comparison between floating-point registers rs1
+    and rs2 and record the Boolean result in integer register rd.
+    Any NaN input causes an Invalid Operation exception.
+    The result is 0 if either operand is NaN.
+
+    x[rd] = f[rs1] <= f[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvfd.html#fle.d).
+    """
+
+    name = "riscv.fle.d"
+
+
+@irdl_op_definition
+class FCvtWDOp(RdRsIntegerOperation[FloatRegisterType]):
+    """
+    Convert a double-precision floating-point number in floating-point register rs1 to a
+    signed 32-bit integer in integer register rd.
+
+    ```C
+    x[rd] = sext(s32_{f64}(f[rs1]))
+    ```
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvfd.html#fcvt.w.d).
+    """
+
+    name = "riscv.fcvt.w.d"
 
 
 @irdl_op_definition

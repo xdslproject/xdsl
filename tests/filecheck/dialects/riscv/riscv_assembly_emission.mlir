@@ -328,6 +328,17 @@
     %fmax_d = riscv.fmax.d %f0, %f1 : (!riscv.freg<fj_0>, !riscv.freg<fj_1>) -> !riscv.freg<fj_3>
     // CHECK-NEXT: fmax.d fj_3, fj_0, fj_1
 
+    %fsgnjn_d = riscv.fsgnjn.d %f0, %f1 : (!riscv.freg<fj_0>, !riscv.freg<fj_1>) -> !riscv.freg<fj_3>
+    // CHECK-NEXT: fsgnjn.d fj_3, fj_0, fj_1
+    %feq_d = riscv.feq.d %f0, %f1 : (!riscv.freg<fj_0>, !riscv.freg<fj_1>) -> !riscv.reg<j_3>
+    // CHECK-NEXT: feq.d j_3, fj_0, fj_1
+    %flt_d = riscv.flt.d %f0, %f1 : (!riscv.freg<fj_0>, !riscv.freg<fj_1>) -> !riscv.reg<j_3>
+    // CHECK-NEXT: flt.d j_3, fj_0, fj_1
+    %fle_d = riscv.fle.d %f0, %f1 : (!riscv.freg<fj_0>, !riscv.freg<fj_1>) -> !riscv.reg<j_3>
+    // CHECK-NEXT: fle.d j_3, fj_0, fj_1
+    %fcvt_w_d = riscv.fcvt.w.d %f0 : (!riscv.freg<fj_0>) -> !riscv.reg<j_3>
+    // CHECK-NEXT: fcvt.w.d j_3, fj_0
+
     %fcvt_d_w = riscv.fcvt.d.w %1 : (!riscv.reg<j_1>) -> !riscv.freg<fj_0>
     // CHECK-NEXT: fcvt.d.w fj_0, j_1
     %fcvt_d_wu = riscv.fcvt.d.wu %1 : (!riscv.reg<j_1>) -> !riscv.freg<fj_0>
