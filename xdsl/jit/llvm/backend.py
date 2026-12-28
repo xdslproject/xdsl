@@ -73,6 +73,7 @@ from xdsl.jit.function import CFunc, RawJITFunc
 from xdsl.jit.llvm.c_type_context import register_llvm_types, to_c_func_type
 from xdsl.passes import ModulePass, PassPipeline
 from xdsl.traits import SymbolTable
+from xdsl.transforms.convert_func_to_llvm import ConvertFuncToLLVMPass
 from xdsl.transforms.mlir_opt import MLIROptPass
 from xdsl.utils.exceptions import JITException
 
@@ -190,10 +191,8 @@ class LLVMJITBackend(JITBackend):
     def __init__(
         self,
         lowering: tuple[ModulePass, ...] = (
-            MLIROptPass(
-                arguments=("--convert-arith-to-llvm", "--convert-func-to-llvm"),
-                generic=True,
-            ),
+            ConvertFuncToLLVMPass(),
+            MLIROptPass(arguments=("--convert-arith-to-llvm",), generic=True),
         ),
         *,
         opt_level: Literal[0, 1, 2, 3] = 2,

@@ -4,14 +4,12 @@ Lowers `func` operations to the `llvm` dialect.
 This is a minimal port of the upstream MLIR conversion found at
 https://github.com/llvm/llvm-project/blob/main/mlir/lib/Conversion/FuncToLLVM/FuncToLLVM.cpp
 
-Functions, and calls to them, are only converted if all their argument and result types
-are LLVM-compatible, and if they have at most one result. All others are left unchanged.
-In particular, there is no support for the following upstream features:
+The pass fails on functions that have more than one result, or that have argument or
+result types that are not LLVM-compatible, such as `index` or `memref`. Upstream packs
+multiple results into an `llvm.struct`, and converts the types.
 
-- converting types, such as `index` or `memref`,
-- packing multiple results into an `llvm.struct`,
-- function attributes with a special meaning in the conversion, such as `llvm.linkage` or
-  `llvm.emit_c_interface`, which are forwarded like any other attribute.
+Function attributes with a special meaning in the upstream conversion, such as
+`llvm.linkage` or `llvm.emit_c_interface`, are forwarded like any other attribute.
 """
 
 from collections.abc import Sequence
@@ -27,20 +25,29 @@ from xdsl.pattern_rewriter import (
     RewritePattern,
     op_type_rewrite_pattern,
 )
+from xdsl.utils.exceptions import PassFailedException
 
 
-def _is_convertible_signature(
-    inputs: Sequence[Attribute], outputs: Sequence[Attribute]
-) -> bool:
+def _convert_result_type(
+    name: str, inputs: Sequence[Attribute], outputs: Sequence[Attribute]
+) -> Attribute | None:
     """
-    Returns whether a function with these argument and result types can be converted.
-
-    `func.call` has the same types as its callee, so using this for both functions and
-    calls guarantees that a call is converted if and only if its callee is.
+    Returns the result type of the `llvm.func` for a function with these argument and
+    result types, or None if it has no results.
+    Raises a `PassFailedException` if the function cannot be converted.
     """
-    return len(outputs) <= 1 and all(
-        llvm.is_compatible_type(type) for type in (*inputs, *outputs)
-    )
+    if len(outputs) > 1:
+        raise PassFailedException(
+            f"convert-func-to-llvm does not support multiple results, but @{name} has "
+            f"{len(outputs)}"
+        )
+    for type in (*inputs, *outputs):
+        if not llvm.is_compatible_type(type):
+            raise PassFailedException(
+                f"convert-func-to-llvm requires LLVM-compatible types, but the "
+                f"signature of @{name} contains {type}"
+            )
+    return outputs[0] if outputs else None
 
 
 class ConvertFuncOp(RewritePattern):
@@ -50,8 +57,7 @@ class ConvertFuncOp(RewritePattern):
     def match_and_rewrite(self, op: func.FuncOp, rewriter: PatternRewriter, /):
         inputs = op.function_type.inputs.data
         outputs = op.function_type.outputs.data
-        if not _is_convertible_signature(inputs, outputs):
-            return
+        output = _convert_result_type(op.sym_name.data, inputs, outputs)
 
         for block in op.body.blocks:
             if isinstance(return_op := block.last_op, func.ReturnOp):
@@ -63,7 +69,7 @@ class ConvertFuncOp(RewritePattern):
             op,
             llvm.FuncOp(
                 op.sym_name,
-                llvm.LLVMFunctionType(inputs, outputs[0] if outputs else None),
+                llvm.LLVMFunctionType(inputs, output),
                 linkage=llvm.LinkageAttr("external"),
                 sym_visibility=op.sym_visibility,
                 body=rewriter.move_region_contents_to_new_regions(op.body),
@@ -78,13 +84,13 @@ class ConvertCallOp(RewritePattern):
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: func.CallOp, rewriter: PatternRewriter, /):
-        if not _is_convertible_signature(op.arguments.types, op.result_types):
-            return
-
+        return_type = _convert_result_type(
+            op.callee.string_value(), op.arguments.types, op.result_types
+        )
         call = llvm.CallOp(
             op.callee,
             *op.arguments,
-            return_type=op.result_types[0] if op.result_types else None,
+            return_type=return_type,
         )
         call.attributes.update(op.attributes)
         rewriter.replace(op, call)
@@ -92,13 +98,15 @@ class ConvertCallOp(RewritePattern):
 
 class ConvertFuncToLLVMPass(ModulePass):
     """
-    Converts `func` operations with LLVM-compatible types and at most one result to the
-    `llvm` dialect.
+    Converts `func` operations to the `llvm` dialect.
+
+    Functions must have LLVM-compatible argument and result types, and at most one result.
     """
 
     name = "convert-func-to-llvm"
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:
         PatternRewriteWalker(
-            GreedyRewritePatternApplier([ConvertFuncOp(), ConvertCallOp()])
+            GreedyRewritePatternApplier([ConvertFuncOp(), ConvertCallOp()]),
+            apply_recursively=False,
         ).rewrite_module(op)
