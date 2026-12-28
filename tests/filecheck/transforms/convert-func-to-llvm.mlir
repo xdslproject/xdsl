@@ -1,51 +1,61 @@
 // RUN: xdsl-opt -p convert-func-to-llvm %s | filecheck %s
 
-// CHECK-LABEL: llvm.func @plus(%a: f64, %b: f64) -> f64 {
 func.func @plus(%a : f64, %b : f64) -> f64 {
-  // CHECK-NEXT: %sum = llvm.fadd %a, %b : f64
   %sum = llvm.fadd %a, %b : f64
-  // CHECK-NEXT: llvm.return %sum : f64
   func.return %sum : f64
 }
 
-// CHECK-LABEL: llvm.func @no_result() {
+// CHECK:       llvm.func @plus(%a: f64, %b: f64) -> f64 {
+// CHECK-NEXT:    %sum = llvm.fadd %a, %b : f64
+// CHECK-NEXT:    llvm.return %sum : f64
+// CHECK-NEXT:  }
+
 func.func @no_result() {
-  // CHECK-NEXT: llvm.return
   func.return
 }
 
+// CHECK-NEXT:  llvm.func @no_result() {
+// CHECK-NEXT:    llvm.return
+// CHECK-NEXT:  }
+
 // Declarations keep their visibility.
-// CHECK: llvm.func @declaration(i32, !llvm.ptr, vector<4xf32>) -> i32
-// CHECK-SAME: sym_visibility = "private"
 func.func private @declaration(i32, !llvm.ptr, vector<4xf32>) -> i32
 
-// CHECK-LABEL: llvm.func @calls
+// CHECK-NEXT:  llvm.func @declaration(i32, !llvm.ptr, vector<4xf32>) -> i32 attributes {sym_visibility = "private"}
+
 func.func @calls(%i : i32, %p : !llvm.ptr, %v : vector<4xf32>) -> i32 {
-  // CHECK-NEXT: %res = llvm.call @declaration(%i, %p, %v) : (i32, !llvm.ptr, vector<4xf32>) -> i32
   %res = func.call @declaration(%i, %p, %v) : (i32, !llvm.ptr, vector<4xf32>) -> i32
-  // CHECK-NEXT: llvm.call @no_result() {test.attr} : () -> ()
   func.call @no_result() {test.attr} : () -> ()
-  // CHECK-NEXT: llvm.return %res : i32 {test.attr}
   func.return {test.attr} %res : i32
 }
 
+// CHECK-NEXT:  llvm.func @calls(%i: i32, %p: !llvm.ptr, %v: vector<4xf32>) -> i32 {
+// CHECK-NEXT:    %res = llvm.call @declaration(%i, %p, %v) : (i32, !llvm.ptr, vector<4xf32>) -> i32
+// CHECK-NEXT:    llvm.call @no_result() {test.attr} : () -> ()
+// CHECK-NEXT:    llvm.return %res : i32 {test.attr}
+// CHECK-NEXT:  }
+
 // Every return of a function with multiple blocks is converted.
-// CHECK-LABEL: llvm.func @multiple_blocks
-func.func @multiple_blocks(%cond : i1, %a : i32, %b : i32) -> i32 {
-  // CHECK-NEXT: llvm.cond_br %cond, ^{{.*}}, ^{{.*}}
+func.func @multiple_blocks(%cond : i1, %x : i32, %y : i32) -> i32 {
   llvm.cond_br %cond, ^then, ^else
 ^then:
-  // CHECK: llvm.return %a{{.*}} : i32
-  func.return %a : i32
+  func.return %x : i32
 ^else:
-  // CHECK: llvm.return %b{{.*}} : i32
-  func.return %b : i32
+  func.return %y : i32
 }
 
-// CHECK-LABEL: llvm.func @attributes
-// CHECK-SAME: {{%.*}}: i32 {llvm.noundef}
-// CHECK-SAME: -> (i32 {llvm.noundef})
-// CHECK-SAME: test.attr
-func.func @attributes(%a : i32 {llvm.noundef}) -> (i32 {llvm.noundef}) attributes {test.attr} {
-  func.return %a : i32
+// CHECK-NEXT:  llvm.func @multiple_blocks(%cond: i1, %x: i32, %y: i32) -> i32 {
+// CHECK-NEXT:    llvm.cond_br %cond, ^then, ^else
+// CHECK-NEXT:  ^then:
+// CHECK-NEXT:    llvm.return %x : i32
+// CHECK-NEXT:  ^else:
+// CHECK-NEXT:    llvm.return %y : i32
+// CHECK-NEXT:  }
+
+func.func @attributes(%arg : i32 {llvm.noundef}) -> (i32 {llvm.noundef}) attributes {test.attr} {
+  func.return %arg : i32
 }
+
+// CHECK-NEXT:  llvm.func @attributes(%arg: i32 {llvm.noundef}) -> (i32 {llvm.noundef}) attributes {test.attr} {
+// CHECK-NEXT:    llvm.return %arg : i32
+// CHECK-NEXT:  }
