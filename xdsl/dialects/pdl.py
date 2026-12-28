@@ -353,7 +353,7 @@ class OperationOp(IRDLOperation):
     type_values = var_operand_def(TypeType | RangeType[TypeType])
     op = result_def(OperationType)
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     def __init__(
         self,
@@ -672,7 +672,7 @@ class ReplaceOp(IRDLOperation):
     repl_operation = opt_operand_def(OperationType)
     repl_values = var_operand_def(ValueType | RangeType[ValueType])
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     assembly_format = (
         "$op_value `with` ` ` "
@@ -792,7 +792,7 @@ class RewriteOp(IRDLOperation):
     # body of inline rewriter function
     body = region_def()
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     traits = traits_def(HasParent(PatternOp), NoTerminator(), IsTerminator())
 

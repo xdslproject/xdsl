@@ -85,7 +85,7 @@ class ForRofOperation(RegisterAllocatableOperation, IRDLOperation, ABC):
     body = region_def("single_block")
 
     traits = traits_def(SingleBlockImplicitTerminator(YieldOp), RecursiveMemoryEffect())
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     BOUND_WORDS: ClassVar[tuple[str, ...]] = ("to",)
 

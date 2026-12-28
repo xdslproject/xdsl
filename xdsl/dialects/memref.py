@@ -191,7 +191,7 @@ class AllocOp(IRDLOperation):
     # TODO how to constraint the IntegerAttr type?
     alignment = opt_prop_def(IntegerAttr)
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     traits = traits_def(AllocOpHasCanonicalizationPatterns(), MemoryAllocEffect())
 
@@ -381,7 +381,7 @@ class AllocaOp(IRDLOperation):
 
     traits = traits_def(MemoryAllocEffect())
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True), ParsePropInAttrDict())
+    irdl_options = (AttrSizedOperandSegments(), ParsePropInAttrDict())
 
     assembly_format = """
     `(`$dynamic_sizes`)` (`` `[` $symbol_operands^ `]`)? attr-dict `:` type($memref)
@@ -752,7 +752,7 @@ class SubviewOp(IRDLOperation):
     static_strides = prop_def(DenseArrayBase.constr(i64))
     result = result_def(MemRefType)
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     traits = lazy_traits_def(
         lambda: (MemRefHasCanonicalizationPatternsTrait(), NoMemoryEffect())
@@ -1039,7 +1039,7 @@ class ReinterpretCastOp(IRDLOperation):
 
     traits = traits_def(NoMemoryEffect())
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     assembly_format = (
         "$source `to` `offset` `` `:`"

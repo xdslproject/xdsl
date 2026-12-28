@@ -550,7 +550,7 @@ class ExtractSliceOp(IRDLOperation):
     static_strides = prop_def(DenseArrayBase.constr(i64))
     result = result_def(TensorType)
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     traits = traits_def(Pure())
 
@@ -695,7 +695,7 @@ class InsertSliceOp(IRDLOperation):
     static_strides = prop_def(DenseArrayBase.constr(i64))
     result = result_def(DEST_TYPE)
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     traits = traits_def(Pure())
 
@@ -989,7 +989,7 @@ class PadOp(IRDLOperation):
     region = region_def("single_block")
     result = result_def(TensorType[Attribute])
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     assembly_format = (
         "$source "
