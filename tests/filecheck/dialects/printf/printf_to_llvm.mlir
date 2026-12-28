@@ -53,3 +53,23 @@ builtin.module {
 
 // "%i %i %u %li %li %lu\n"
 // CHECK:       llvm.mlir.global internal constant @{{\w+}}(dense<[37, 105, 32, 37, 105, 32, 37, 117, 32, 37, 108, 105, 32, 37, 108, 105, 32, 37, 108, 117, 10, 0]> : tensor<22xi8>) {addr_space = 0 : i32} : !llvm.array<22 x i8>
+
+// -----
+
+builtin.module {
+    func.func @percent(%a : i32) {
+        printf.print_format "{}% done\n", %a : i32
+        func.return
+    }
+}
+
+// A literal "%" in the text is escaped as "%%": "%i%% done\n"
+// CHECK:       builtin.module {
+// CHECK-NEXT:    func.func @percent(%a: i32) {
+// CHECK-NEXT:      %0 = llvm.mlir.addressof @i_done_4c848c5f0e55389e7cac82f06ce68cbfdbb60930 : !llvm.ptr
+// CHECK-NEXT:      llvm.call @printf(%0, %a) vararg(!llvm.func<void (!llvm.ptr, ...)>) : (!llvm.ptr, i32) -> ()
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
+// CHECK-NEXT:    llvm.func @printf(!llvm.ptr, ...)
+// CHECK-NEXT:    llvm.mlir.global internal constant @i_done_4c848c5f0e55389e7cac82f06ce68cbfdbb60930(dense<[37, 105, 37, 37, 32, 100, 111, 110, 101, 10, 0]> : tensor<11xi8>) {addr_space = 0 : i32} : !llvm.array<11 x i8>
+// CHECK-NEXT:  }
