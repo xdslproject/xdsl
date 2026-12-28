@@ -52,6 +52,45 @@ builtin.module {
 }
 ```
 
+## Emitting Python from `py` IR
+
+Use `py.emit_ast` on a `builtin.module` or a single `py.func` before lowering.
+The result is an `ast.Module` that can be passed to `compile` or `ast.unparse`.
+The `.module` property on a decorated program already runs lowering, so use
+`CodeGenerationVisitor` to access the intermediate IR directly.
+
+```python
+import ast
+
+from xdsl.dialects import builtin, py
+from xdsl.frontend.pyast.code_generation import CodeGenerationVisitor
+
+source = """
+def increment(x: int) -> int:
+    y = x + 1
+    return y
+"""
+module = builtin.ModuleOp([])
+CodeGenerationVisitor(module, "example.py").visit(ast.parse(source).body[0])
+tree = py.emit_ast(module)
+print(ast.unparse(tree))
+code = compile(tree, "example.py", "exec")
+```
+
+For textual IR, `xdsl-opt input.mlir -t python` prints the reconstructed source.
+
+Each `py` operation implements `emit_ast(builder)`.
+The builder follows SSA operands from each statement to construct inline
+expressions. Only parameters and explicit `symref` bindings become Python locals.
+A discarded expression still runs, and `py.cast` has no runtime effect.
+For `py.unpack`, follow the operation with a `symref.update` for each result
+in order, optionally interleaved with `symref.declare`. These become one
+unpacking assignment.
+
+If inlining would repeat a call or reorder computations, emission raises
+`ValueError`. To share a computed value, bind it with `symref.update` and
+read it with `symref.fetch` at each use.
+
 ## Package structure and implementation details
 
 ```text

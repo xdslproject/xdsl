@@ -10,6 +10,9 @@ The Python dialect is under heavy development, and the definitions are not yet s
         1. We assume no exceptions are raised in the code.
 """
 
+import ast
+import sys
+from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import cast
 
@@ -27,6 +30,8 @@ from xdsl.dialects.builtin import (
     SymbolNameConstraint,
     f64,
 )
+from xdsl.dialects.py.ast_builder import PythonASTBuilder as PythonASTBuilder
+from xdsl.dialects.py.ast_builder import emit_ast as emit_ast
 from xdsl.dialects.utils import (
     EnumAttribute,
     parse_func_op_like,
@@ -95,33 +100,28 @@ class PyObjectType(ParametrizedAttribute, TypeAttribute):
 ##==------------------------------------------------------------------------==##
 
 
-class PyOperation(IRDLOperation):
-    pass
+class PyOperation(IRDLOperation, ABC):
+    @abstractmethod
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.expr | ast.stmt | ast.Module:
+        """Build the Python node for this operation, inlining its operands."""
+
+
+class PyExprOp(PyOperation):
+    """A single-result Python expression that can also be a statement."""
+
+    @abstractmethod
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.expr: ...
 
 
 @irdl_op_definition
 class PyModuleOp(PyOperation):
-    """
-    Python code is organized into modules and functions.
-
-    Modules are the top-level code.
-
-    Functions are self-explanatory.
-
-    For example if you have the following MLIR:
-
-    %0 = py.const 0
-    %1 = py.const 1
-    %2 = py.binop add, %0, %1
-
-    We mean the following Python code:
-    _0 = 1
-    _1 = 1
-    _2 = _0 + _1
-    """
+    """Top-level Python code."""
 
     name = "py.module"
     body = region_def()
+
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.Module:
+        return ast.Module(body=builder.statements(self.body.block), type_ignores=[])
 
 
 PyConstValue = IntAttr | BoolAttr | FloatAttr[Float64Type] | StringAttr | NoneType
@@ -129,7 +129,7 @@ PyConstValue = IntAttr | BoolAttr | FloatAttr[Float64Type] | StringAttr | NoneTy
 
 
 @irdl_op_definition
-class PyConstOp(PyOperation):
+class PyConstOp(PyExprOp):
     """
     x = CONST
 
@@ -202,6 +202,9 @@ class PyConstOp(PyOperation):
                 printer.print_string(repr(value))
         printer.print_op_attributes(self.attributes)
 
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.Constant:
+        return ast.Constant(value=self.value)
+
 
 class Operator(StrEnum):
     """
@@ -223,13 +226,30 @@ class Operator(StrEnum):
     FLOOR_DIV = "floordiv"
 
 
+_BINARY_OPS: dict[Operator, type[ast.operator]] = {
+    Operator.ADD: ast.Add,
+    Operator.SUB: ast.Sub,
+    Operator.MULT: ast.Mult,
+    Operator.MAT_MULT: ast.MatMult,
+    Operator.DIV: ast.Div,
+    Operator.MOD: ast.Mod,
+    Operator.POW: ast.Pow,
+    Operator.L_SHIFT: ast.LShift,
+    Operator.R_SHIFT: ast.RShift,
+    Operator.BIT_OR: ast.BitOr,
+    Operator.BIT_XOR: ast.BitXor,
+    Operator.BIT_AND: ast.BitAnd,
+    Operator.FLOOR_DIV: ast.FloorDiv,
+}
+
+
 @irdl_attr_definition
 class OperatorAttr(EnumAttribute[Operator], SpacedOpaqueSyntaxAttribute):
     name = "py.operator"
 
 
 @irdl_op_definition
-class PyBinOp(PyOperation):
+class PyBinOp(PyExprOp):
     """
     x BINOP y
     """
@@ -248,9 +268,16 @@ class PyBinOp(PyOperation):
             result_types=[PyObjectType()],
         )
 
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.BinOp:
+        return ast.BinOp(
+            left=builder.expr(self.lhs),
+            op=_BINARY_OPS[self.op.data](),
+            right=builder.expr(self.rhs),
+        )
+
 
 @irdl_op_definition
-class PyCallOp(PyOperation):
+class PyCallOp(PyExprOp):
     """
     CALLEE(ARGS, KEYWORD=ARG, ...)
 
@@ -284,6 +311,25 @@ class PyCallOp(PyOperation):
     def keyword_names(self) -> tuple[str, ...]:
         return () if self.keywords is None else tuple(k.data for k in self.keywords)
 
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.Call:
+        name, *attributes = self.callee.data.split(".")
+        func: ast.expr = ast.Name(id=builder.identifier(name), ctx=ast.Load())
+        for attr in attributes:
+            func = ast.Attribute(
+                value=func, attr=builder.identifier(attr), ctx=ast.Load()
+            )
+        names = self.keyword_names
+        args = [builder.expr(arg) for arg in self.args]
+        positional = len(args) - len(names)
+        return ast.Call(
+            func=func,
+            args=args[:positional],
+            keywords=[
+                ast.keyword(arg=builder.identifier(key), value=value)
+                for key, value in zip(names, args[positional:], strict=True)
+            ],
+        )
+
     def verify_(self) -> None:
         if len(self.keyword_names) > len(self.args):
             raise VerifyException(
@@ -293,7 +339,7 @@ class PyCallOp(PyOperation):
 
 
 @irdl_op_definition
-class PyBuildTupleOp(PyOperation):
+class PyBuildTupleOp(PyExprOp):
     """
     (ELEMENT, ...)
 
@@ -309,6 +355,9 @@ class PyBuildTupleOp(PyOperation):
 
     def __init__(self, elements: Sequence[SSAValue]):
         super().__init__(operands=[elements], result_types=[PyObjectType()])
+
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.Tuple:
+        return ast.Tuple(elts=[builder.expr(e) for e in self.elements], ctx=ast.Load())
 
 
 @irdl_op_definition
@@ -327,9 +376,14 @@ class PyUnpackOp(PyOperation):
     def __init__(self, value: SSAValue, result_types: Sequence[Attribute]):
         super().__init__(operands=[value], result_types=[result_types])
 
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.Assign:
+        value = builder.expr(self.value)
+        target = ast.Tuple(elts=builder.unpack_targets(self), ctx=ast.Store())
+        return ast.Assign(targets=[target], value=value)
+
 
 @irdl_op_definition
-class PyCastOp(PyOperation, HasFolderInterface):
+class PyCastOp(PyExprOp, HasFolderInterface):
     """
     Cast a Python object to another `!py.object` type, for example to or from an
     annotated one. Casts to the same type fold away.
@@ -351,6 +405,9 @@ class PyCastOp(PyOperation, HasFolderInterface):
         if self.value.type == self.res.type:
             return (self.value,)
 
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.expr:
+        return builder.expr(self.value)
+
 
 class CmpOp(StrEnum):
     """
@@ -369,13 +426,27 @@ class CmpOp(StrEnum):
     NOT_IN = "notin"
 
 
+_COMPARISONS: dict[CmpOp, type[ast.cmpop]] = {
+    CmpOp.EQ: ast.Eq,
+    CmpOp.NOT_EQ: ast.NotEq,
+    CmpOp.LT: ast.Lt,
+    CmpOp.LTE: ast.LtE,
+    CmpOp.GT: ast.Gt,
+    CmpOp.GTE: ast.GtE,
+    CmpOp.IS: ast.Is,
+    CmpOp.IS_NOT: ast.IsNot,
+    CmpOp.IN: ast.In,
+    CmpOp.NOT_IN: ast.NotIn,
+}
+
+
 @irdl_attr_definition
 class CmpOpAttr(EnumAttribute[CmpOp], SpacedOpaqueSyntaxAttribute):
     name = "py.cmpop"
 
 
 @irdl_op_definition
-class PyCompareOp(PyOperation):
+class PyCompareOp(PyExprOp):
     """
     x CMPOP y
     """
@@ -392,6 +463,13 @@ class PyCompareOp(PyOperation):
             operands=[lhs, rhs],
             properties={"op": CmpOpAttr.get(op)},
             result_types=[PyObjectType()],
+        )
+
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.Compare:
+        return ast.Compare(
+            left=builder.expr(self.lhs),
+            ops=[_COMPARISONS[self.op.data]()],
+            comparators=[builder.expr(self.rhs)],
         )
 
 
@@ -478,6 +556,24 @@ class PyFuncOp(PyOperation):
             reserved_attr_names=("func_name", "function_type", "arg_names"),
         )
 
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.FunctionDef:
+        scope = type(builder)()
+        block = self.body.block
+        name = builder.identifier(self.func_name.data)
+        args = ast.arguments(
+            posonlyargs=[],
+            args=scope.parameters(self),
+            kwonlyargs=[],
+            kw_defaults=[],
+            defaults=[],
+        )
+        body = scope.statements(block)
+        (result,) = self.function_type.outputs.data
+        returns = builder.annotation(result)
+        if sys.version_info >= (3, 12):
+            return ast.FunctionDef(name, args, body, [], returns, type_params=[])
+        return ast.FunctionDef(name, args, body, [], returns)
+
     def verify_(self) -> None:
         inputs = self.function_type.inputs.data
         outputs = self.function_type.outputs.data
@@ -512,6 +608,9 @@ class PyReturnOp(PyOperation):
 
     def __init__(self, value: SSAValue):
         super().__init__(operands=[value])
+
+    def emit_ast(self, builder: PythonASTBuilder) -> ast.Return:
+        return ast.Return(value=builder.expr(self.value))
 
     def verify_(self) -> None:
         func = cast(PyFuncOp, self.parent_op())
