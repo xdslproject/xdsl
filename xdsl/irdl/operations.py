@@ -1267,7 +1267,7 @@ def verify_variadic_attr_size(
     option: AttrSizedSegments,
 ):
     """
-    Verify the number of 'construct' is valid, obtaining sizes from an attribute.
+    Verify the segment sizes stored in an attribute or property.
     """
     # Circular import because DenseArrayBase is defined using IRDL
     from xdsl.dialects.builtin import DenseArrayBase, i32
@@ -1275,7 +1275,6 @@ def verify_variadic_attr_size(
     container = option.container(op)
     container_name = "property" if option.as_property else "attribute"
 
-    # Check that the attribute is present
     if option.attribute_name not in container:
         raise VerifyException(
             f"Expected {option.attribute_name} {container_name} in {op.name} operation."
@@ -1300,7 +1299,8 @@ def verify_variadic_attr_size(
     for l, (name, d) in zip(def_sizes, defs, strict=True):
         if l < 0:
             raise VerifyException(
-                f"'{option.attribute_name}' attribute cannot have negative elements"
+                f"expected a non-negative size for {name} in {container_name} "
+                f"'{option.attribute_name}', but got {l}"
             )
         if isinstance(d, OptionalDef) and l not in (0, 1):
             raise VerifyException(f"expected 0 or 1 values for {name}, but got {l}")
@@ -1313,7 +1313,7 @@ def verify_variadic_attr_size(
     if segment_size != construct_count:
         raise VerifyException(
             f"{get_construct_name(construct)} count ({construct_count}) does not match "
-            f"with the total size ({segment_size}) specified in attribute "
+            f"the total size ({segment_size}) specified in {container_name} "
             f"'{option.attribute_name}'"
         )
 

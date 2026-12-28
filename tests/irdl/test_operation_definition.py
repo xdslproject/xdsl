@@ -48,7 +48,9 @@ from xdsl.irdl import (
     RegionDef,
     ResultDef,
     VarConstraint,
+    VarIRConstruct,
     attr_def,
+    get_op_constructs,
     irdl_op_definition,
     operand_def,
     opt_attr_def,
@@ -56,9 +58,11 @@ from xdsl.irdl import (
     opt_prop_def,
     opt_region_def,
     opt_result_def,
+    opt_successor_def,
     prop_def,
     region_def,
     result_def,
+    successor_def,
     traits_def,
     var_operand_def,
     var_region_def,
@@ -66,7 +70,7 @@ from xdsl.irdl import (
     var_successor_def,
 )
 from xdsl.parser import Parser
-from xdsl.traits import NoTerminator
+from xdsl.traits import IsTerminator, NoTerminator
 from xdsl.utils.exceptions import (
     DiagnosticException,
     PyRDLOpDefinitionError,
@@ -458,93 +462,6 @@ def test_unknown_property():
 ################################################################################
 #                                Accessors                                     #
 ################################################################################
-
-
-@irdl_op_definition
-class RegionOp(IRDLOperation):
-    name = "test.region_op"
-
-    irdl_options = (AttrSizedRegionSegments(),)
-
-    region = region_def()
-    opt_region = opt_region_def()
-    var_region = var_region_def()
-
-
-def test_region_accessors():
-    """Test accessors for regions."""
-    region1 = Region()
-    region2 = Region()
-    region3 = Region()
-    region4 = Region()
-
-    op = RegionOp.build(regions=[region1, [region2], [region3, region4]])
-    assert op.region is op.regions[0]
-    assert op.opt_region is op.regions[1]
-    assert len(op.var_region) == 2
-    assert op.var_region[0] is op.regions[2]
-    assert op.var_region[1] is op.regions[3]
-
-    region1 = Region()
-
-    op = RegionOp.build(regions=[region1, [], []])
-    assert op.opt_region is None
-    assert len(op.var_region) == 0
-
-
-@irdl_op_definition
-class OperandOp(IRDLOperation):
-    name = "test.operand_op"
-
-    irdl_options = (AttrSizedOperandSegments(),)
-
-    operand = operand_def()
-    opt_operand = opt_operand_def()
-    var_operand = var_operand_def()
-
-
-def test_operand_accessors():
-    """Test accessors for operands."""
-    operand1 = create_ssa_value(i32)
-    operand2 = create_ssa_value(i32)
-    operand3 = create_ssa_value(i32)
-    operand4 = create_ssa_value(i32)
-
-    op = OperandOp.build(operands=[operand1, [operand2], [operand3, operand4]])
-    assert op.operand is op.operands[0]
-    assert op.opt_operand is op.operands[1]
-    assert len(op.var_operand) == 2
-    assert op.var_operand[0] is op.operands[2]
-    assert op.var_operand[1] is op.operands[3]
-
-    op = OperandOp.build(operands=[operand1, [], []])
-    assert op.opt_operand is None
-    assert len(op.var_operand) == 0
-
-
-@irdl_op_definition
-class OpResultOp(IRDLOperation):
-    name = "test.op_result_op"
-
-    irdl_options = (AttrSizedResultSegments(),)
-
-    result = result_def()
-    opt_result = opt_result_def()
-    var_result = var_result_def()
-
-
-def test_opresult_accessors():
-    """Test accessors for results."""
-    op = OpResultOp.build(result_types=[i32, [i32], [i32, i32]])
-    assert op.result is op.results[0]
-    assert op.opt_result is op.results[1]
-    assert len(op.var_result) == 2
-    assert op.var_result[0] is op.results[2]
-    assert op.var_result[1] is op.results[3]
-
-    op = OpResultOp.build(result_types=[i32, [], []])
-    assert op.opt_result is None
-    assert len(op.var_result) == 0
 
 
 @irdl_op_definition
@@ -1402,3 +1319,137 @@ def test_final_operation_field_is_reserved(field_name: str):
         ),
     ):
         irdl_op_definition(op)
+
+
+@pytest.mark.parametrize("as_property", [True, False])
+@pytest.mark.parametrize("var_ir_construct", VarIRConstruct)
+def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct):
+    """Test segment size verification and named accessors."""
+    operands: tuple[SSAValue, ...] = ()
+    result_types: tuple[Attribute, ...] = ()
+    regions: tuple[Region, ...] = ()
+    successors: tuple[Block, ...] = ()
+
+    match var_ir_construct:
+        case VarIRConstruct.OPERAND:
+            required_def = operand_def()
+            optional_def = opt_operand_def()
+            variadic_def = var_operand_def()
+            option = AttrSizedOperandSegments(as_property=as_property)
+            construct_name = "operand"
+            key = "operandSegmentSizes"
+            operands = tuple(create_ssa_value(i32) for _ in range(3))
+        case VarIRConstruct.RESULT:
+            required_def = result_def()
+            optional_def = opt_result_def()
+            variadic_def = var_result_def()
+            option = AttrSizedResultSegments(as_property=as_property)
+            construct_name = "result"
+            key = "resultSegmentSizes"
+            result_types = (i32, i32, i32)
+        case VarIRConstruct.REGION:
+            required_def = region_def()
+            optional_def = opt_region_def()
+            variadic_def = var_region_def()
+            option = AttrSizedRegionSegments(as_property=as_property)
+            construct_name = "region"
+            key = "regionSegmentSizes"
+            regions = (Region(), Region(), Region())
+        case VarIRConstruct.SUCCESSOR:
+            required_def = successor_def()
+            optional_def = opt_successor_def()
+            variadic_def = var_successor_def()
+            option = AttrSizedSuccessorSegments(as_property=as_property)
+            construct_name = "successor"
+            key = "successorSegmentSizes"
+            successors = (Block(), Block(), Block())
+
+    @irdl_op_definition
+    class TestOp(IRDLOperation):
+        name = "test.op"
+
+        first = variadic_def
+        required = required_def
+        optional = optional_def
+        last = variadic_def
+
+        irdl_options = (option,)
+        traits = traits_def(IsTerminator())
+
+    op = TestOp.create(
+        operands=operands,
+        result_types=result_types,
+        regions=regions,
+        successors=successors,
+    )
+    if successors:
+        _ = Region([Block([op]), *successors])
+
+    container = op.properties if as_property else op.attributes
+    container_name = "property" if as_property else "attribute"
+
+    with pytest.raises(
+        VerifyException,
+        match=re.escape(
+            f"Operation does not verify: Expected {key} {container_name} in test.op operation."
+        ),
+    ):
+        op.verify()
+
+    for value in (
+        DenseArrayBase.from_list(i64, (0, 1, 0, 2)),
+        StringAttr("not an array"),
+    ):
+        container[key] = value
+        with pytest.raises(
+            VerifyException,
+            match=re.escape(
+                f"{key} {container_name} is expected to be a DenseArrayBase of i32."
+            ),
+        ):
+            op.verify()
+
+    values = get_op_constructs(op, var_ir_construct)
+
+    container[key] = DenseArrayBase.from_list(i32, (0, 1, 0, 2))
+    op.verify()
+    assert tuple(op.first) == ()
+    assert op.required is values[0]
+    assert op.optional is None
+    assert tuple(op.last) == (values[1], values[2])
+
+    container[key] = DenseArrayBase.from_list(i32, (1, 1, 1, 0))
+    op.verify()
+    assert tuple(op.first) == (values[0],)
+    assert op.required is values[1]
+    assert op.optional is values[2]
+    assert tuple(op.last) == ()
+
+    container[key] = DenseArrayBase.from_list(i32, (2, 1, 0, 0))
+    op.verify()
+    assert tuple(op.first) == (values[0], values[1])
+    assert op.required is values[2]
+    assert op.optional is None
+    assert tuple(op.last) == ()
+
+    def check_invalid(sizes: tuple[int, ...], message: str):
+        container[key] = DenseArrayBase.from_list(i32, sizes)
+        with pytest.raises(VerifyException, match=re.escape(message)):
+            op.verify()
+
+    check_invalid((1, 1, 1), f"expected 4 values in {key}, but got 3")
+    check_invalid((1, 1, 1, 0, 0), f"expected 4 values in {key}, but got 5")
+    check_invalid(
+        (-1, 1, 1, 2),
+        f"expected a non-negative size for first in {container_name} '{key}', but got -1",
+    )
+    check_invalid((1, 0, 1, 1), "expected 1 value for required, but got 0")
+    check_invalid((0, 2, 1, 0), "expected 1 value for required, but got 2")
+    check_invalid((0, 1, 2, 0), "expected 0 or 1 values for optional, but got 2")
+
+    for sizes in ((1, 1, 0, 0), (1, 1, 1, 1)):
+        check_invalid(
+            sizes,
+            f"{construct_name} count (3) does not match the total size ({sum(sizes)}) "
+            f"specified in {container_name} '{key}'",
+        )
