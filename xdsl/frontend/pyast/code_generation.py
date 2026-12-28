@@ -132,10 +132,8 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         self.insert_op(symref.UpdateOp(name, value), node)
 
     def visit_BinOp(self, node: ast.BinOp) -> None:
-        self.visit(node.right)
-        rhs = self.inserter.get_operand()
-        self.visit(node.left)
-        lhs = self.inserter.get_operand()
+        lhs = self.visit_single_value(node.left)
+        rhs = self.visit_single_value(node.right)
         op_name = py.Operator(node.op.__class__.__qualname__.lower())
         self.insert_op(py.PyBinOp(op_name, lhs, rhs), node)
 
@@ -180,10 +178,8 @@ class CodeGenerationVisitor(ast.NodeVisitor):
         comp = node.comparators[0]
         op_name: str = node.ops[0].__class__.__qualname__
 
-        self.visit(comp)
-        rhs = self.inserter.get_operand()
-        self.visit(node.left)
-        lhs = self.inserter.get_operand()
+        lhs = self.visit_single_value(node.left)
+        rhs = self.visit_single_value(comp)
         self.insert_op(py.PyCompareOp(py.CmpOp(op_name.lower()), lhs, rhs), node)
 
     def visit_Constant(self, node: ast.Constant) -> None:

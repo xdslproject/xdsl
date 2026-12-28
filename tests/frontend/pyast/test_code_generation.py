@@ -30,9 +30,9 @@ builtin.module {
     %4 = py.call "g"(%2, %3) keywords ["key"]
     symref.declare "z"
     symref.update @z = %4 : !py.object
-    %5 = symref.fetch @x : !py.object
-    %6 = symref.fetch @z : !py.object
-    %7 = py.compare lt, %6, %5
+    %5 = symref.fetch @z : !py.object
+    %6 = symref.fetch @x : !py.object
+    %7 = py.compare lt, %5, %6
     cf.assert %7, ""
     %8 = py.const 1
     %9 = py.call "h"(%8)
@@ -47,6 +47,17 @@ builtin.module {
     assert call.location == builtin.FileLineColLoc(
         builtin.StringAttr("test.py"), builtin.IntAttr(3), builtin.IntAttr(9)
     )
+
+
+def test_operands_are_evaluated_left_to_right():
+    source = """
+def f() -> bool:
+    return left() + middle() < right()
+"""
+    module = builtin.ModuleOp([])
+    CodeGenerationVisitor(module, None).visit(ast.parse(source).body[0])
+    calls = [op.callee.data for op in module.walk() if isinstance(op, py.PyCallOp)]
+    assert calls == ["left", "middle", "right"]
 
 
 def test_generates_tuples():
