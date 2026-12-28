@@ -196,6 +196,12 @@ class FuseRepeatedAddArgsPattern(RewritePattern):
 
         assert isa(elem_t, builtin.IntegerType | builtin.IndexType | builtin.AnyFloat)
 
+        # a splat constant can only be built for a static shape
+        if isa(res_t := op.res.type, builtin.TensorType) and not (
+            res_t.has_static_shape()
+        ):
+            return
+
         consts: list[arith.ConstantOp] = []
         fusions: list[Operation] = []
         new_args: list[OperandArg] = []
@@ -217,12 +223,26 @@ class FuseRepeatedAddArgsPattern(RewritePattern):
         count: int,
         t: builtin.IntegerType | builtin.IndexType | builtin.AnyFloat,
     ):
+        arg_t = arg.type
         if isinstance(t, builtin.IntegerType | builtin.IndexType):
-            c = arith.ConstantOp(builtin.IntegerAttr(count, t))
+            value = builtin.IntegerAttr(count, t)
+            if isa(
+                arg_t,
+                builtin.VectorType[builtin.IntegerType | builtin.IndexType]
+                | builtin.TensorType[builtin.IntegerType | builtin.IndexType],
+            ):
+                value = builtin.DenseIntOrFPElementsAttr.from_list(arg_t, [count])
             f = arith.MuliOp
         else:
-            c = arith.ConstantOp(builtin.FloatAttr(count, t))
+            value = builtin.FloatAttr(count, t)
+            if isa(
+                arg_t,
+                builtin.VectorType[builtin.AnyFloat]
+                | builtin.TensorType[builtin.AnyFloat],
+            ):
+                value = builtin.DenseIntOrFPElementsAttr.from_list(arg_t, [count])
             f = arith.MulfOp
+        c = arith.ConstantOp(value)
         return c, f(c, arg)
 
 

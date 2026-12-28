@@ -41,3 +41,39 @@ func.func @test_addf() {
     // CHECK-NEXT:   %r = varith.add %5, %6, %c : f32
     // CHECK-NEXT:   "test.op"(%r) : (f32) -> ()
 }
+
+// -----
+
+func.func @test_tensor_and_vector() {
+    %a, %b = "test.op"() : () -> (tensor<4xf32>, vector<4xi32>)
+
+    %r = varith.add %a, %a, %a : tensor<4xf32>
+    %s = varith.add %b, %b : vector<4xi32>
+
+    "test.op"(%r, %s) : (tensor<4xf32>, vector<4xi32>) -> ()
+
+    return
+
+    // CHECK-LABEL: @test_tensor_and_vector
+    // CHECK-NEXT:   %a, %b = "test.op"() : () -> (tensor<4xf32>, vector<4xi32>)
+    // CHECK-NEXT:   %0 = arith.constant dense<3.000000e+00> : tensor<4xf32>
+    // CHECK-NEXT:   %1 = arith.mulf %0, %a : tensor<4xf32>
+    // CHECK-NEXT:   %r = varith.add %1 : tensor<4xf32>
+    // CHECK-NEXT:   %2 = arith.constant dense<2> : vector<4xi32>
+    // CHECK-NEXT:   %3 = arith.muli %2, %b : vector<4xi32>
+    // CHECK-NEXT:   %s = varith.add %3 : vector<4xi32>
+}
+
+// -----
+
+// A splat constant needs a static shape
+func.func @test_dynamic_tensor(%a: tensor<?xf32>) {
+    %r = varith.add %a, %a : tensor<?xf32>
+
+    "test.op"(%r) : (tensor<?xf32>) -> ()
+
+    return
+
+    // CHECK-LABEL: @test_dynamic_tensor
+    // CHECK-NEXT:   %r = varith.add %a, %a : tensor<?xf32>
+}
