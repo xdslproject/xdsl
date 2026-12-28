@@ -113,7 +113,7 @@ class ChannelGetOp(IRDLOperation):
 
     async_token = result_def(AsyncTokenAttr())
 
-    irdl_options = (AttrSizedOperandSegments(),)
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
 
     def __init__(
         self,
@@ -155,7 +155,7 @@ class ChannelPutOp(IRDLOperation):
 
     async_token = result_def(AsyncTokenAttr())
 
-    irdl_options = (AttrSizedOperandSegments(),)
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
 
     def __init__(
         self,

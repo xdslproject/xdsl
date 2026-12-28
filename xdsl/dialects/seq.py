@@ -99,7 +99,7 @@ class CompRegOp(IRDLOperation):
     power_on_value = opt_operand_def(DATA_TYPE)
     data = result_def(DATA_TYPE)
 
-    irdl_options = (AttrSizedOperandSegments(),)
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
 
     assembly_format = (
         "(`sym` $inner_sym^)? (`name` $name^)? $input `,` $clk "

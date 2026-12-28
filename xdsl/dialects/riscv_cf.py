@@ -51,7 +51,7 @@ class ConditionalBranchOperation(
     then_arguments = var_operand_def(riscv.registers.RISCVRegisterType)
     else_arguments = var_operand_def(riscv.registers.RISCVRegisterType)
 
-    irdl_options = (AttrSizedOperandSegments(),)
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
 
     then_block = successor_def()
     else_block = successor_def()
@@ -460,7 +460,7 @@ class BnezOp(riscv.abstract_ops.RISCVInstruction):
     then_arguments = var_operand_def(riscv.registers.RISCVRegisterType)
     else_arguments = var_operand_def(riscv.registers.RISCVRegisterType)
 
-    irdl_options = (AttrSizedOperandSegments(),)
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
 
     then_block = successor_def()
     else_block = successor_def()

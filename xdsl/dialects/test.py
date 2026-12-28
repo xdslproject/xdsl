@@ -353,7 +353,10 @@ class TestAllocatableOp(IRDLOperation, HasRegisterConstraints):
 
     traits = traits_def(RegisterAllocatedMemoryEffect())
 
-    irdl_options = (AttrSizedOperandSegments(), AttrSizedResultSegments())
+    irdl_options = (
+        AttrSizedOperandSegments(as_property=True),
+        AttrSizedResultSegments(as_property=True),
+    )
 
     def __init__(
         self,
