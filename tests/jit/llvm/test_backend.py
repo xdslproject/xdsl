@@ -15,6 +15,7 @@ from xdsl.jit.function import RawJITFunc
 from xdsl.jit.llvm.backend import LLVMJITBackend, LLVMRawJITFunc, is_native_triple
 from xdsl.parser import Parser
 from xdsl.passes import ModulePass
+from xdsl.transforms.convert_func_to_llvm import ConvertFuncToLLVMPass
 from xdsl.utils.exceptions import JITException
 
 
@@ -46,6 +47,24 @@ def test_jit_compiles_and_binds_symbol():
     assert isinstance(raw_func, LLVMRawJITFunc)
     assert raw_func.c_func(2.0, 2.0) == 4.0
     assert raw_func.c_func(3.0, 4.0) == 7.0
+
+
+FUNC_CALL = """
+func.func private @double(%a: f64) -> f64 {
+  %0 = llvm.fadd %a, %a : f64
+  func.return %0 : f64
+}
+func.func @quadruple(%a: f64) -> f64 {
+  %0 = func.call @double(%a) : (f64) -> f64
+  %1 = func.call @double(%0) : (f64) -> f64
+  func.return %1 : f64
+}
+"""
+
+
+def test_jit_convert_func_to_llvm():
+    raw_func = jit(FUNC_CALL, "quadruple", (ConvertFuncToLLVMPass(),))
+    assert raw_func.c_func(1.5) == 6.0
 
 
 POINTER_IDENTITY = """
