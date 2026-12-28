@@ -602,3 +602,24 @@ def test_symbol_table_collection_get_symbol_table():
     assert table.lookup("a") is op_a
     assert collection.symbol_tables[module] is table
     assert collection.get_symbol_table(module) is table
+
+
+def test_symbol_table_collection_invalidate_symbol_table():
+    module = ModuleOp([])
+    other = ModuleOp([])
+    collection = SymbolTableCollection()
+    old_table = collection.get_symbol_table(module)
+    other_table = collection.get_symbol_table(other)
+
+    # Modify the IR without updating the cached symbol table.
+    symbol = TestSymbolOp(properties={"sym_name": StringAttr("a")})
+    module.body.block.add_op(symbol)
+    assert collection.lookup_symbol_in(module, "a") is None
+
+    collection.invalidate_symbol_table(module)
+    assert module not in collection.symbol_tables
+    assert collection.get_symbol_table(other) is other_table
+    collection.invalidate_symbol_table(module)
+
+    assert collection.lookup_symbol_in(module, "a") is symbol
+    assert collection.get_symbol_table(module) is not old_table

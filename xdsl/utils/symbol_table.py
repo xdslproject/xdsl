@@ -446,6 +446,14 @@ class SymbolTableCollection:
             self._symbol_tables[op] = symbol_table
         return symbol_table
 
+    def invalidate_symbol_table(self, op: Operation) -> None:
+        """
+        Discard the cached symbol table for op, if present.
+
+        The next lookup will rebuild it from the current IR.
+        """
+        self._symbol_tables.pop(op, None)
+
 
 def walk_symbol_table(op: Operation) -> Iterator[Operation]:
     """
