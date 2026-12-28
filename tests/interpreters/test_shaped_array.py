@@ -20,6 +20,7 @@ def test_shaped_array_offset():
 
 
 def test_shaped_array_printing():
+    assert f"{ShapedArray(TypedPtr.new_int32([7]), [])}" == "7"
     assert f"{ShapedArray(TypedPtr.new_int32([]), [0])}" == "[]"
     assert f"{ShapedArray(TypedPtr.new_int32([1]), [1])}" == "[1]"
     assert f"{ShapedArray(TypedPtr.new_int32([1]), [1, 1])}" == "[[1]]"

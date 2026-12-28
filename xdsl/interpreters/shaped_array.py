@@ -98,7 +98,7 @@ class ShapedArray(Generic[_T]):
 
     def __format__(self, format_spec: str) -> str:
         prod_dims: list[int] = list(accumulate(reversed(self.shape), operator.mul))
-        size = prod_dims[-1]
+        size = self.size
         result = "[" * len(self.shape)
 
         for i in range(size):
