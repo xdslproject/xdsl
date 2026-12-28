@@ -293,11 +293,11 @@ def test_symbol_table_rename_to_unique():
 # SymbolTable static method tests
 def test_symbol_table_get_symbol_name():
     """Test SymbolTable.get_symbol_name static method."""
-    test_op = TestOp()
+    symbol = TestSymbolOp(properties={"sym_name": StringAttr("a")})
 
-    # This will raise NotImplementedError until implemented
-    with pytest.raises(NotImplementedError):
-        SymbolTable.get_symbol_name(test_op)
+    assert SymbolTable.get_symbol_name(symbol) == StringAttr("a")
+    assert SymbolTable.get_symbol_name(ModuleOp([])) is None
+    assert SymbolTable.get_symbol_name(TestOp()) is None
 
 
 def test_symbol_table_set_symbol_name():
