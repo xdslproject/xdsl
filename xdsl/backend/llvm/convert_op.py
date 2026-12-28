@@ -20,6 +20,17 @@ from xdsl.ir import Attribute, Block, Operation, SSAValue
 from xdsl.utils.exceptions import LLVMTranslationException
 from xdsl.utils.type import get_element_type_or_self
 
+
+class _PoisonConstant(ir.Constant):
+    """A poison value, which llvmlite has no representation for."""
+
+    def __init__(self, typ: ir.Type):
+        super().__init__(typ, None)
+
+    def _get_reference(self) -> str:
+        return "poison"
+
+
 _BINARY_OP_MAP: dict[
     type[Operation], Callable[[ir.IRBuilder], Callable[[ir.Value, ir.Value], ir.Value]]
 ] = {
@@ -607,6 +618,8 @@ def convert_op(
             val_map[op.res] = ir.Constant(convert_type(op.res.type), None)
         case llvm.UndefOp():
             val_map[op.res] = ir.Constant(convert_type(op.res.type), ir.Undefined)
+        case llvm.PoisonOp():
+            val_map[op.res] = _PoisonConstant(convert_type(op.res.type))
         case llvm.AddressOfOp():
             _convert_addressof(op, builder, val_map)
         case llvm.CallIntrinsicOp():

@@ -1886,6 +1886,24 @@ class UndefOp(IRDLOperation):
         super().__init__(result_types=[result_type])
 
 
+@irdl_op_definition
+class PoisonOp(IRDLOperation):
+    """
+    See external [documentation](https://mlir.llvm.org/docs/Dialects/LLVM/#llvmmlirpoison-llvmpoisonop).
+    """
+
+    name = "llvm.mlir.poison"
+
+    assembly_format = "attr-dict `:` type($res)"
+
+    res = result_def(Attribute)
+
+    traits = traits_def(NoMemoryEffect())
+
+    def __init__(self, result_type: Attribute):
+        super().__init__(result_types=[result_type])
+
+
 @dataclass(frozen=True)
 class ShuffleVectorResultConstraint(AttrConstraint[VectorType]):
     """
@@ -4050,6 +4068,7 @@ LLVM = Dialect(
         MaskedStoreOp,
         MulOp,
         OrOp,
+        PoisonOp,
         PtrToIntOp,
         ReturnOp,
         SDivOp,
