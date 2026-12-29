@@ -180,7 +180,7 @@ builtin.module {
 def lower_body(body: str) -> str:
     """Lower `body` in a function `f(x: int) -> int`, where `%x` is `x`."""
     return lower(f"""
-    py.func @f(%arg : !py.object<"int"> {{name = "x"}}) -> !py.object<"int"> {{
+    py.func @f(%arg : !py.object<"int">) -> !py.object<"int"> {{
       symref.declare "x"
       symref.update @x = %arg : !py.object<"int">
       %x = symref.fetch @x : !py.object

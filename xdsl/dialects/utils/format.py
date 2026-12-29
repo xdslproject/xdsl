@@ -393,7 +393,6 @@ def parse_func_op_like(
     *,
     reserved_attr_names: Sequence[str],
     allow_variadic: Literal[False] = False,
-    arg_name_attr: str | None = None,
 ) -> FuncOpLikeParseResult: ...
 
 
@@ -403,7 +402,6 @@ def parse_func_op_like(
     *,
     reserved_attr_names: Sequence[str],
     allow_variadic: Literal[True],
-    arg_name_attr: str | None = None,
 ) -> FuncOpLikeParseResultWithVariadic: ...
 
 
@@ -412,13 +410,10 @@ def parse_func_op_like(
     *,
     reserved_attr_names: Sequence[str],
     allow_variadic: bool = False,
-    arg_name_attr: str | None = None,
 ) -> FuncOpLikeParseResult | FuncOpLikeParseResultWithVariadic:
     """
     Returns the function name, argument types, return types, body, extra args, arg_attrs and res_attrs.
     If allow_variadic=True, also returns is_variadic as the 8th element.
-    If `arg_name_attr` is set, that argument attribute defaults to the SSA
-    spelling without the leading `%`, before name hints are normalized.
     """
     # Parse function name
     name = parser.parse_symbol_name().data
@@ -458,8 +453,6 @@ def parse_func_op_like(
             parse_optional_attrs_and_loc()
         else:
             arg_attr_dict, arg_loc = parse_optional_attrs_and_loc()
-            if arg_name_attr is not None:
-                arg_attr_dict.setdefault(arg_name_attr, StringAttr(arg.name.text[1:]))
             arg.location = arg_loc
             ret = (arg, arg_attr_dict)
         return ret

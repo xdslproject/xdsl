@@ -16,7 +16,6 @@ from typing import cast
 from xdsl.dialects.builtin import (
     ArrayAttr,
     BoolAttr,
-    DictionaryAttr,
     Float64Type,
     FloatAttr,
     FunctionType,
@@ -47,6 +46,7 @@ from xdsl.irdl import (
     irdl_attr_definition,
     irdl_op_definition,
     operand_def,
+    opt_attr_def,
     opt_prop_def,
     prop_def,
     region_def,
@@ -56,7 +56,7 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import AttrParser, Parser
-from xdsl.printer import Printer
+from xdsl.printer import Printer, SSANameState
 from xdsl.traits import HasParent, IsolatedFromAbove, IsTerminator, Pure
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.str_enum import StrEnum
@@ -402,14 +402,13 @@ class PyFuncOp(PyOperation):
 
     The name is printed like a symbol, but is not resolved through a symbol table,
     like a `py.call` callee. The annotations are kept on the types of the arguments
-    and result. The Python parameter name defaults to the SSA spelling without
-    the leading `%`. Use `%x: !py.object {name = "x_2"}` to override it.
+    and result.
     """
 
     name = "py.func"
     func_name = prop_def(SymbolNameConstraint())
     function_type = prop_def(FunctionType)
-    arg_names = prop_def(ArrayAttr[StringAttr])
+    arg_names_attr = opt_attr_def(ArrayAttr[StringAttr], attr_name="arg_names")
     """Original Python parameter names in signature order, independent of SSA names."""
     body = region_def("single_block")
 
@@ -421,15 +420,28 @@ class PyFuncOp(PyOperation):
         function_type: FunctionType,
         body: Region,
         *,
-        arg_names: ArrayAttr[StringAttr],
+        arg_names: ArrayAttr[StringAttr] | None = None,
     ):
         super().__init__(
             properties={
                 "func_name": StringAttr.get(name),
                 "function_type": function_type,
-                "arg_names": arg_names,
             },
+            attributes={"arg_names": arg_names},
             regions=[body],
+        )
+
+    @property
+    def arg_names(self) -> ArrayAttr[StringAttr]:
+        """Use the original Python names, falling back to unique SSA names."""
+        if self.arg_names_attr is not None:
+            return self.arg_names_attr
+        args = self.body.block.args
+        if any(not arg.name_hint for arg in args):
+            raise ValueError("Provide arg_names for unnamed py.func arguments")
+        names = SSANameState()
+        return ArrayAttr(
+            StringAttr(names.get_ssa_value_name_spelling(arg)) for arg in args
         )
 
     @classmethod
@@ -437,35 +449,21 @@ class PyFuncOp(PyOperation):
         pos = parser.pos
         name, inputs, outputs, body, extra_attrs, arg_attrs, res_attrs = (
             parse_func_op_like(
-                parser,
-                reserved_attr_names=("func_name", "function_type", "arg_names"),
-                arg_name_attr="name",
+                parser, reserved_attr_names=("func_name", "function_type")
             )
         )
-        if res_attrs is not None:
+        if arg_attrs is not None or res_attrs is not None:
             parser.raise_error(
-                "py.func does not take result attributes", pos, parser.pos
+                "py.func does not take argument or result attributes", pos, parser.pos
             )
-        arg_names: list[StringAttr] = []
-        for i in range(len(inputs)):
-            attrs = arg_attrs[i] if arg_attrs is not None else DictionaryAttr({})
-            arg_name = attrs.data.get("name")
-            if not isinstance(arg_name, StringAttr) or len(attrs.data) != 1:
-                parser.raise_error(
-                    f'Expected {{name = "..."}} on py.func argument {i}',
-                    pos,
-                    parser.pos,
-                )
-            arg_names.append(arg_name)
-        op = cls(
-            name,
-            FunctionType.from_lists(inputs, outputs),
-            body,
-            arg_names=ArrayAttr(arg_names),
+        return cls.build(
+            properties={
+                "func_name": StringAttr(name),
+                "function_type": FunctionType.from_lists(inputs, outputs),
+            },
+            attributes=extra_attrs.data if extra_attrs is not None else None,
+            regions=[body],
         )
-        if extra_attrs is not None:
-            op.attributes.update(extra_attrs.data)
-        return op
 
     def print(self, printer: Printer) -> None:
         print_func_op_like(
@@ -474,10 +472,7 @@ class PyFuncOp(PyOperation):
             self.function_type,
             self.body,
             self.attributes,
-            arg_attrs=ArrayAttr(
-                DictionaryAttr({"name": name}) for name in self.arg_names
-            ),
-            reserved_attr_names=("func_name", "function_type", "arg_names"),
+            reserved_attr_names=("func_name", "function_type"),
         )
 
     def verify_(self) -> None:
@@ -487,10 +482,11 @@ class PyFuncOp(PyOperation):
             raise VerifyException(f"Expected a single result type, got {len(outputs)}")
         if not all(isinstance(t, PyObjectType) for t in (*inputs, *outputs)):
             raise VerifyException("Expected a function type of !py.object types")
-        if len(self.arg_names) != len(inputs):
-            raise VerifyException("Expected one Python name per function argument")
-        if len(set(self.arg_names)) != len(inputs):
-            raise VerifyException("Expected unique Python argument names")
+        if self.arg_names_attr is not None:
+            if len(self.arg_names_attr) != len(inputs):
+                raise VerifyException("Expected one Python name per function argument")
+            if len(set(self.arg_names_attr)) != len(inputs):
+                raise VerifyException("Expected unique Python argument names")
         if tuple(arg.type for arg in self.body.block.args) != inputs:
             raise VerifyException(
                 "Expected the block arguments to match the function type inputs"

@@ -1,8 +1,10 @@
 import pytest
 
 import xdsl.dialects.py as py
-from xdsl.dialects.builtin import ArrayAttr, FunctionType, StringAttr
+from xdsl.context import Context
+from xdsl.dialects.builtin import ArrayAttr, Builtin, FunctionType, StringAttr
 from xdsl.ir import Block, Region
+from xdsl.parser import Parser
 
 
 def test_custom_inits():
@@ -49,6 +51,7 @@ def test_unpack_init():
 def test_func_init():
     int_type = py.PyObjectType("int")
     body = Region(Block(arg_types=[int_type]))
+    body.block.args[0].name_hint = "arg"
     body.block.add_op(py.PyReturnOp(body.block.args[0]))
     func = py.PyFuncOp(
         "f",
@@ -59,7 +62,37 @@ def test_func_init():
     func.verify()
     assert func.func_name.data == "f"
     assert func.arg_names == ArrayAttr([StringAttr("x")])
+    assert func.attributes["arg_names"] == func.arg_names
+    assert "arg_names" not in func.properties
     assert func.body.block.args[0].type == int_type
+
+
+def test_func_arg_names_from_ssa():
+    ctx = Context()
+    ctx.load_dialect(Builtin)
+    ctx.load_dialect(py.Py)
+    func = Parser(
+        ctx,
+        """
+        py.func @f(%x: !py.object, %x_1: !py.object) -> !py.object {
+          py.return %x_1 : !py.object
+        }
+        """,
+    ).parse_operation()
+    assert isinstance(func, py.PyFuncOp)
+    func.verify()
+    assert func.arg_names == ArrayAttr([StringAttr("x"), StringAttr("x_1")])
+    assert "arg_names" not in func.attributes
+
+
+def test_func_unnamed_arg():
+    typ = py.PyObjectType()
+    body = Region(Block(arg_types=[typ]))
+    body.block.add_op(py.PyReturnOp(body.block.args[0]))
+    func = py.PyFuncOp("f", FunctionType.from_lists([typ], [typ]), body)
+    func.verify()
+    with pytest.raises(ValueError, match="Provide arg_names"):
+        _ = func.arg_names
 
 
 def test_cast_fold():

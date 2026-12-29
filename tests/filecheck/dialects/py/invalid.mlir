@@ -23,15 +23,7 @@ py.func @f(%x : i32) -> !py.object {
 // -----
 
 // CHECK: Expected the block arguments to match the function type inputs
-"py.func"() <{func_name = "f", function_type = (!py.object<"int">) -> !py.object, arg_names = ["x"]}> ({
-^bb0(%x : !py.object):
-  py.return %x : !py.object
-}) : () -> ()
-
-// -----
-
-// CHECK: property 'arg_names' expected in operation 'py.func'
-"py.func"() <{func_name = "f", function_type = (!py.object) -> !py.object}> ({
+"py.func"() <{func_name = "f", function_type = (!py.object<"int">) -> !py.object}> ({
 ^bb0(%x : !py.object):
   py.return %x : !py.object
 }) : () -> ()
@@ -39,15 +31,14 @@ py.func @f(%x : i32) -> !py.object {
 // -----
 
 // CHECK: Expected one Python name per function argument
-"py.func"() <{func_name = "f", function_type = (!py.object) -> !py.object, arg_names = []}> ({
-^bb0(%x : !py.object):
+py.func @f(%x: !py.object) -> !py.object attributes {arg_names = []} {
   py.return %x : !py.object
-}) : () -> ()
+}
 
 // -----
 
 // CHECK: Expected unique Python argument names
-py.func @f(%x: !py.object, %y: !py.object {name = "x"}) -> !py.object {
+py.func @f(%x: !py.object, %y: !py.object) -> !py.object attributes {arg_names = ["x", "x"]} {
   py.return %x : !py.object
 }
 
@@ -67,21 +58,21 @@ py.func @f() -> !py.object<"int"> {
 
 // -----
 
-// CHECK: Expected {name = "..."} on py.func argument 1
-py.func @f(%x: !py.object, %y: !py.object {name = 1 : i32}) -> !py.object {
+// CHECK: should be of base attribute string
+py.func @f(%x: !py.object) -> !py.object attributes {arg_names = [1 : i32]} {
   py.return %x : !py.object
 }
 
 // -----
 
-// CHECK: Expected {name = "..."} on py.func argument 0
-py.func @f(%x: !py.object {test = "a"}) -> !py.object {
+// CHECK: py.func does not take argument or result attributes
+py.func @f(%x : !py.object {test = "a"}) -> !py.object {
   py.return %x : !py.object
 }
 
 // -----
 
-// CHECK: py.func does not take result attributes
+// CHECK: py.func does not take argument or result attributes
 py.func @f(%x: !py.object) -> (!py.object {test = "a"}) {
   py.return %x : !py.object
 }
