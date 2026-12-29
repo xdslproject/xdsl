@@ -470,6 +470,24 @@ class SymbolOpInterface(OpTrait):
         """
         return False
 
+    def is_public(self, op: Operation) -> bool:
+        """Return whether the symbol has public visibility."""
+        from xdsl.utils.symbol_table import Visibility
+
+        return self.get_visibility(op) is Visibility.PUBLIC
+
+    def is_private(self, op: Operation) -> bool:
+        """Return whether the symbol has private visibility."""
+        from xdsl.utils.symbol_table import Visibility
+
+        return self.get_visibility(op) is Visibility.PRIVATE
+
+    def is_nested(self, op: Operation) -> bool:
+        """Return whether the symbol has nested visibility."""
+        from xdsl.utils.symbol_table import Visibility
+
+        return self.get_visibility(op) is Visibility.NESTED
+
     def verify(self, op: Operation) -> None:
         # This helper has the same behaviour, so we reuse it as a verifier.That is, it
         # raises a VerifyException iff this operation is a non-optional symbol *and*
