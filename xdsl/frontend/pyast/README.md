@@ -68,17 +68,20 @@ code = compile(tree, "example.py", "exec")
 ## Package structure and implementation details
 
 ```text
-.
-├── utils
-│   ├── builder.py
-│   ├── exceptions.py
-│   ├── op_inserter.py
-│   └── type_conversion.py
-├── code_generation.py
-├── context.py
-├── lowering.py
-├── program.py
-└── README.md
+xdsl/
+├── dialects/py/ast_builder.py
+├── frontend/pyast/
+│   ├── utils/
+│   │   ├── builder.py
+│   │   ├── exceptions.py
+│   │   ├── op_inserter.py
+│   │   └── type_conversion.py
+│   ├── code_generation.py
+│   ├── context.py
+│   ├── lowering.py
+│   ├── program.py
+│   └── README.md
+└── targets/python.py
 ```
 
 - `utils/builder.py`:
@@ -103,7 +106,8 @@ code = compile(tree, "example.py", "exec")
   Lowers `py` to the operations registered in the context.
 - `program.py`:
   Wraps a function as a callable.
-  Its IR is built lazily, cached, and accessible through `module`.
+  `module` caches the lowered IR, and `emit_ast()` reconstructs Python from
+  the IR before lowering.
 
 ## Future development
 
