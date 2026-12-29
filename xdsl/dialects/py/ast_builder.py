@@ -33,18 +33,22 @@ def _uncast(value: SSAValue) -> SSAValue:
 
 class PythonASTBuilder:
     """
-    Build statements in one Python scope. Only parameters and explicit symref
-    bindings have names. At a statement, follow SSA definitions back to the
-    leaves to build a single expression in Python evaluation order.
+    Build statements in one Python scope. This is almost a 1:1 translation,
+    except for one thing to watch out for:
+    Python namespace stores are side-effecting due to destruction of the old
+    reference at the location. Thus, only parameters and explicit symref
+    bindings have Python names, while SSA variables are temporaries
+    and considered part of a statement instead of being their own binding.
     """
 
     def __init__(self) -> None:
-        # Remember which assignment a name referred to when the SSA value was
-        # bound. A later update must not change the meaning of an earlier fetch.
         self._bindings: defaultdict[
             SSAValue, list[tuple[str, symref.UpdateOp | None]]
         ] = defaultdict(list)
         self._stores: dict[str, symref.UpdateOp] = {}
+        # This stores the expressions seen so far that are building up to a
+        # statement. We only know the whole expression once we hit a statement.
+        # All SSA variables are transient otherwise.
         self._pending: deque[py.PyExprOp] | None = None
         self._consumed: set[symref.UpdateOp] = set()
 
