@@ -11,7 +11,7 @@ from xdsl.interpreter import (
     impl,
     register_impls,
 )
-from xdsl.interpreters.riscv import RiscvFunctions
+from xdsl.interpreters.riscv import RiscvFunctions, riscv_impl
 from xdsl.utils.exceptions import InterpretationError
 from xdsl.utils.hints import isa
 
@@ -19,14 +19,13 @@ from xdsl.utils.hints import isa
 @register_impls
 class Rv64Functions(InterpreterFunctions):
     # TODO: interpret the register-register ops (add, slt, sub, sll, ...)
-    @impl(rv64.SlliOp)
+    @riscv_impl(rv64.SlliOp)
     def run_shift_left_i(
         self,
         interpreter: Interpreter,
         op: rv64.SlliOp,
         args: tuple[Any, ...],
     ):
-        args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
         assert len(args) == 1
         assert isa(args[0], IntegerAttr)
         py_op_result = op.py_operation(
@@ -34,18 +33,16 @@ class Rv64Functions(InterpreterFunctions):
         )
         assert py_op_result is not None
         assert py_op_result.type.bitwidth == interpreter.index_bitwidth
-        results = (py_op_result,)
-        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+        return (py_op_result,)
 
-    @impl(rv64.LiOp)
+    @riscv_impl(rv64.LiOp)
     def run_li(
         self,
         interpreter: Interpreter,
         op: rv64.LiOp,
         args: tuple[Any, ...],
     ):
-        results = (RiscvFunctions.get_immediate_value(interpreter, op.immediate),)
-        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
+        return (RiscvFunctions.get_immediate_value(interpreter, op.immediate),)
 
     @impl(rv64.GetRegisterOp)
     def run_get_register(

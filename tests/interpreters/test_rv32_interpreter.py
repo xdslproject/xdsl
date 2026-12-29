@@ -111,3 +111,22 @@ def test_register_register_ops():
         ),
         (IntegerAttr(3, i32), IntegerAttr(2, i32)),
     ) == (IntegerAttr(12, i32),)
+
+
+def test_slt_allocated_registers():
+    interpreter = Interpreter(ModuleOp([]), index_bitwidth=32)
+    interpreter.register_implementations(Rv32Functions())
+
+    three, five = IntegerAttr(3, i32), IntegerAttr(5, i32)
+    RiscvFunctions.set_reg_value(interpreter, riscv.Registers.T0, three)
+    RiscvFunctions.set_reg_value(interpreter, riscv.Registers.T1, five)
+
+    slt = rv32.SltOp(
+        create_ssa_value(riscv.Registers.T0),
+        create_ssa_value(riscv.Registers.T1),
+        rd=riscv.Registers.T0,
+    )
+    one = IntegerAttr(1, i32)
+    assert interpreter.run_op(slt, (three, five)) == (one,)
+    # The result is written to the destination register
+    assert interpreter.run_op(rv32.GetRegisterOp(riscv.Registers.T0), ()) == (one,)
