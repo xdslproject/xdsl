@@ -274,9 +274,13 @@ class RiscvFunctions(InterpreterFunctions):
         op: riscv.ops.SltOp,
         args: tuple[Any, ...],
     ):
+        args = RiscvFunctions.get_reg_values(interpreter, op.operands, args)
         signed_lhs = to_signed(args[0].value.data, self.bitwidth)
         signed_rhs = to_signed(args[1].value.data, self.bitwidth)
-        return (IntegerAttr(int(signed_lhs < signed_rhs), interpreter.index_bitwidth),)
+        results = (
+            IntegerAttr(int(signed_lhs < signed_rhs), interpreter.index_bitwidth),
+        )
+        return RiscvFunctions.set_reg_values(interpreter, op.results, results)
 
     @impl(riscv.ops.AddOp)
     def run_add(

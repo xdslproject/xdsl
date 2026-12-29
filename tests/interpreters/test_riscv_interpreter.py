@@ -339,6 +339,27 @@ def test_div(bitwidth: Literal[32, 64], lhs: int, rhs: int, expected: int):
     ) == (IntegerAttr(expected, bitwidth),)
 
 
+def test_slt_allocated_registers():
+    interpreter = Interpreter(ModuleOp([]), index_bitwidth=32)
+    interpreter.register_implementations(RiscvFunctions())
+
+    three, five = IntegerAttr(3, i32), IntegerAttr(5, i32)
+    RiscvFunctions.set_reg_value(interpreter, riscv.Registers.T0, three)
+    RiscvFunctions.set_reg_value(interpreter, riscv.Registers.T1, five)
+
+    slt = riscv.ops.SltOp(
+        create_ssa_value(riscv.Registers.T0),
+        create_ssa_value(riscv.Registers.T1),
+        rd=riscv.Registers.T0,
+    )
+    one = IntegerAttr(1, i32)
+    assert interpreter.run_op(slt, (three, five)) == (one,)
+    # The result is written to the destination register
+    assert (
+        RiscvFunctions.registers(interpreter)[riscv.Registers.T0.register_name] == one
+    )
+
+
 def test_get_data():
     @ModuleOp
     @Builder.implicit_region
