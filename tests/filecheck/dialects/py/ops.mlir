@@ -22,7 +22,7 @@ builtin.module {
     %17 = py.build_tuple(%3, %2, %16)
     %18 = "test.op"() : () -> !py.object<"int">
     %19, %20 = py.unpack %2 : !py.object, !py.object
-    py.func @one(%x : !py.object<"int">) -> !py.object<"int"> {
+    py.func @one(%x : !py.object<"int"> {name = "x_2"}) -> !py.object<"int"> attributes {test = "attribute"} {
         py.return %x : !py.object<"int">
     }
     py.func @zero() -> !py.object {
@@ -54,7 +54,7 @@ builtin.module {
 // CHECK-NEXT:    %17 = py.build_tuple(%3, %2, %16)
 // CHECK-NEXT:    %18 = "test.op"() : () -> !py.object<"int">
 // CHECK-NEXT:    %19, %20 = py.unpack %2 : !py.object, !py.object
-// CHECK-NEXT:    py.func @one(%x: !py.object<"int">) -> !py.object<"int"> {
+// CHECK-NEXT:    py.func @one(%x: !py.object<"int"> {name = "x_2"}) -> !py.object<"int"> attributes {test = "attribute"} {
 // CHECK-NEXT:      py.return %x : !py.object<"int">
 // CHECK-NEXT:    }
 // CHECK-NEXT:    py.func @zero() -> !py.object {
@@ -86,11 +86,11 @@ builtin.module {
 // CHECK-GENERIC-NEXT:    %17 = "py.build_tuple"(%3, %2, %16) : (!py.object, !py.object, !py.object) -> !py.object
 // CHECK-GENERIC-NEXT:    %18 = "test.op"() : () -> !py.object<"int">
 // CHECK-GENERIC-NEXT:    %19, %20 = "py.unpack"(%2) : (!py.object) -> (!py.object, !py.object)
-// CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "one", function_type = (!py.object<"int">) -> !py.object<"int">}> ({
+// CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "one", function_type = (!py.object<"int">) -> !py.object<"int">, arg_names = ["x_2"]}> ({
 // CHECK-GENERIC-NEXT:    ^bb0(%x: !py.object<"int">):
 // CHECK-GENERIC-NEXT:      "py.return"(%x) : (!py.object<"int">) -> ()
-// CHECK-GENERIC-NEXT:    }) : () -> ()
-// CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "zero", function_type = () -> !py.object}> ({
+// CHECK-GENERIC-NEXT:    }) {test = "attribute"} : () -> ()
+// CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "zero", function_type = () -> !py.object, arg_names = []}> ({
 // CHECK-GENERIC-NEXT:      %21 = "py.const"() <{const = #builtin.int<0>}> : () -> !py.object
 // CHECK-GENERIC-NEXT:      "py.return"(%21) : (!py.object) -> ()
 // CHECK-GENERIC-NEXT:    }) : () -> ()

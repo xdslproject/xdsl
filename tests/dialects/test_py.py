@@ -1,7 +1,7 @@
 import pytest
 
 import xdsl.dialects.py as py
-from xdsl.dialects.builtin import FunctionType
+from xdsl.dialects.builtin import ArrayAttr, FunctionType, StringAttr
 from xdsl.ir import Block, Region
 
 
@@ -50,9 +50,15 @@ def test_func_init():
     int_type = py.PyObjectType("int")
     body = Region(Block(arg_types=[int_type]))
     body.block.add_op(py.PyReturnOp(body.block.args[0]))
-    func = py.PyFuncOp("f", FunctionType.from_lists([int_type], [int_type]), body)
+    func = py.PyFuncOp(
+        "f",
+        FunctionType.from_lists([int_type], [int_type]),
+        body,
+        arg_names=ArrayAttr([StringAttr("x")]),
+    )
     func.verify()
     assert func.func_name.data == "f"
+    assert func.arg_names == ArrayAttr([StringAttr("x")])
     assert func.body.block.args[0].type == int_type
 
 

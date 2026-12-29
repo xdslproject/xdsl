@@ -246,6 +246,9 @@ class CodeGenerationVisitor(ast.NodeVisitor):
                 annotated_types, [py.PyObjectType(ast.unparse(returns))]
             ),
             Region(Block(arg_types=annotated_types)),
+            arg_names=builtin.ArrayAttr(
+                builtin.StringAttr(arg.arg) for arg in node.args.args
+            ),
         )
         self.insert_op(function_op, node)
         entry_block = function_op.body.block
@@ -254,7 +257,7 @@ class CodeGenerationVisitor(ast.NodeVisitor):
 
         # All arguments are declared using symref.
         for arg, value in zip(node.args.args, entry_block.args, strict=True):
-            symbol_name = str(arg.arg)
+            symbol_name = arg.arg
             value.name_hint = SSAValue.extract_valid_name_hint(symbol_name)
             value.location = self.location(arg)
             self.symbol_table.add(symbol_name)
