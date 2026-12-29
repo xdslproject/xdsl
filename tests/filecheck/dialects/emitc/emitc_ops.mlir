@@ -30,6 +30,14 @@ emitc.call_opaque "test" ()  : () -> ()
 // CHECK-GENERIC-NEXT: "emitc.call_opaque"() <{callee = "test"}> : () -> ()
 
 //===----------------------------------------------------------------------===//
+// AddAssignOp
+//===----------------------------------------------------------------------===//
+
+emitc.add_assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: emitc.add_assign %i32_lhs : i32 to %lvalue_i32 : <i32>
+// CHECK-GENERIC: "emitc.add_assign"(%lvalue_i32, %i32_lhs) : (!emitc.lvalue<i32>, i32) -> ()
+
+//===----------------------------------------------------------------------===//
 // AddOp
 //===----------------------------------------------------------------------===//
 
