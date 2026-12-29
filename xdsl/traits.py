@@ -456,6 +456,15 @@ class SymbolOpInterface(OpTrait):
             )
         return sym_name
 
+    def set_sym_name(self, op: Operation, name: StringAttr) -> None:
+        """Update an existing symbol name in its original storage."""
+        if "sym_name" in op.properties:
+            op.properties["sym_name"] = name
+        elif "sym_name" in op.attributes:
+            op.attributes["sym_name"] = name
+        else:
+            raise ValueError("Expected an existing symbol name")
+
     def is_optional_symbol(self, op: Operation) -> bool:
         """
         Returns true if this operation optionally defines a symbol based on the

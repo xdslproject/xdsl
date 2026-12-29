@@ -170,7 +170,12 @@ class SymbolTable:
     @staticmethod
     def set_symbol_name(symbol: Operation, name: StringAttr | str) -> None:
         """Sets the name of the given symbol operation."""
-        raise NotImplementedError
+        interface = symbol.get_trait(traits.SymbolOpInterface)
+        if interface is None:
+            raise ValueError("Expected a symbol operation")
+        if isinstance(name, str):
+            name = StringAttr(name)
+        interface.set_sym_name(symbol, name)
 
     @staticmethod
     def get_symbol_visibility(symbol: Operation) -> Visibility:

@@ -1,5 +1,6 @@
 import pytest
 
+from xdsl.dialects import func, gpu
 from xdsl.dialects.builtin import (
     IntegerAttr,
     ModuleOp,
@@ -301,13 +302,29 @@ def test_symbol_table_get_symbol_name():
 
 
 def test_symbol_table_set_symbol_name():
-    """Test SymbolTable.set_symbol_name static method."""
-    test_op = TestOp()
-    name = StringAttr("test_name")
+    op = func.FuncOp.external("old", [], [])
+    SymbolTable.set_symbol_name(op, "new")
+    assert op.properties["sym_name"] == StringAttr("new")
+    assert "sym_name" not in op.attributes
 
-    # This will raise NotImplementedError until implemented
-    with pytest.raises(NotImplementedError):
-        SymbolTable.set_symbol_name(test_op, name)
+    gpu_op = gpu.FuncOp("old", ([], []))
+    SymbolTable.set_symbol_name(gpu_op, StringAttr("new"))
+    assert gpu_op.attributes["sym_name"] == StringAttr("new")
+    assert "sym_name" not in gpu_op.properties
+
+
+def test_symbol_table_set_symbol_name_missing():
+    module = ModuleOp([])
+    with pytest.raises(ValueError, match="Expected an existing symbol name"):
+        SymbolTable.set_symbol_name(module, "new")
+    assert SymbolTable.get_symbol_name(module) is None
+
+
+def test_symbol_table_set_symbol_name_non_symbol():
+    op = TestOp(attributes={"sym_name": StringAttr("old")})
+    with pytest.raises(ValueError, match="Expected a symbol operation"):
+        SymbolTable.set_symbol_name(op, "new")
+    assert op.attributes["sym_name"] == StringAttr("old")
 
 
 def test_symbol_table_get_symbol_visibility():
