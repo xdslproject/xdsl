@@ -480,8 +480,8 @@ class PyFuncOp(PyOperation):
 
     The name is printed like a symbol, but is not resolved through a symbol table,
     like a `py.call` callee. The annotations are kept on the types of the arguments
-    and result. Each argument carries its Python name, for example
-    `%x: !py.object {name = "x_2"}`.
+    and result. The Python parameter name defaults to the SSA spelling without
+    the leading `%`. Use `%x: !py.object {name = "x_2"}` to override it.
     """
 
     name = "py.func"
@@ -515,7 +515,9 @@ class PyFuncOp(PyOperation):
         pos = parser.pos
         name, inputs, outputs, body, extra_attrs, arg_attrs, res_attrs = (
             parse_func_op_like(
-                parser, reserved_attr_names=("func_name", "function_type", "arg_names")
+                parser,
+                reserved_attr_names=("func_name", "function_type", "arg_names"),
+                arg_name_attr="name",
             )
         )
         if res_attrs is not None:
