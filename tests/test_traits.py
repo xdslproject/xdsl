@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from xdsl.dialects import test
+from xdsl.dialects import func, test
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     IntegerAttr,
@@ -78,6 +78,7 @@ from xdsl.traits import (
 )
 from xdsl.utils.exceptions import PyRDLOpDefinitionError, VerifyException
 from xdsl.utils.hints import isa
+from xdsl.utils.symbol_table import Visibility
 from xdsl.utils.test_value import create_ssa_value
 
 
@@ -355,6 +356,46 @@ def test_symbol_op_interface():
 
     op2 = SymNameOp(attributes={"sym_name": StringAttr("symbol_name")})
     op2.verify()
+
+
+@pytest.mark.parametrize(
+    "visibility, expected",
+    [
+        (None, Visibility.PUBLIC),
+        ("public", Visibility.PUBLIC),
+        ("private", Visibility.PRIVATE),
+        ("nested", Visibility.NESTED),
+    ],
+)
+def test_symbol_op_interface_get_visibility(
+    visibility: str | None, expected: Visibility
+):
+    op = func.FuncOp("foo", ([], []), visibility=visibility)
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+
+    assert interface.get_visibility(op) is expected
+
+
+@pytest.mark.parametrize(
+    "visibility, message",
+    [
+        (IntegerAttr(1, 32), "Expected 'sym_visibility' to be a StringAttr"),
+        (StringAttr("invalid"), "not a valid Visibility"),
+    ],
+)
+def test_symbol_op_interface_get_visibility_invalid(
+    visibility: Attribute, message: str
+):
+    op = test.TestSymbolOp(
+        properties={"sym_name": StringAttr("f")},
+        attributes={"sym_visibility": visibility},
+    )
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+
+    with pytest.raises(ValueError, match=message):
+        interface.get_visibility(op)
 
 
 def test_optional_symbol_op_interface():
