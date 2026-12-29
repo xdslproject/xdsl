@@ -55,9 +55,9 @@ print(module)
 # CHECK-NEXT:      symref.update @x = %x : f64
 # CHECK-NEXT:      symref.declare "y"
 # CHECK-NEXT:      symref.update @y = %y : f64
-# CHECK-NEXT:      %0 = symref.fetch @y : f64
-# CHECK-NEXT:      %1 = symref.fetch @x : f64
-# CHECK-NEXT:      %2 = arith.addf %1, %0 : f64
+# CHECK-NEXT:      %0 = symref.fetch @x : f64
+# CHECK-NEXT:      %1 = symref.fetch @y : f64
+# CHECK-NEXT:      %2 = arith.addf %0, %1 : f64
 # CHECK-NEXT:      func.return %2 : f64
 # CHECK-NEXT:    }
 # CHECK-NEXT:  }
