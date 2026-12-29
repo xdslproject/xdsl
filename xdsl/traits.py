@@ -330,8 +330,7 @@ class SymbolTable(OpTrait):
     """
 
     def verify(self, op: Operation):
-        # import builtin here to avoid circular import
-        from xdsl.dialects.builtin import StringAttr
+        from xdsl.utils.symbol_table import get_name_if_symbol
 
         if len(op.regions) != 1:
             raise VerifyException(
@@ -344,9 +343,7 @@ class SymbolTable(OpTrait):
         block = op.regions[0].blocks[0]
         met_names: set[StringAttr] = set()
         for o in block.ops:
-            if (sym_name := o.get_attr_or_prop("sym_name")) is None:
-                continue
-            if not isinstance(sym_name, StringAttr):
+            if (sym_name := get_name_if_symbol(o)) is None:
                 continue
             if sym_name in met_names:
                 raise VerifyException(f'Redefinition of symbol "{sym_name.data}"')
