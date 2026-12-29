@@ -4,8 +4,6 @@ from xdsl.context import Context
 from xdsl.dialects import arith, math
 from xdsl.dialects.builtin import (
     AnyFloat,
-    DenseIntOrFPElementsAttr,
-    FloatAttr,
     IntegerAttr,
     ModuleOp,
     TensorType,
@@ -52,23 +50,6 @@ class ExpandExp(RewritePattern):
         rewriter.replace(op, (), (expanded.results[0],))
 
 
-def _float_constant(
-    value: float,
-    tp: AnyFloat | VectorType[AnyFloat] | TensorType[AnyFloat],
-    rewriter: PatternRewriter,
-) -> arith.ConstantOp:
-    """Create and insert a float constant (arith.ConstantOp) for a given float value, handling both scalar and vector types."""
-    if isa(tp, VectorType[AnyFloat]):
-        attr = DenseIntOrFPElementsAttr.from_list(tp, [value])
-    elif isa(tp, TensorType[AnyFloat]):
-        attr = DenseIntOrFPElementsAttr.from_list(tp, [value])
-    elif isa(tp, AnyFloat):
-        attr = FloatAttr(value, tp)
-    else:
-        raise TypeError(f"Unsupported type for float constant: {tp}")
-    return rewriter.insert(arith.ConstantOp(attr))
-
-
 def expand_exp(op: math.ExpOp, rewriter: PatternRewriter, terms: int) -> Operation:
     """
     Expand exp(x) using a Taylor-series polynomial expansion.
@@ -87,11 +68,11 @@ def expand_exp(op: math.ExpOp, rewriter: PatternRewriter, terms: int) -> Operati
     if not isa(tp, AnyFloat | VectorType[AnyFloat] | TensorType[AnyFloat]):
         raise TypeError(f"Unsupported type for math.exp expansion: {tp}")
 
-    res = _float_constant(1.0, tp, rewriter)
-    term = _float_constant(1.0, tp, rewriter)
+    res = rewriter.insert(arith.ConstantOp.from_scalar(1.0, tp))
+    term = rewriter.insert(arith.ConstantOp.from_scalar(1.0, tp))
 
     for i in range(1, terms):
-        i_val = _float_constant(1.0 / float(i), tp, rewriter)
+        i_val = rewriter.insert(arith.ConstantOp.from_scalar(1.0 / float(i), tp))
         frac = rewriter.insert(arith.MulfOp(x, i_val.result))
         mul = rewriter.insert(arith.MulfOp(frac.result, term.result))
         add = rewriter.insert(arith.AddfOp(res.result, mul.result))

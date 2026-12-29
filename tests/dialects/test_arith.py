@@ -154,6 +154,35 @@ def test_constant_construction():
 
 
 @pytest.mark.parametrize(
+    "value_type, expected",
+    [
+        (i32, IntegerAttr(2, i32)),
+        (IndexType(), IntegerAttr(2, IndexType())),
+        (f32, FloatAttr(2.0, f32)),
+        *(
+            (t, DenseIntOrFPElementsAttr.from_list(t, [2]))
+            for t in (
+                VectorType(i32, [4]),
+                TensorType(i32, [2, 2]),
+                VectorType(f32, [4]),
+                TensorType(f32, [2, 2]),
+            )
+        ),
+    ],
+)
+def test_constant_from_scalar(value_type: Attribute, expected: Attribute):
+    c = ConstantOp.from_scalar(2, value_type)
+    assert c.value == expected
+    assert c.result.type == value_type
+    c.verify()
+
+
+def test_constant_from_scalar_unsupported_type():
+    with pytest.raises(TypeError, match="Unsupported type for a constant"):
+        ConstantOp.from_scalar(2, MemRefType(i32, [4]))
+
+
+@pytest.mark.parametrize(
     "value, truncated",
     [
         (-1, -1),

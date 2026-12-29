@@ -223,26 +223,11 @@ class FuseRepeatedAddArgsPattern(RewritePattern):
         count: int,
         t: builtin.IntegerType | builtin.IndexType | builtin.AnyFloat,
     ):
-        arg_t = arg.type
+        c = arith.ConstantOp.from_scalar(count, arg.type)
         if isinstance(t, builtin.IntegerType | builtin.IndexType):
-            value = builtin.IntegerAttr(count, t)
-            if isa(
-                arg_t,
-                builtin.VectorType[builtin.IntegerType | builtin.IndexType]
-                | builtin.TensorType[builtin.IntegerType | builtin.IndexType],
-            ):
-                value = builtin.DenseIntOrFPElementsAttr.from_list(arg_t, [count])
             f = arith.MuliOp
         else:
-            value = builtin.FloatAttr(count, t)
-            if isa(
-                arg_t,
-                builtin.VectorType[builtin.AnyFloat]
-                | builtin.TensorType[builtin.AnyFloat],
-            ):
-                value = builtin.DenseIntOrFPElementsAttr.from_list(arg_t, [count])
             f = arith.MulfOp
-        c = arith.ConstantOp(value)
         return c, f(c, arg)
 
 
