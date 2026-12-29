@@ -45,7 +45,7 @@ class RiscvLibcFunctions(InterpreterFunctions):
             # malloc a bit too much if not word-aligned
             num_bytes = ceil(num_bytes / 4) * 4
 
-        return (ptr.RawPtr.zeros(size),)
+        return (ptr.RawPtr.zeros(num_bytes),)
 
     @impl_external("free")
     def free(

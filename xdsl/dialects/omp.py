@@ -46,7 +46,6 @@ from xdsl.irdl import (
     IRDLOperation,
     RangeOf,
     SameVariadicOperandSize,
-    VarOperand,
     attr_def,
     irdl_attr_definition,
     irdl_op_definition,
@@ -171,7 +170,7 @@ class ClauseMapFlagsAttr(BitEnumAttribute[ClauseMapFlags], SpacedOpaqueSyntaxAtt
 
 
 def verify_map_vars(
-    vars: VarOperand,
+    vars: Sequence[SSAValue],
     op_name: str,
     *,
     disallowed_types: Sequence[ClauseMapFlags] = (),

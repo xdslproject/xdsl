@@ -9,6 +9,7 @@ from typing_extensions import TypeVar, deprecated
 
 from xdsl.dialects.builtin import (
     IndexType,
+    MemRefElementTypeInterface,
     MemRefType,
     TensorType,
     UnitAttr,
@@ -37,6 +38,8 @@ from xdsl.irdl import (
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
+_MemRefElementInvT = TypeVar("_MemRefElementInvT", bound=MemRefElementTypeInterface)
+
 
 @deprecated("Specify the constraints manually via element_type and shape")
 @dataclass(frozen=True)
@@ -53,17 +56,18 @@ class TensorFromMemRefConstraint(
 
     @staticmethod
     def tensor_to_memref(
-        tensor: TensorType | UnrankedTensorType,
-    ) -> MemRefType | UnrankedMemRefType:
+        tensor: TensorType[_MemRefElementInvT] | UnrankedTensorType[_MemRefElementInvT],
+    ) -> MemRefType[_MemRefElementInvT] | UnrankedMemRefType[_MemRefElementInvT]:
+        element_type = tensor.element_type
         if isinstance(tensor, TensorType):
-            return MemRefType(tensor.element_type, tensor.shape)
+            return MemRefType(element_type, tensor.shape)
         else:
-            return UnrankedMemRefType.from_type(tensor.element_type)
+            return UnrankedMemRefType.from_type(element_type)
 
     @staticmethod
     def memref_to_tensor(
-        memref: MemRefType | UnrankedMemRefType,
-    ) -> TensorType | UnrankedTensorType:
+        memref: MemRefType[_MemRefElementInvT] | UnrankedMemRefType[_MemRefElementInvT],
+    ) -> TensorType[_MemRefElementInvT] | UnrankedTensorType[_MemRefElementInvT]:
         if isinstance(memref, MemRefType):
             return TensorType(memref.element_type, memref.shape)
         else:
@@ -79,12 +83,17 @@ class TensorFromMemRefConstraint(
         return self.memref_to_tensor(memref_type)
 
     def verify(self, attr: Attribute, constraint_context: VerificationContext) -> None:
-        if isa(attr, TensorType | UnrankedTensorType):
-            memref_type = self.tensor_to_memref(attr)
-        else:
+        if not isa(attr, TensorType | UnrankedTensorType):
             raise VerifyException(
                 f"Expected tensor or unranked tensor type, got {attr}"
             )
+        if not isa(
+            attr,
+            TensorType[MemRefElementTypeInterface]
+            | UnrankedTensorType[MemRefElementTypeInterface],
+        ):
+            raise VerifyException(f"invalid memref element type: {attr.element_type}")
+        memref_type = self.tensor_to_memref(attr)
         return self.memref_constraint.verify(memref_type, constraint_context)
 
     def get_bases(self) -> set[type[Attribute]] | None:
@@ -195,7 +204,7 @@ def _verify_rank(*vals: SSAValue | None):
 class ToTensorOp(IRDLOperation):
     name = "bufferization.to_tensor"
 
-    ELEM_T: ClassVar = VarConstraint("ELEM_T", AnyAttr())
+    ELEM_T: ClassVar = VarConstraint.get("ELEM_T", MemRefElementTypeInterface)
     SHAPE: ClassVar = VarConstraint("SHAPE", AnyAttr())
 
     memref = operand_def(
@@ -247,7 +256,7 @@ class ToTensorOp(IRDLOperation):
 class ToBufferOp(IRDLOperation):
     name = "bufferization.to_buffer"
 
-    ELEM_T: ClassVar = VarConstraint("ELEM_T", AnyAttr())
+    ELEM_T: ClassVar = VarConstraint.get("ELEM_T", MemRefElementTypeInterface)
     SHAPE: ClassVar = VarConstraint("SHAPE", AnyAttr())
 
     tensor = operand_def(
@@ -271,7 +280,7 @@ class ToBufferOp(IRDLOperation):
 class MaterializeInDestinationOp(IRDLOperation):
     name = "bufferization.materialize_in_destination"
 
-    ELEM_T: ClassVar = VarConstraint("ELEM_T", AnyAttr())
+    ELEM_T: ClassVar = VarConstraint.get("ELEM_T", MemRefElementTypeInterface)
     SHAPE: ClassVar = VarConstraint("SHAPE", AnyAttr())
     TENSOR_CONSTR: ClassVar = TensorType.constr(
         ELEM_T, shape=SHAPE

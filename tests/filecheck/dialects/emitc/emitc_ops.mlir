@@ -9,6 +9,7 @@
 %tensor_lhs, %tensor_rhs = "test.op"() : () -> (tensor<3x4xi32>, tensor<3x4xi32>)
 %lvalue_i32 = "test.op"() : () -> !emitc.lvalue<i32>
 %lvalue_ptr = "test.op"() : () -> !emitc.lvalue<!emitc.ptr<!emitc.opaque<"int32_t">>>
+%array_i32 = "test.op"() : () -> !emitc.array<3xi32>
 
 //===----------------------------------------------------------------------===//
 // CallOpaqueOp
@@ -119,6 +120,22 @@ emitc.assign %assign_value : i32 to %assign_var : !emitc.lvalue<i32>
 // CHECK-GENERIC: %bitwise_xor = "emitc.bitwise_xor"(%i32_lhs, %i32_rhs) : (i32, i32) -> i32
 
 //===----------------------------------------------------------------------===//
+// CastOp
+//===----------------------------------------------------------------------===//
+
+%cast = emitc.cast %i32_lhs : i32 to f32
+// CHECK: %cast = emitc.cast %i32_lhs : i32 to f32
+// CHECK-GENERIC: %cast = "emitc.cast"(%i32_lhs) : (i32) -> f32
+
+%cast_pure = emitc.cast %i32_lhs {pure} : i32 to f32
+// CHECK: %cast_pure = emitc.cast %i32_lhs {pure} : i32 to f32
+// CHECK-GENERIC: %cast_pure = "emitc.cast"(%i32_lhs) <{pure}> : (i32) -> f32
+
+%cast_array_to_pointer = emitc.cast %array_i32 : !emitc.array<3xi32> to !emitc.ptr<i32>
+// CHECK: %cast_array_to_pointer = emitc.cast %array_i32 : !emitc.array<3xi32> to !emitc.ptr<i32>
+// CHECK-GENERIC: %cast_array_to_pointer = "emitc.cast"(%array_i32) : (!emitc.array<3xi32>) -> !emitc.ptr<i32>
+
+//===----------------------------------------------------------------------===//
 // ConstantOp
 //===----------------------------------------------------------------------===//
 
@@ -173,6 +190,18 @@ emitc.assign %assign_value : i32 to %assign_var : !emitc.lvalue<i32>
 %div_size = emitc.div %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 // CHECK: %div_size = emitc.div %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 // CHECK-GENERIC: %div_size = "emitc.div"(%size_lhs, %size_rhs) : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+
+//===----------------------------------------------------------------------===//
+// IncludeOp
+//===----------------------------------------------------------------------===//
+
+emitc.include <"test.h">
+// CHECK: emitc.include <"test.h">
+// CHECK-GENERIC: "emitc.include"() <{include = "test.h", is_standard_include}> : () -> ()
+
+emitc.include "test.h"
+// CHECK: emitc.include "test.h"
+// CHECK-GENERIC: "emitc.include"() <{include = "test.h"}> : () -> ()
 
 //===----------------------------------------------------------------------===//
 // LiteralOp
@@ -317,3 +346,69 @@ emitc.assign %assign_value : i32 to %assign_var : !emitc.lvalue<i32>
 %variable_array = "emitc.variable"() <{value = #emitc.opaque<"">}> : () -> !emitc.array<2xi32>
 // CHECK: %variable_array = "emitc.variable"() <{value = #emitc.opaque<"">}> : () -> !emitc.array<2xi32>
 // CHECK-GENERIC: %variable_array = "emitc.variable"() <{value = #emitc.opaque<"">}> : () -> !emitc.array<2xi32>
+
+//===----------------------------------------------------------------------===//
+// VerbatimOp
+//===----------------------------------------------------------------------===//
+
+emitc.verbatim "#ifdef __cplusplus"
+// CHECK: emitc.verbatim "#ifdef __cplusplus"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "#ifdef __cplusplus"}> : () -> ()
+
+emitc.verbatim "extern \"C\" {"
+// CHECK: emitc.verbatim "extern \22C\22 {"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "extern \22C\22 {"}> : () -> ()
+
+emitc.verbatim "#endif  // __cplusplus"
+// CHECK: emitc.verbatim "#endif  // __cplusplus"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "#endif  // __cplusplus"}> : () -> ()
+
+emitc.verbatim "#ifdef __cplusplus"
+// CHECK: emitc.verbatim "#ifdef __cplusplus"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "#ifdef __cplusplus"}> : () -> ()
+
+emitc.verbatim "}  // extern \"C\""
+// CHECK: emitc.verbatim "}  // extern \22C\22"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "}  // extern \22C\22"}> : () -> ()
+
+emitc.verbatim "#endif  // __cplusplus"
+// CHECK: emitc.verbatim "#endif  // __cplusplus"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "#endif  // __cplusplus"}> : () -> ()
+
+emitc.verbatim "typedef int32_t i32;"
+// CHECK: emitc.verbatim "typedef int32_t i32;"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "typedef int32_t i32;"}> : () -> ()
+
+emitc.verbatim "typedef float f32;"
+// CHECK: emitc.verbatim "typedef float f32;"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "typedef float f32;"}> : () -> ()
+
+// The value is not interpreted as format string if there are no operands.
+emitc.verbatim "{} {  }"
+// CHECK: emitc.verbatim "{} {  }"
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "{} {  }"}> : () -> ()
+
+%arg0, %arg1, %arg2 = "test.op"() : () -> (!emitc.ptr<i32>, i32, !emitc.array<3xi32>)
+%a = "emitc.variable"() <{value = #emitc.opaque<"1">}> : () -> !emitc.lvalue<i32>
+
+// Check that the lvalue type can be used by verbatim.
+emitc.verbatim "++{};" args %a : !emitc.lvalue<i32>
+// CHECK: emitc.verbatim "++{};" args %a : !emitc.lvalue<i32>
+// CHECK-GENERIC: "emitc.verbatim"(%a) <{value = "++{};"}> : (!emitc.lvalue<i32>) -> ()
+
+// Check that the array type can be used by verbatim.
+emitc.verbatim "{}[0] = 1;" args %arg2 : !emitc.array<3xi32>
+// CHECK: emitc.verbatim "{}[0] = 1;" args %arg2 : !emitc.array<3xi32>
+// CHECK-GENERIC: "emitc.verbatim"(%arg2) <{value = "{}[0] = 1;"}> : (!emitc.array<3xi32>) -> ()
+
+emitc.verbatim "{} + {};" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+// CHECK: emitc.verbatim "{} + {};" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+// CHECK-GENERIC: "emitc.verbatim"(%arg0, %arg1) <{value = "{} + {};"}> : (!emitc.ptr<i32>, i32) -> ()
+
+// Check there is no ambiguity whether %b is the argument to the emitc.verbatim op.
+emitc.verbatim "b"
+%b = "emitc.constant"() <{value = 42 : i32}> : () -> i32
+// CHECK: emitc.verbatim "b"
+// CHECK-NEXT: %b = "emitc.constant"() <{value = 42 : i32}> : () -> i32
+// CHECK-GENERIC: "emitc.verbatim"() <{value = "b"}> : () -> ()
+// CHECK-GENERIC-NEXT: %b = "emitc.constant"() <{value = 42 : i32}> : () -> i32

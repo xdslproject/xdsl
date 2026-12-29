@@ -230,6 +230,14 @@ memref.store %v, %m[%d0] {"nontemporal" = false} : memref<1xi64>
   memref<4x3x2xf64> to memref<3x2xf64, strided<[2, 1], offset: 6>>
 "test.op"(%static_subview) : (memref<3x2xf64, strided<[2, 1], offset: 6>>) -> ()
 
+// CHECK-NEXT:    %nested_subview = builtin.unrealized_conversion_cast %static_subview_2 : memref<3x2xf64, strided<[2, 1], offset: 6>> to !riscv.reg
+// CHECK-NEXT:    %nested_subview_1 = riscv.addi %nested_subview, 16 {comment = "subview offset"} : (!riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %nested_subview_2 = builtin.unrealized_conversion_cast %nested_subview_1 : !riscv.reg to memref<2xf64, strided<[1], offset: 8>>
+// CHECK-NEXT:    "test.op"(%nested_subview_2) : (memref<2xf64, strided<[1], offset: 8>>) -> ()
+%nested_subview = memref.subview %static_subview[1, 0][1, 2][1, 1] :
+  memref<3x2xf64, strided<[2, 1], offset: 6>> to memref<2xf64, strided<[1], offset: 8>>
+"test.op"(%nested_subview) : (memref<2xf64, strided<[1], offset: 8>>) -> ()
+
 // CHECK-NEXT:    %dynamic_subview = builtin.unrealized_conversion_cast %original : memref<4x3x2xf64> to !riscv.reg
 // CHECK-NEXT:    %subview_dim_index = builtin.unrealized_conversion_cast %offset : index to !riscv.reg
 // CHECK-NEXT:    %subview_dim_index_1 = rv32.li 0 : !riscv.reg

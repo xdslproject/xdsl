@@ -14,6 +14,7 @@ from typing import (
     Final,
     Generic,
     Literal,
+    Never,
     NoReturn,
     Self,
     TypeAlias,
@@ -57,8 +58,6 @@ if TYPE_CHECKING:
     from xdsl.irdl.declarative_assembly_format import CustomDirective
     from xdsl.parser import Parser
     from xdsl.printer import Printer
-
-# pyright: reportMissingParameterType=false, reportUnknownParameterType=false
 
 
 #   ___                       _   _
@@ -1743,11 +1742,6 @@ class BaseAccessor(ABC):
 
     construct: VarIRConstruct
     """The construct type we are accessing."""
-    idx: int
-    """
-    Index of this accessor.
-    i.e. the number of accessors of this construct type appearing before this one.
-    """
 
     @abstractmethod
     def index(
@@ -1756,11 +1750,13 @@ class BaseAccessor(ABC):
         """Index the sequence of all operands/results/etc., returning the correct elements/slice."""
         ...
 
-    def __get__(self, obj: ir.Operation, objtype=None) -> Any:
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> Any:
         args = get_op_constructs(obj, self.construct)
         return self.index(args)
 
-    def __set__(self, instance, value) -> NoReturn:
+    def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
         """
         Writing to a named Operation construct is unsupported.
         It is recommended to create a new operation instead."""
@@ -1770,26 +1766,17 @@ class BaseAccessor(ABC):
 
 
 @dataclass(frozen=True)
-class BeforeVariadicSingleAccessor(BaseAccessor):
+class FixedAccessor(BaseAccessor):
+    """Access a construct at a fixed offset from the start or end of the sequence."""
+
+    idx: int
     """
-    Access a non-variadic construct which appears before any variadic arguments.
+    The construct/def index, negative for constructs after the variadic group.
+    Used for when the index is the same for both the construct and the def.
     """
 
     def index(self, args: Sequence[_Construct]) -> _Construct:
         return args[self.idx]
-
-
-@dataclass(frozen=True)
-class AfterVariadicSingleAccessor(BaseAccessor):
-    """
-    Access a non-variadic construct which appears after any variadic arguments.
-    """
-
-    num_defs: int
-    """Number of accessors for this construct type."""
-
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        return args[-self.num_defs + self.idx]
 
 
 @dataclass(frozen=True)
@@ -1802,12 +1789,14 @@ class SameOptionalAccessor(BaseAccessor):
     In this case either all variadics contain 1 element or no elements.
     """
 
+    def_index: int
+    """The number of field definitions of this construct type before this one."""
     num_defs: int
     """Number of accessors for this construct type."""
 
     def index(self, args: Sequence[_Construct]) -> _Construct | None:
         if len(args) == self.num_defs:
-            return args[self.idx]
+            return args[self.def_index]
         return None
 
 
@@ -1817,15 +1806,19 @@ class UniqueVariadicAccessor(BaseAccessor):
     Access a variadic construct in the case where it is the only variadic.
     """
 
-    num_defs: int
-    """Number of accessors for this construct type."""
+    arg_start: int
+    """The number of constructs before the variadic group."""
+    arg_stop: int | None
+    """A negative offset from the end, or None when there are no trailing constructs."""
 
     def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
-        return args[self.idx : self.idx + len(args) - self.num_defs + 1]
+        return args[self.arg_start : self.arg_stop]
 
 
 @dataclass(frozen=True)
 class SameVariadicBaseAccessor(BaseAccessor, ABC):
+    def_index: int
+    """The number of field definitions of this construct type before this one."""
     num_defs: int
     """Number of accessors for this construct type."""
     num_variadics: int
@@ -1846,7 +1839,7 @@ class SameVariadicAccessor(SameVariadicBaseAccessor):
 
     def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
         variadic_diff = (len(args) - self.num_defs) // self.num_variadics
-        start = self.idx + self.variadics_encountered * variadic_diff
+        start = self.def_index + self.variadics_encountered * variadic_diff
         end = start + 1 + variadic_diff
         return args[start:end]
 
@@ -1859,7 +1852,7 @@ class SameVariadicSingleAccessor(SameVariadicBaseAccessor):
 
     def index(self, args: Sequence[_Construct]) -> _Construct:
         variadic_diff = (len(args) - self.num_defs) // self.num_variadics
-        start = self.idx + self.variadics_encountered * variadic_diff
+        start = self.def_index + self.variadics_encountered * variadic_diff
         return args[start]
 
 
@@ -1889,12 +1882,12 @@ class BaseAttrAccessor(ABC):
         """
         ...
 
-    def __get__(self, obj: ir.Operation, objtype=None):
+    def __get__(self, obj: ir.Operation, objtype: type[IRDLOperation] | None = None):
         attr = self.option.container(obj)[self.option.attribute_name]
         args = get_op_constructs(obj, self.construct)
         return self.index(attr.get_values(), args)  # pyright: ignore[reportUnknownMemberType,reportAttributeAccessIssue,reportUnknownArgumentType]
 
-    def __set__(self, instance, value) -> NoReturn:
+    def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
         """
         Writing to a named Operation construct is unsupported.
         It is recommended to create a new operation instead."""
@@ -1999,11 +1992,12 @@ def irdl_op_arg_definition(
                         construct, arg_idx, num_defs
                     )
                 else:
+                    num_trailing = num_defs - arg_idx - 1
                     new_attrs[arg_name] = UniqueVariadicAccessor(
-                        construct, arg_idx, num_defs
+                        construct, arg_idx, -num_trailing if num_trailing else None
                     )
             else:
-                new_attrs[arg_name] = BeforeVariadicSingleAccessor(construct, arg_idx)
+                new_attrs[arg_name] = FixedAccessor(construct, arg_idx)
         else:
             if isinstance(arg_def, VariadicDef):
                 # We've hit a second variadic
@@ -2015,9 +2009,7 @@ def irdl_op_arg_definition(
                     f"{get_construct_name(construct)}s, but do not define any of "
                     f"{', '.join(names)} or {last_name} PyRDL options."
                 )
-            new_attrs[arg_name] = AfterVariadicSingleAccessor(
-                construct, arg_idx, num_defs
-            )
+            new_attrs[arg_name] = FixedAccessor(construct, arg_idx - num_defs)
 
 
 @dataclass(frozen=True)
@@ -2027,10 +2019,10 @@ class OptionalAttributeAccessor:
     attribute_name: str
     default_value: ir.Attribute | None
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.attributes.get(self.attribute_name, self.default_value)
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute | None):
         if value is None:
             obj.attributes.pop(self.attribute_name, None)
         else:
@@ -2043,10 +2035,10 @@ class AttributeAccessor:
 
     attribute_name: str
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.attributes[self.attribute_name]
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute):
         obj.attributes[self.attribute_name] = value
 
 
@@ -2057,10 +2049,10 @@ class OptionalPropertyAccessor:
     property_name: str
     default_value: ir.Attribute | None
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.properties.get(self.property_name, self.default_value)
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute | None):
         if value is None:
             obj.properties.pop(self.property_name, None)
         else:
@@ -2073,10 +2065,10 @@ class PropertyAccessor:
 
     property_name: str
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.properties[self.property_name]
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute):
         obj.properties[self.property_name] = value
 
 

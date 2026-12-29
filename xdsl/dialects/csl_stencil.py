@@ -346,17 +346,22 @@ class ApplyOp(IRDLOperation):
                 )
 
         # typecheck required (only) block arguments
-        assert isa(self.accumulator.type, TensorType | MemRefType)
+        accumulator_type = self.accumulator.type
+        assert isa(accumulator_type, TensorType | MemRefType)
+        chunk_shape = (
+            len(self.swaps),
+            accumulator_type.get_shape()[-1] // self.num_chunks.value.data,
+        )
+        if isinstance(accumulator_type, TensorType):
+            chunk_type: TensorType[Attribute] | MemRefType = TensorType(
+                accumulator_type.get_element_type(), chunk_shape
+            )
+        else:
+            chunk_type = MemRefType(accumulator_type.get_element_type(), chunk_shape)
         chunk_region_req_types = [
-            type(self.accumulator.type)(
-                self.accumulator.type.get_element_type(),
-                (
-                    len(self.swaps),
-                    self.accumulator.type.get_shape()[-1] // self.num_chunks.value.data,
-                ),
-            ),
+            chunk_type,
             IndexType(),
-            self.accumulator.type,
+            accumulator_type,
         ]
         done_exchange_req_types = [
             self.field.type,

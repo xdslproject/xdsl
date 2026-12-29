@@ -162,6 +162,27 @@ class ContainerType(ABC, Generic[_ContainerElementTypeT]):
         pass
 
 
+class MemRefElementTypeInterface(Attribute, ABC):
+    """
+    Interface for types that can be used as element types of ranked or unranked
+    memrefs.
+
+    See the [MLIR MemRefType documentation](https://mlir.llvm.org/docs/Dialects/Builtin/#memreftype).
+    """
+
+
+_MemRefElementCovT = TypeVar(
+    "_MemRefElementCovT",
+    bound=MemRefElementTypeInterface,
+    default=MemRefElementTypeInterface,
+    covariant=True,
+)
+_MemRefElementInvT = TypeVar(
+    "_MemRefElementInvT",
+    bound=MemRefElementTypeInterface,
+)
+
+
 class _BuiltinData(Data[DataElement], BuiltinAttribute, ABC, Generic[DataElement]):
     """
     Helper superclass to implement dummy print and parse parameter methods.
@@ -736,6 +757,7 @@ class IntegerType(
     StructPackableType[int],
     FixedBitwidthType,
     BuiltinAttribute,
+    MemRefElementTypeInterface,
     Generic[_IntCovT, _SignednessCovT],
 ):
     name = "integer_type"
@@ -1036,7 +1058,12 @@ UNKNOWN_LOC: LocationAttr = UnknownLoc()
 
 
 @irdl_attr_definition
-class IndexType(ParametrizedAttribute, BuiltinAttribute, StructPackableType[int]):
+class IndexType(
+    ParametrizedAttribute,
+    BuiltinAttribute,
+    StructPackableType[int],
+    MemRefElementTypeInterface,
+):
     name = "index"
 
     def print_builtin(self, printer: Printer):
@@ -1184,7 +1211,13 @@ class IntegerAttr(
 BoolAttr: TypeAlias = IntegerAttr[I1]
 
 
-class _FloatType(PackableType[float], FixedBitwidthType, BuiltinAttribute, ABC):
+class _FloatType(
+    PackableType[float],
+    FixedBitwidthType,
+    BuiltinAttribute,
+    MemRefElementTypeInterface,
+    ABC,
+):
     @property
     @abstractmethod
     def bitwidth(self) -> int:
@@ -1970,6 +2003,7 @@ class ComplexType(
     BuiltinAttribute,
     ContainerType[_ComplexElementCovT],
     TypeAttribute,
+    MemRefElementTypeInterface,
     Generic[_ComplexElementCovT],
 ):
     name = "complex"
@@ -2086,6 +2120,7 @@ class VectorType(
     TypeAttribute,
     ShapedType,
     ContainerType[AttributeCovT],
+    MemRefElementTypeInterface,
     Generic[AttributeCovT],
 ):
     name = "vector"
@@ -3048,19 +3083,20 @@ class MemRefType(
     BuiltinAttribute,
     TypeAttribute,
     ShapedType,
-    ContainerType[AttributeCovT],
-    Generic[AttributeCovT],
+    ContainerType[_MemRefElementCovT],
+    MemRefElementTypeInterface,
+    Generic[_MemRefElementCovT],
 ):
     name = "memref"
 
     shape: ArrayAttr[IntAttr]
-    element_type: AttributeCovT
+    element_type: _MemRefElementCovT
     layout: MemRefLayoutAttr | NoneAttr
     memory_space: Attribute
 
     def __init__(
         self,
-        element_type: AttributeCovT,
+        element_type: _MemRefElementCovT,
         shape: ArrayAttr[IntAttr] | Iterable[int | IntAttr],
         layout: MemRefLayoutAttr | NoneAttr = NoneAttr(),
         memory_space: Attribute = NoneAttr(),
@@ -3082,7 +3118,7 @@ class MemRefType(
     def get_shape(self) -> tuple[int, ...]:
         return tuple(i.data for i in self.shape.data)
 
-    def get_element_type(self) -> AttributeCovT:
+    def get_element_type(self) -> _MemRefElementCovT:
         return self.element_type
 
     @classmethod
@@ -3192,14 +3228,14 @@ class MemRefType(
 
     @staticmethod
     def constr(
-        element_type: IRDLAttrConstraint[AttributeCovT] = AnyAttr(),
+        element_type: IRDLAttrConstraint[_MemRefElementCovT] | None = None,
         *,
         shape: IRDLAttrConstraint | None = None,
         layout: IRDLAttrConstraint | None = None,
         memory_space: IRDLAttrConstraint | None = None,
-    ) -> AttrConstraint[MemRefType[AttributeCovT]]:
+    ) -> AttrConstraint[MemRefType[_MemRefElementCovT]]:
         return cast(
-            AttrConstraint[MemRefType[AttributeCovT]],
+            AttrConstraint[MemRefType[_MemRefElementCovT]],
             ParamAttrConstraint.get(
                 MemRefType, shape, element_type, layout, memory_space
             ),
@@ -3211,12 +3247,13 @@ class UnrankedMemRefType(
     ParametrizedAttribute,
     BuiltinAttribute,
     TypeAttribute,
-    ContainerType[AttributeCovT],
-    Generic[AttributeCovT],
+    ContainerType[_MemRefElementCovT],
+    MemRefElementTypeInterface,
+    Generic[_MemRefElementCovT],
 ):
     name = "unranked_memref"
 
-    element_type: AttributeCovT
+    element_type: _MemRefElementCovT
     memory_space: Attribute
 
     def print_builtin(self, printer: Printer):
@@ -3229,17 +3266,19 @@ class UnrankedMemRefType(
 
     @staticmethod
     def from_type(
-        referenced_type: AttributeInvT,
+        referenced_type: _MemRefElementInvT,
         memory_space: Attribute = NoneAttr(),
-    ) -> UnrankedMemRefType[AttributeInvT]:
+    ) -> UnrankedMemRefType[_MemRefElementInvT]:
         return UnrankedMemRefType(referenced_type, memory_space)
 
-    def get_element_type(self) -> AttributeCovT:
+    def get_element_type(self) -> _MemRefElementCovT:
         return self.element_type
 
 
 RankedStructure: TypeAlias = (
-    VectorType[AttributeCovT] | TensorType[AttributeCovT] | MemRefType[AttributeCovT]
+    VectorType[_MemRefElementCovT]
+    | TensorType[_MemRefElementCovT]
+    | MemRefType[_MemRefElementCovT]
 )
 
 AnyDenseElement: TypeAlias = IntegerType | IndexType | AnyFloat | ComplexType

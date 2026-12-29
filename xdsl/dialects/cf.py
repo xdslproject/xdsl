@@ -12,12 +12,11 @@ from xdsl.dialects.builtin import (
     VectorType,
     i32,
 )
-from xdsl.ir import Attribute, Block, Dialect, OperandArg, SSAValue
+from xdsl.ir import Attribute, Block, Dialect, OperandArg, SSAValue, SSAValues
 from xdsl.irdl import (
     AttrSizedOperandSegments,
     IRDLOperation,
     Successor,
-    VarOperand,
     irdl_op_definition,
     operand_def,
     opt_prop_def,
@@ -414,11 +413,11 @@ class SwitchOp(IRDLOperation):
         )
 
     @property
-    def case_operand(self) -> tuple[VarOperand, ...]:
-        cases: list[VarOperand] = []
+    def case_operand(self) -> tuple[SSAValues, ...]:
+        cases: list[SSAValues] = []
         prev = 0
         for size in self.case_operand_segments.get_values():
-            cases.append(VarOperand(self.case_operands[prev : prev + size]))
+            cases.append(SSAValues(self.case_operands[prev : prev + size]))
             prev += size
 
         return tuple(cases)

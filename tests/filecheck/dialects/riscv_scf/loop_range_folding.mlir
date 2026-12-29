@@ -85,3 +85,30 @@ riscv_scf.for %k : !riscv.reg = %lb : !riscv.reg to %ub : !riscv.reg step 2 : si
 // CHECK-NEXT:      %p = riscv.mul %k_1, %f_1 : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:      "test.op"(%p) : (!riscv.reg) -> ()
 // CHECK-NEXT:    }
+
+// Negative factor: folding would make the loop count down past its bound, don't change
+riscv_scf.for %k : !riscv.reg = %lb : !riscv.reg to %ub : !riscv.reg step 2 : si12 {
+    %f = rv32.li -2 : !riscv.reg
+    %p = riscv.mul %k, %f : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    "test.op"(%p) : (!riscv.reg) -> ()
+}
+
+// CHECK-NEXT:    riscv_scf.for %k_2 : !riscv.reg = %lb : !riscv.reg to %ub : !riscv.reg step 2 : si12 {
+// CHECK-NEXT:      %f_2 = rv32.li -2 : !riscv.reg
+// CHECK-NEXT:      %p_1 = riscv.mul %k_2, %f_2 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:      "test.op"(%p_1) : (!riscv.reg) -> ()
+// CHECK-NEXT:    }
+
+// Zero factor: folding would give a zero step, don't change
+riscv_scf.for %k : !riscv.reg = %lb : !riscv.reg to %ub : !riscv.reg step 2 : si12 {
+    %f = rv32.li 0 : !riscv.reg
+    %p = riscv.mul %k, %f : (!riscv.reg, !riscv.reg) -> !riscv.reg
+    "test.op"(%p) : (!riscv.reg) -> ()
+}
+
+// CHECK-NEXT:    riscv_scf.for %k_3 : !riscv.reg = %lb : !riscv.reg to %ub : !riscv.reg step 2 : si12 {
+// CHECK-NEXT:      %f_3 = rv32.li 0 : !riscv.reg
+// CHECK-NEXT:      %p_2 = riscv.mul %k_3, %f_3 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:      "test.op"(%p_2) : (!riscv.reg) -> ()
+// CHECK-NEXT:    }
+// CHECK-NEXT:  }

@@ -36,9 +36,9 @@
             %gmemref = "gpu.alloc"() {operandSegmentSizes = array<i32: 0, 0, 0>} : () -> memref<10x10xi32>
             %gdmemref = "gpu.alloc"(%griddimx, %griddimy,%griddimz) {operandSegmentSizes = array<i32: 0, 3, 0>}: (index, index, index) -> memref<?x?x?xf64>
 
-            "gpu.memcpy"(%memref, %gmemref) {operandSegmentSizes = array<i32: 0, 1, 1>} : (memref<10x10xi32>, memref<10x10xi32>) -> ()
+            "gpu.memcpy"(%memref, %gmemref) : (memref<10x10xi32>, memref<10x10xi32>) -> ()
 
-            "gpu.dealloc"(%gdmemref) {operandSegmentSizes = array<i32: 0, 1>} : (memref<?x?x?xf64>) -> ()
+            "gpu.dealloc"(%gdmemref) : (memref<?x?x?xf64>) -> ()
 
             %laneid = "gpu.lane_id"() : () -> index
             %numsubgroups = "gpu.num_subgroups"() : () -> index
@@ -124,9 +124,9 @@
 // CHECK-NEXT:             %{{.*}} = "gpu.alloc"() <{operandSegmentSizes = array<i32: 0, 0, 0>}> : () -> memref<10x10xi32>
 // CHECK-NEXT:             %{{.*}} = "gpu.alloc"(%{{.*}}, %{{.*}}, %{{.*}}) <{operandSegmentSizes = array<i32: 0, 3, 0>}> : (index, index, index) -> memref<?x?x?xf64>
 
-// CHECK-NEXT:            "gpu.memcpy"(%{{.*}}, %{{.*}}) {operandSegmentSizes = array<i32: 0, 1, 1>} : (memref<10x10xi32>, memref<10x10xi32>) -> ()
+// CHECK-NEXT:            "gpu.memcpy"(%{{.*}}, %{{.*}}) : (memref<10x10xi32>, memref<10x10xi32>) -> ()
 
-// CHECK-NEXT:            "gpu.dealloc"(%{{.*}}) {operandSegmentSizes = array<i32: 0, 1>} : (memref<?x?x?xf64>) -> ()
+// CHECK-NEXT:            "gpu.dealloc"(%{{.*}}) : (memref<?x?x?xf64>) -> ()
 
 // CHECK-NEXT:             %{{.*}} = "gpu.lane_id"() : () -> index
 // CHECK-NEXT:             %{{.*}} = "gpu.num_subgroups"() : () -> index

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import ClassVar, Self
 
 from xdsl.dialects.builtin import (
@@ -16,9 +16,11 @@ from xdsl.dialects.utils import (
     parse_assignment,
     print_assignment,
 )
+from xdsl.interfaces import LoopLikeOpInterface
 from xdsl.ir import (
     Attribute,
     Block,
+    BlockArgument,
     Dialect,
     OperandArg,
     Operation,
@@ -41,8 +43,9 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import Parser, UnresolvedOperand
-from xdsl.pattern_rewriter import RewritePattern
+from xdsl.pattern_rewriter import PatternRewriter, RewritePattern
 from xdsl.printer import Printer
+from xdsl.rewriter import InsertPoint
 from xdsl.traits import (
     HasCanonicalizationPatternsTrait,
     HasParent,
@@ -57,7 +60,7 @@ from xdsl.utils.exceptions import VerifyException
 
 
 @irdl_op_definition
-class WhileOp(IRDLOperation):
+class WhileOp(IRDLOperation, LoopLikeOpInterface):
     name = "scf.while"
     arguments = var_operand_def()
 
@@ -95,6 +98,9 @@ class WhileOp(IRDLOperation):
                     f"Block arguments with wrong type, expected {res.type}, "
                     f"got {self.after_region.block.args[idx].type}"
                 )
+
+    def get_loop_regions(self) -> Sequence[Region]:
+        return (self.before_region, self.after_region)
 
     @staticmethod
     def _print_pair(printer: Printer, pair: tuple[SSAValue, SSAValue]):
@@ -379,7 +385,7 @@ class ForOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class ForOp(IRDLOperation):
+class ForOp(IRDLOperation, LoopLikeOpInterface):
     name = "scf.for"
 
     T: ClassVar = VarConstraint.get("T", IndexType | AnySignlessIntegerType)
@@ -416,6 +422,53 @@ class ForOp(IRDLOperation):
             result_types=[[SSAValue.get(a).type for a in iter_args]],
             regions=[body],
         )
+
+    def get_loop_regions(self) -> Sequence[Region]:
+        return (self.body,)
+
+    def replace_with_additional_yields(
+        self,
+        rewriter: PatternRewriter,
+        new_init_operands: Sequence[SSAValue],
+        *,
+        replace_init_operand_uses_in_loop: bool,
+        new_yield_values_fn: Callable[[Sequence[BlockArgument]], Sequence[SSAValue]],
+    ) -> ForOp:
+        body = rewriter.move_region_contents_to_new_regions(self.body)
+        block = body.block
+        new_iter_args = tuple(
+            rewriter.insert_block_argument(block, len(block.args), operand.type)
+            for operand in new_init_operands
+        )
+
+        # Generate the new yield values and append them to the scf.yield operation.
+        yield_op = block.last_op
+        assert isinstance(yield_op, YieldOp)
+        new_yield_values = new_yield_values_fn(new_iter_args)
+        assert len(new_yield_values) == len(new_init_operands), (
+            "expected as many new yield values as new init operands"
+        )
+        rewriter.replace(yield_op, YieldOp(*yield_op.arguments, *new_yield_values))
+
+        new_loop = ForOp(
+            self.lb, self.ub, self.step, (*self.iter_args, *new_init_operands), body
+        )
+        new_loop.attributes.update(self.attributes)
+        rewriter.insert(new_loop, InsertPoint.before(self))
+
+        if replace_init_operand_uses_in_loop:
+            for operand, iter_arg in zip(new_init_operands, new_iter_args):
+                rewriter.replace_uses_with_if(
+                    operand,
+                    iter_arg,
+                    lambda use: (
+                        use.operation is not new_loop
+                        and new_loop.is_ancestor(use.operation)
+                    ),
+                )
+
+        rewriter.replace(self, (), new_loop.res[: len(self.res)])
+        return new_loop
 
     def verify_(self):
         # body block verification

@@ -1,6 +1,7 @@
 from xdsl.builder import ImplicitBuilder
 from xdsl.dialects import arith, func, memref
 from xdsl.dialects.builtin import (
+    DYNAMIC_INDEX,
     DenseIntOrFPElementsAttr,
     IndexType,
     IntegerAttr,
@@ -71,4 +72,20 @@ def test_memref_get_global():
     assert result == ShapedArray(
         TypedPtr.new_index([1, 2, 3, 4], index_bitwidth=interpreter.index_bitwidth),
         [2, 2],
+    )
+
+
+def test_memref_alloc_dynamic_sizes():
+    three_op = arith.ConstantOp.from_int_and_width(3, index)
+    four_op = arith.ConstantOp.from_int_and_width(4, index)
+    alloc_op = memref.AllocOp.get(
+        i32, None, (DYNAMIC_INDEX, 2, DYNAMIC_INDEX), dynamic_sizes=(three_op, four_op)
+    )
+
+    sizes = interpreter.run_op(three_op, ()) + interpreter.run_op(four_op, ())
+    interpreter.set_values(zip(alloc_op.dynamic_sizes, sizes, strict=True))
+    (shaped_array,) = interpreter.run_op(alloc_op, sizes)
+
+    assert shaped_array == ShapedArray(
+        TypedPtr.new_index((0,) * 24, interpreter.index_bitwidth), [3, 2, 4]
     )

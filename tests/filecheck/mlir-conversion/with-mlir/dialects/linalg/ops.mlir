@@ -71,6 +71,9 @@ linalg.copy {id} ins(%1 : memref<1x256xf32>) outs(%1 : memref<1x256xf32>)
 
 linalg.matmul {id} ins(%18, %19 : memref<64x9216xf32>, memref<9216x4096xf32>) outs(%20 : memref<64x4096xf32>)
 
+%ta = "test.op"() : () -> memref<9216x64xf32>
+linalg.matmul indexing_maps = [affine_map<(m, n, k) -> (k, m)>, affine_map<(m, n, k) -> (k, n)>, affine_map<(m, n, k) -> (m, n)>] {id} ins(%ta, %19 : memref<9216x64xf32>, memref<9216x4096xf32>) outs(%20 : memref<64x4096xf32>)
+
 
 %21, %22 = "test.op"() : () -> (tensor<64x9216xi8>, tensor<9216x4096xi8>)
 %23 = arith.constant 0 : i32
@@ -191,6 +194,8 @@ linalg.reduce ins(%49:memref<16x64xf32>) outs(%51:memref<16xf32>) dimensions = [
 // CHECK-NEXT:    linalg.fill {id} ins(%{{.*}} : f32) outs(%{{.*}} : memref<64x4096xf32>)
 // CHECK-NEXT:    linalg.copy {id} ins(%{{.*}} : memref<1x256xf32>) outs(%{{.*}} : memref<1x256xf32>)
 // CHECK-NEXT:    linalg.matmul {id} ins(%{{.*}}, %{{.*}} : memref<64x9216xf32>, memref<9216x4096xf32>) outs(%{{.*}} : memref<64x4096xf32>)
+// CHECK-NEXT:    %{{.*}} = "test.op"() : () -> memref<9216x64xf32>
+// CHECK-NEXT:    linalg.matmul indexing_maps = [affine_map<(d0, d1, d2) -> (d2, d0)>, affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d1)>] {id} ins(%{{.*}}, %{{.*}} : memref<9216x64xf32>, memref<9216x4096xf32>) outs(%{{.*}} : memref<64x4096xf32>)
 // CHECK-NEXT:    %{{.*}}, %{{.*}} = "test.op"() : () -> (tensor<64x9216xi8>, tensor<9216x4096xi8>)
 // CHECK-NEXT:    %{{.*}} = arith.constant 0 : i32
 // CHECK-NEXT:    %{{.*}} = arith.constant 0 : i32

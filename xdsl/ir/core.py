@@ -906,6 +906,7 @@ class OpOperands(Sequence[SSAValue]):
         operand_uses = self._op._operand_uses  # pyright: ignore[reportPrivateUsage]
         operands[idx].remove_use(operand_uses[idx])
         operand.add_use(operand_uses[idx])
+        idx = idx + len(operand_uses) if idx < 0 else idx
         new_operands = SSAValues((*operands[:idx], operand, *operands[idx + 1 :]))
         self._op._operands = new_operands  # pyright: ignore[reportPrivateUsage]
 
@@ -925,6 +926,36 @@ class OpOperands(Sequence[SSAValue]):
 
     def __hash__(self):
         return hash(self._op._operands)  # pyright: ignore[reportPrivateUsage]
+
+
+@dataclass
+class OpOperandUses(Sequence[Use[SSAValue]]):
+    """
+    A read-only lazy view of the uses corresponding to an operation's operands.
+    Slices return tuples of the selected use objects.
+
+    This class is still valid after an operation's operands are mutated, but the uses
+    that were returned by it may not be.
+    """
+
+    _op: Operation
+
+    @overload
+    def __getitem__(self, idx: int) -> Use[SSAValue]: ...
+
+    @overload
+    def __getitem__(self, idx: slice) -> tuple[Use[SSAValue], ...]: ...
+
+    def __getitem__(
+        self, idx: int | slice
+    ) -> Use[SSAValue] | tuple[Use[SSAValue], ...]:
+        return self._op._operand_uses[idx]  # pyright: ignore[reportPrivateUsage]
+
+    def __len__(self) -> int:
+        return len(self._op._operand_uses)  # pyright: ignore[reportPrivateUsage]
+
+    def __iter__(self) -> Iterator[Use[SSAValue]]:
+        return iter(self._op._operand_uses)  # pyright: ignore[reportPrivateUsage]
 
 
 class OpTraits(Iterable[OpTrait]):
@@ -1126,6 +1157,11 @@ class Operation(_IRNode):
             operand.add_use(use)
         self._operands = new
         self._operand_uses = new_uses
+
+    @property
+    def operand_uses(self) -> OpOperandUses:
+        """A read-only lazy view of the uses corresponding to this operation's operands."""
+        return OpOperandUses(self)
 
     @property
     def successors(self) -> OpSuccessors:
@@ -2243,6 +2279,7 @@ class OpSuccessors(Sequence[Block]):
         successor_uses = self._op._successor_uses  # pyright: ignore[reportPrivateUsage]
         successors[idx].remove_use(successor_uses[idx])
         successor.add_use(successor_uses[idx])
+        idx = idx + len(successor_uses) if idx < 0 else idx
         new_successors = (*successors[:idx], successor, *successors[idx + 1 :])
         self._op._successors = new_successors  # pyright: ignore[reportPrivateUsage]
 

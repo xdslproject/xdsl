@@ -28,6 +28,7 @@ from xdsl.ir import (
     ParametrizedAttribute,
     Region,
     SSAValue,
+    SSAValues,
     TypedAttribute,
 )
 from xdsl.irdl import (
@@ -39,7 +40,6 @@ from xdsl.irdl import (
     ParamAttrDef,
     Successor,
     VarIRConstruct,
-    VarOperand,
     VerificationContext,
     get_construct_defs,
     is_const_classvar,
@@ -748,7 +748,7 @@ class VariadicOperandVariable(VariadicVariable, OperandDirective):
     def parse_single_type(self, parser: Parser, state: ParsingState) -> None:
         state.operand_types[self.index] = (parser.parse_type(),)
 
-    def get(self, op: IRDLOperation) -> VarOperand:
+    def get(self, op: IRDLOperation) -> SSAValues:
         return getattr(op, self.name)
 
     def get_types(self, op: IRDLOperation) -> Sequence[Attribute]:

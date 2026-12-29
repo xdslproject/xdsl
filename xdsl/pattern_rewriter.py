@@ -16,6 +16,7 @@ from xdsl.dialects.builtin import ArrayAttr, DictionaryAttr, ModuleOp
 from xdsl.folder import Folder
 from xdsl.ir import (
     Attribute,
+    AttributeInvT,
     Block,
     BlockArgument,
     ErasedSSAValue,
@@ -285,15 +286,18 @@ class PatternRewriter(Builder, PatternRewriterListener):
         self.replace(op, new_ops, new_results, safe_erase=safe_erase)
 
     def replace_value_with_new_type(
-        self, val: SSAValue, new_type: Attribute
-    ) -> SSAValue:
+        self, val: SSAValue, new_type: AttributeInvT
+    ) -> SSAValue[AttributeInvT]:
         """
         Replace a value with a value of a new type, and return the new value.
         This will insert the new value in the operation or block, and remove the existing
         value.
         """
         self.has_done_action = True
+        modified_ops = tuple(use.operation for use in val.uses)
         new_value = Rewriter.replace_value_with_new_type(val, new_type)
+        for user in modified_ops:
+            self.handle_operation_modification(user)
         owner = new_value.owner
         op = owner.parent_op() if isinstance(owner, Block) else owner
         if op is not None:
@@ -327,7 +331,15 @@ class PatternRewriter(Builder, PatternRewriterListener):
         Move the block operations to the specified insertion point.
         """
         self.has_done_action = True
+        modified_ops = tuple(
+            use.operation
+            for arg, value in zip(block.args, arg_values, strict=True)
+            if arg is not value
+            for use in arg.uses
+        )
         Rewriter.inline_block(block, insertion_point, arg_values=arg_values)
+        for user in modified_ops:
+            self.handle_operation_modification(user)
 
     def move_region_contents_to_new_regions(self, region: Region) -> Region:
         """Move the region blocks to a new region."""

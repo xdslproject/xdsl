@@ -25,7 +25,7 @@ dependencies = [
   "typing-extensions>=4.13,<5",
 ]
 optional-dependencies.dev = [
-  "basedpyright==1.40.2",
+  "basedpyright==1.40.3",
   "coverage<8",
   "filecheck==1.0.6",
   "lit<24",
@@ -34,7 +34,7 @@ optional-dependencies.dev = [
   "pytest<9.3",
   "pytest-asyncio",
   "pytest-cov",
-  "ruff==0.17.7",
+  "ruff==0.17.8",
   "sympy==1.14",
   "textual-dev==1.8",
   "toml<0.11",
@@ -71,7 +71,7 @@ bench = [
 ]
 
 [tool.setuptools]
-packages.find = {}
+packages.find = { include = [ "xdsl*" ] }
 package-data.xdsl = [ "**/*.irdl", "interactive/*.tcss", "py.typed" ]
 platforms = [ "Linux", "Mac OS-X", "Unix" ]
 zip-safe = false

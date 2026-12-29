@@ -90,8 +90,17 @@ def collapse_branch(
             if user.operation != branch:
                 return
 
-    # Don't try to collapse branches to infinite loops.
-    if branch.successor == successor:
+    # Don't try to collapse branches to infinite loops, including loops made of
+    # several blocks that each only contain an unconditional branch.
+    seen = {successor}
+    dest = branch.successor
+    while dest not in seen:
+        seen.add(dest)
+        dest_branch = dest.first_op
+        if len(dest.ops) != 1 or not isinstance(dest_branch, cf.BranchOp):
+            break
+        dest = dest_branch.successor
+    if dest is successor:
         return
 
     # Remap operands

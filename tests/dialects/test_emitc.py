@@ -3,8 +3,12 @@ import pytest
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     FloatAttr,
+    IndexType,
     IntegerAttr,
     StringAttr,
+    TensorType,
+    UnitAttr,
+    f16,
     f32,
     i32,
     i64,
@@ -14,8 +18,10 @@ from xdsl.dialects.emitc import (
     EmitC_ArrayType,
     EmitC_AssignOp,
     EmitC_CallOpaqueOp,
+    EmitC_CastOp,
     EmitC_ConstantOp,
     EmitC_DereferenceOp,
+    EmitC_IncludeOp,
     EmitC_LiteralOp,
     EmitC_LoadOp,
     EmitC_LValueType,
@@ -26,10 +32,20 @@ from xdsl.dialects.emitc import (
     EmitC_SignedSizeT,
     EmitC_SizeT,
     EmitC_VariableOp,
+    EmitC_VerbatimOp,
+    are_cast_compatible,
+    parse_format_string,
     verify_initialization_attribute,
 )
 from xdsl.ir import Attribute
-from xdsl.traits import ConstantLike, is_side_effect_free
+from xdsl.traits import (
+    ConstantLike,
+    EffectInstance,
+    MemoryEffectKind,
+    get_effects,
+    is_side_effect_free,
+    is_speculatable,
+)
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.test_value import create_ssa_value
 
@@ -66,6 +82,68 @@ def test_assign_op_init():
     assert op.var is var
     assert op.value is value
     assert not op.results
+
+
+def test_cast_op_init():
+    source = create_ssa_value(i32)
+    op = EmitC_CastOp(source, f32)
+
+    op.verify()
+    assert op.source is source
+    assert op.dest.type == f32
+    assert op.pure is None
+    assert not is_speculatable(op)
+    assert get_effects(op) == {
+        EffectInstance(MemoryEffectKind.READ),
+        EffectInstance(MemoryEffectKind.WRITE),
+    }
+
+
+def test_cast_op_init_pure():
+    source = create_ssa_value(i32)
+    op = EmitC_CastOp(source, f32, pure=True)
+
+    op.verify()
+    assert op.pure == UnitAttr()
+    assert is_speculatable(op)
+    assert is_side_effect_free(op)
+
+
+@pytest.mark.parametrize(
+    "source_type, dest_type",
+    [
+        (i32, f32),
+        (f32, i32),
+        (i32, IndexType()),
+        (EmitC_SizeT(), i64),
+        (EmitC_OpaqueType(StringAttr("int")), i32),
+        (
+            EmitC_PointerType(EmitC_OpaqueType(StringAttr("void"))),
+            EmitC_PointerType(i32),
+        ),
+        (EmitC_PointerType(i32), i64),
+        (EmitC_ArrayType([3], i32), EmitC_PointerType(i32)),
+    ],
+)
+def test_are_cast_compatible(source_type: Attribute, dest_type: Attribute):
+    assert are_cast_compatible(source_type, dest_type)
+
+
+@pytest.mark.parametrize(
+    "source_type, dest_type",
+    [
+        (TensorType(f32, []), TensorType(f32, [])),
+        (TensorType(f32, []), f32),
+        (f32, EmitC_ArrayType([4], f32)),
+        (EmitC_PointerType(i32), EmitC_ArrayType([3], i32)),
+        (EmitC_ArrayType([3], i32), i32),
+        (EmitC_ArrayType([1, 2], i32), EmitC_PointerType(i32)),
+        (EmitC_ArrayType([0], i32), EmitC_PointerType(i32)),
+        (EmitC_ArrayType([3], i32), EmitC_PointerType(f16)),
+    ],
+)
+def test_are_cast_incompatible(source_type: Attribute, dest_type: Attribute):
+    assert not are_cast_compatible(source_type, dest_type)
 
 
 def test_constant_op_init():
@@ -160,6 +238,22 @@ def test_dereference_op_init():
     assert op.result.type == EmitC_LValueType(i32)
 
 
+def test_include_op_init():
+    op = EmitC_IncludeOp("test.h")
+
+    op.verify()
+    assert op.include == StringAttr("test.h")
+    assert op.is_standard_include is None
+
+
+def test_include_op_init_standard():
+    op = EmitC_IncludeOp(StringAttr("test.h"), is_standard_include=True)
+
+    op.verify()
+    assert op.include == StringAttr("test.h")
+    assert op.is_standard_include == UnitAttr()
+
+
 def test_literal_op_init():
     op = EmitC_LiteralOp("M_PI", f32)
 
@@ -210,3 +304,44 @@ def test_variable_op_opaque_init():
     op.verify()
     assert op.value == value
     assert op.result.type == result_type
+
+
+def test_verbatim_op_init():
+    op = EmitC_VerbatimOp("typedef float f32;")
+
+    op.verify()
+    assert op.value == StringAttr("typedef float f32;")
+    assert not op.fmt_args
+
+
+def test_verbatim_op_init_with_args():
+    lhs = create_ssa_value(EmitC_PointerType(i32))
+    rhs = create_ssa_value(EmitC_LValueType(i32))
+    op = EmitC_VerbatimOp("{} + {};", [lhs, rhs])
+
+    op.verify()
+    assert op.value == StringAttr("{} + {};")
+    assert tuple(op.fmt_args) == (lhs, rhs)
+
+
+def test_parse_format_string():
+    assert parse_format_string("{} {{ {", False) == ["{} {{ {"]
+
+    assert parse_format_string("{} + {}; {{ }", True) == [
+        None,
+        " + ",
+        None,
+        "; ",
+        "{",
+        " }",
+    ]
+
+
+def test_parse_format_string_unescaped_brace():
+    with pytest.raises(ValueError, match=r"expected '\}' after unescaped '\{'$"):
+        parse_format_string("{ ", True)
+
+    with pytest.raises(
+        ValueError, match=r"expected '\}' after unescaped '\{' at end of string"
+    ):
+        parse_format_string("{} {", True)

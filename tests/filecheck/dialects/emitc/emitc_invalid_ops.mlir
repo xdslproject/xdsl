@@ -119,6 +119,46 @@ emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
 // -----
 
 //===----------------------------------------------------------------------===//
+// CastOp
+//===----------------------------------------------------------------------===//
+
+%arg = "test.op"() : () -> tensor<f32>
+// CHECK: operand type 'tensor<f32>' and result type 'tensor<f32>' are cast incompatible
+%cast = emitc.cast %arg : tensor<f32> to tensor<f32>
+
+// -----
+
+%arg = "test.op"() : () -> f32
+// CHECK: operand type 'f32' and result type '!emitc.array<4xf32>' are cast incompatible
+%cast = emitc.cast %arg : f32 to !emitc.array<4xf32>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.array<1x2xi32>
+// CHECK: operand type '!emitc.array<1x2xi32>' and result type '!emitc.ptr<i32>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.array<1x2xi32> to !emitc.ptr<i32>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.array<0xi32>
+// CHECK: operand type '!emitc.array<0xi32>' and result type '!emitc.ptr<i32>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.array<0xi32> to !emitc.ptr<i32>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.array<3xi32>
+// CHECK: operand type '!emitc.array<3xi32>' and result type '!emitc.ptr<f16>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.array<3xi32> to !emitc.ptr<f16>
+
+// -----
+
+%arg = "test.op"() : () -> !emitc.ptr<i32>
+// CHECK: operand type '!emitc.ptr<i32>' and result type '!emitc.array<3xi32>' are cast incompatible
+%cast = emitc.cast %arg : !emitc.ptr<i32> to !emitc.array<3xi32>
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // ConstantOp
 //===----------------------------------------------------------------------===//
 
@@ -276,3 +316,43 @@ emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
 
 // CHECK: Unexpected attribute i32
 %v = "emitc.variable"() <{value = 42 : i32}> : () -> i32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// VerbatimOp
+//===----------------------------------------------------------------------===//
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: expected '}' after unescaped '{' at end of string
+emitc.verbatim "{} + {} {" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "abc" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "{}" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: requires operands for each placeholder in the format string
+emitc.verbatim "{} {} {}" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+
+// -----
+
+%arg0, %arg1 = "test.op"() : () -> (!emitc.ptr<i32>, i32)
+// CHECK: expected '}' after unescaped '{'
+emitc.verbatim "{ " args %arg0, %arg1 : !emitc.ptr<i32>, i32

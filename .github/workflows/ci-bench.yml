@@ -67,7 +67,7 @@ jobs:
           for f in benchmarks/*.py; do
             if grep -q 'if __name__ == "__main__":' "$f"; then
               echo "Testing $f --help"
-              if ! python "$f" --help > /dev/null; then
+              if ! PYTHONPATH=. python "$f" --help > /dev/null; then
                 failed="$failed $f"
               fi
             fi

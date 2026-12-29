@@ -10,9 +10,9 @@ once.
 
 from collections import deque
 
-from xdsl.builder import Builder
 from xdsl.context import Context
-from xdsl.dialects import builtin, scf
+from xdsl.dialects import builtin
+from xdsl.interfaces import LoopLikeOpInterface
 from xdsl.ir import Operation, Region
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
@@ -21,7 +21,6 @@ from xdsl.pattern_rewriter import (
     RewritePattern,
     op_type_rewrite_pattern,
 )
-from xdsl.rewriter import InsertPoint
 from xdsl.traits import IsTerminator, is_side_effect_free, is_speculatable
 
 
@@ -48,7 +47,7 @@ def can_be_hoisted(op: Operation, target_region: Region) -> bool | None:
     return True
 
 
-def _move_loop_invariant_code(region: Region, builder: Builder):
+def _move_loop_invariant_code(region: Region, loop: LoopLikeOpInterface):
     # add top-level operations in the loop body to the worklist
     worklist = deque(op for block in region.blocks for op in block.ops)
 
@@ -65,8 +64,7 @@ def _move_loop_invariant_code(region: Region, builder: Builder):
         ):
             continue
 
-        op.detach()
-        builder.insert(op)
+        loop.move_out_of_loop(op)
 
         # Since the op has been moved, we need to check its users within the
         # top-level of the loop body.
@@ -78,21 +76,24 @@ def _move_loop_invariant_code(region: Region, builder: Builder):
                     worklist.append(user)
 
 
-def move_loop_invariant_code(loop: scf.ForOp):
-    builder = Builder(InsertPoint.before(loop))
-    _move_loop_invariant_code(loop.body, builder)
+def move_loop_invariant_code(loop: LoopLikeOpInterface):
+    for region in loop.get_loop_regions():
+        _move_loop_invariant_code(region, loop)
 
 
 class LoopInvariantCodeMotion(RewritePattern):
     @op_type_rewrite_pattern
-    def match_and_rewrite(self, op: scf.ForOp, rewriter: PatternRewriter) -> None:
+    def match_and_rewrite(
+        self, op: LoopLikeOpInterface, rewriter: PatternRewriter
+    ) -> None:
         move_loop_invariant_code(op)
 
 
 class LoopInvariantCodeMotionPass(ModulePass):
     """
     Moves operations without side effects out of loops, provided they do not depend on
-    values defined in the loops.
+    values defined in the loops. Works on any operation that implements
+    `LoopLikeOpInterface`.
     """
 
     name = "licm"

@@ -1901,14 +1901,14 @@ def test_parse_keyword_in_non_matching():
         # Just SSA dims
         (
             "[%i0, %i1]",
-            AffineMap.from_callable(lambda s0, s1: (s0, s1), dim_symbol_split=(0, 2)),
+            AffineMap.from_callable(lambda d0, d1: (d0, d1), dim_symbol_split=(2, 0)),
             ("%i0", "%i1"),
         ),
         # SSA dims + const sums
         (
             "[%i0 + 3, %i1 + 7]",
             AffineMap.from_callable(
-                lambda s0, s1: (s0 + 3, s1 + 7), dim_symbol_split=(0, 2)
+                lambda d0, d1: (d0 + 3, d1 + 7), dim_symbol_split=(2, 0)
             ),
             ("%i0", "%i1"),
         ),
@@ -1916,14 +1916,14 @@ def test_parse_keyword_in_non_matching():
         (
             "[%i0 + 3, 7 * %i1 + 7]",
             AffineMap.from_callable(
-                lambda s0, s1: (s0 + 3, 7 * s1 + 7), dim_symbol_split=(0, 2)
+                lambda d0, d1: (d0 + 3, 7 * d1 + 7), dim_symbol_split=(2, 0)
             ),
             ("%i0", "%i1"),
         ),
         # Same SSA value used twice resolves to the same operand
         (
             "[%i0, %i0 + 7]",
-            AffineMap.from_callable(lambda s0: (s0, s0 + 7), dim_symbol_split=(0, 1)),
+            AffineMap.from_callable(lambda d0: (d0, d0 + 7), dim_symbol_split=(1, 0)),
             ("%i0",),
         ),
     ],

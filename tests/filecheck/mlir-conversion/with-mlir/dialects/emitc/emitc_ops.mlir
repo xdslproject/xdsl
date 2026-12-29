@@ -12,6 +12,7 @@
 %ptr_i32 = "test.op"() : () -> !emitc.ptr<i32>
 %ptr_ptr_i32 = "test.op"() : () -> !emitc.ptr<!emitc.ptr<i32>>
 %lvalue_opaque = "test.op"() : () -> !emitc.lvalue<!emitc.opaque<"MyType">>
+%array_i32 = "test.op"() : () -> !emitc.array<3xi32>
 
 //===----------------------------------------------------------------------===//
 // CallOpaqueOp
@@ -93,6 +94,19 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 // CHECK: {{%.*}} = emitc.bitwise_xor {{%.*}}, {{%.*}} : (i32, i32) -> i32
 
 //===----------------------------------------------------------------------===//
+// CastOp
+//===----------------------------------------------------------------------===//
+
+%cast = emitc.cast %i32_lhs : i32 to f32
+// CHECK: {{%.*}} = emitc.cast {{%.*}} : i32 to f32
+
+%cast_pure = emitc.cast %i32_lhs {pure} : i32 to f32
+// CHECK: {{%.*}} = emitc.cast {{%.*}} {pure} : i32 to f32
+
+%cast_array_to_pointer = emitc.cast %array_i32 : !emitc.array<3xi32> to !emitc.ptr<i32>
+// CHECK: {{%.*}} = emitc.cast {{%.*}} : !emitc.array<3xi32> to !emitc.ptr<i32>
+
+//===----------------------------------------------------------------------===//
 // ConstantOp
 //===----------------------------------------------------------------------===//
 
@@ -126,6 +140,16 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 
 %div_size = emitc.div %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 // CHECK: {{%.*}} = emitc.div {{%.*}}, {{%.*}} : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+
+//===----------------------------------------------------------------------===//
+// IncludeOp
+//===----------------------------------------------------------------------===//
+
+emitc.include <"test.h">
+// CHECK: emitc.include <"test.h">
+
+emitc.include "test.h"
+// CHECK: emitc.include "test.h"
 
 //===----------------------------------------------------------------------===//
 // LiteralOp
@@ -236,3 +260,55 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 
 %variable_array = "emitc.variable"() <{value = #emitc.opaque<"">}> : () -> !emitc.array<2xi32>
 // CHECK: {{%.*}} = "emitc.variable"() <{value = #emitc.opaque<"">}> : () -> !emitc.array<2xi32>
+
+//===----------------------------------------------------------------------===//
+// VerbatimOp
+//===----------------------------------------------------------------------===//
+
+emitc.verbatim "#ifdef __cplusplus"
+// CHECK: emitc.verbatim "#ifdef __cplusplus"
+
+emitc.verbatim "extern \"C\" {"
+// CHECK: emitc.verbatim "extern \22C\22 {"
+
+emitc.verbatim "#endif  // __cplusplus"
+// CHECK: emitc.verbatim "#endif  // __cplusplus"
+
+emitc.verbatim "#ifdef __cplusplus"
+// CHECK: emitc.verbatim "#ifdef __cplusplus"
+
+emitc.verbatim "}  // extern \"C\""
+// CHECK: emitc.verbatim "}  // extern \22C\22"
+
+emitc.verbatim "#endif  // __cplusplus"
+// CHECK: emitc.verbatim "#endif  // __cplusplus"
+
+emitc.verbatim "typedef int32_t i32;"
+// CHECK: emitc.verbatim "typedef int32_t i32;"
+
+emitc.verbatim "typedef float f32;"
+// CHECK: emitc.verbatim "typedef float f32;"
+
+// The value is not interpreted as format string if there are no operands.
+emitc.verbatim "{} {  }"
+// CHECK: emitc.verbatim "{} {  }"
+
+%arg0, %arg1, %arg2 = "test.op"() : () -> (!emitc.ptr<i32>, i32, !emitc.array<3xi32>)
+%a = "emitc.variable"() <{value = #emitc.opaque<"1">}> : () -> !emitc.lvalue<i32>
+
+// Check that the lvalue type can be used by verbatim.
+emitc.verbatim "++{};" args %a : !emitc.lvalue<i32>
+// CHECK: emitc.verbatim "++{};" args {{%.*}} : !emitc.lvalue<i32>
+
+// Check that the array type can be used by verbatim.
+emitc.verbatim "{}[0] = 1;" args %arg2 : !emitc.array<3xi32>
+// CHECK: emitc.verbatim "{}[0] = 1;" args {{%.*}} : !emitc.array<3xi32>
+
+emitc.verbatim "{} + {};" args %arg0, %arg1 : !emitc.ptr<i32>, i32
+// CHECK: emitc.verbatim "{} + {};" args {{%.*}}, {{%.*}} : !emitc.ptr<i32>, i32
+
+// Check there is no ambiguity whether %b is the argument to the emitc.verbatim op.
+emitc.verbatim "b"
+%b = "emitc.constant"() <{value = 42 : i32}> : () -> i32
+// CHECK: emitc.verbatim "b"
+// CHECK-NEXT: {{%.*}} = "emitc.constant"() <{value = 42 : i32}> : () -> i32

@@ -18,6 +18,7 @@ from xdsl.dialects.builtin import (
     IntegerAttr,
     IntegerType,
     MemRefType,
+    ModuleOp,
     NoneAttr,
     StringAttr,
     SymbolNameConstraint,
@@ -476,6 +477,27 @@ def test_symbol_table(SymbolOp: type[PropSymbolOp | SymbolOp]):
     assert SymbolTable.lookup_symbol(op, SymbolRefAttr("nested", ["name"])) is symbol
 
 
+def test_symbol_table_verify_interface_name():
+    class CustomSymbol(SymbolOpInterface):
+        def get_sym_attr_name(self, op: Operation) -> StringAttr:
+            return StringAttr("alias")
+
+    @irdl_op_definition
+    class CustomSymbolOp(IRDLOperation):
+        name = "test.custom_symbol"
+        traits = traits_def(CustomSymbol())
+
+    module = ModuleOp([CustomSymbolOp(), SymbolOp("alias")])
+    with pytest.raises(VerifyException, match='Redefinition of symbol "alias"'):
+        module.verify()
+
+
+def test_symbol_table_verify_ignores_non_symbols():
+    op = test.TestOp(attributes={"sym_name": StringAttr("f")})
+    module = ModuleOp([op, SymbolOp("f"), ModuleOp([]), ModuleOp([])])
+    module.verify()
+
+
 @irdl_op_definition
 class HasLazyParentOp(IRDLOperation):
     """An operation with traits that are defined "lazily"."""
@@ -744,20 +766,20 @@ def test_same_operands_and_result_type_trait_for_result_element_type_of_shaped_t
             TensorType(test.TestType("foo"), [2, 3]),
         ),
         (
-            MemRefType(test.TestType("foo"), [2, 3]),
-            MemRefType(test.TestType("qux"), [2, 3]),
+            MemRefType(i32, [2, 3]),
+            MemRefType(i64, [2, 3]),
         ),
         (
-            MemRefType(test.TestType("foo"), [2, 3]),
-            MemRefType(test.TestType("foo"), [2, 4]),
+            MemRefType(i32, [2, 3]),
+            MemRefType(i32, [2, 4]),
         ),
         (
-            MemRefType(test.TestType("qux"), [2, 3]),
-            MemRefType(test.TestType("foo"), [2, 3]),
+            MemRefType(i64, [2, 3]),
+            MemRefType(i32, [2, 3]),
         ),
         (
-            MemRefType(test.TestType("foo"), [2, 4]),
-            MemRefType(test.TestType("foo"), [2, 3]),
+            MemRefType(i32, [2, 4]),
+            MemRefType(i32, [2, 3]),
         ),
     ],
 )

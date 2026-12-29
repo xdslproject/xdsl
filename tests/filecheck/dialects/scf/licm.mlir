@@ -58,4 +58,33 @@ func.func public @div_rem(%a: i32, %b: i32, %n: index) {
   return
 }
 
+// CHECK-NEXT:    func.func public @while_loop(%a: index, %b: index, %n: index) -> index {
+// CHECK-NEXT:      %c0 = arith.constant 0 : index
+// CHECK-NEXT:      %bound = arith.addi %n, %a : index
+// CHECK-NEXT:      %step = arith.muli %a, %b : index
+// CHECK-NEXT:      %r = scf.while (%i = %c0) : (index) -> index {
+// CHECK-NEXT:        %cond = arith.cmpi slt, %i, %bound : index
+// CHECK-NEXT:        scf.condition(%cond) %i : index
+// CHECK-NEXT:      } do {
+// CHECK-NEXT:      ^bb0(%j: index):
+// CHECK-NEXT:        %next = arith.addi %j, %step : index
+// CHECK-NEXT:        scf.yield %next : index
+// CHECK-NEXT:      }
+// CHECK-NEXT:      func.return %r : index
+// CHECK-NEXT:    }
+func.func public @while_loop(%a: index, %b: index, %n: index) -> index {
+  %c0 = arith.constant 0 : index
+  %r = scf.while (%i = %c0) : (index) -> index {
+    %bound = arith.addi %n, %a : index
+    %cond = arith.cmpi slt, %i, %bound : index
+    scf.condition(%cond) %i : index
+  } do {
+  ^bb0(%j: index):
+    %step = arith.muli %a, %b : index
+    %next = arith.addi %j, %step : index
+    scf.yield %next : index
+  }
+  func.return %r : index
+}
+
 // CHECK-NEXT: }

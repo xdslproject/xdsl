@@ -481,3 +481,50 @@ func.func @switch_from_switch_default_with_same_value(%flag: i32, %caseOperand0:
   ^bb5(%arg5: f32):
     "test.termop"(%arg5) : (f32) -> ()
 }
+
+/// Test that branches into a cycle of pass-through blocks are not collapsed forever.
+
+// CHECK:      func.func @br_passthrough_cycle() {
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: }
+func.func @br_passthrough_cycle() {
+  cf.br ^bb1
+^bb1:
+  cf.br ^bb2
+^bb2:
+  cf.br ^bb1
+}
+
+// CHECK:      func.func @cond_br_passthrough_cycle(%cond: i1) {
+// CHECK-NEXT:   cf.cond_br %cond, ^bb1, ^bb2
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: ^bb2:
+// CHECK-NEXT:   func.return
+// CHECK-NEXT: }
+func.func @cond_br_passthrough_cycle(%cond: i1) {
+  cf.cond_br %cond, ^bb1, ^bb3
+^bb1:
+  cf.br ^bb2
+^bb2:
+  cf.br ^bb1
+^bb3:
+  func.return
+}
+
+// CHECK:      func.func @br_passthrough_into_cycle() {
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   cf.br ^bb1
+// CHECK-NEXT: }
+func.func @br_passthrough_into_cycle() {
+  cf.br ^bb1
+^bb1:
+  cf.br ^bb2
+^bb2:
+  cf.br ^bb3
+^bb3:
+  cf.br ^bb2
+}

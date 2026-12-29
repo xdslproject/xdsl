@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from xdsl.context import Context
 from xdsl.dialects import builtin, memref, scf
-from xdsl.ir import Block, Operation, Region, SSAValue
+from xdsl.ir import Operation, SSAValue
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
     PatternRewriter,
@@ -115,6 +115,13 @@ class LoopHoistMemRef(RewritePattern):
                 and parent_block.get_operation_index(load)
                 < parent_block.get_operation_index(store)
                 and not any(is_loop_dependent(idx, for_op) for idx in load.indices)
+                # the indices must be available before the loop
+                and not any(for_op.is_ancestor(idx.owner) for idx in load.indices)
+                # no other access to the memref in the loop, including nested regions
+                and all(
+                    op is load or op is store or load.memref not in op.operands
+                    for op in for_op.body.walk()
+                )
             ):
                 load_store_pairs[load] = store
 
@@ -130,62 +137,27 @@ class LoopHoistMemRef(RewritePattern):
         if not load_store_pairs:
             return
 
-        # hoist new loads before the current loop
-        new_loads = [load.clone() for load in load_store_pairs.keys()]
-        rewriter.insert(new_loads, InsertPoint.before(for_op))
+        loads = list(load_store_pairs.keys())
+        stores = list(load_store_pairs.values())
 
-        new_body = Region()
-        block_map: dict[Block, Block] = {}
-        for_op.body.clone_into(new_body, None, None, block_map)
+        # move the loads before the loop and the stores after it
+        for load in loads:
+            for_op.move_out_of_loop(load)
+        for store in stores:
+            store.detach()
+        rewriter.insert(stores, InsertPoint.after(for_op))
 
-        load_map = {
-            load: new_load
-            for load, new_load in zip(for_op.body.block.ops, new_body.block.ops)
-            if isinstance(load, memref.LoadOp) and isinstance(new_load, memref.LoadOp)
-        }
-        store_map = {
-            store: new_store
-            for store, new_store in zip(for_op.body.block.ops, new_body.block.ops)
-            if isinstance(store, memref.StoreOp)
-            and isinstance(new_store, memref.StoreOp)
-        }
+        # carry the loaded values through the loop, yielding the stored values
+        new_loop = for_op.replace_with_additional_yields(
+            rewriter,
+            [load.res for load in loads],
+            replace_init_operand_uses_in_loop=True,
+            new_yield_values_fn=lambda _: [store.value for store in stores],
+        )
 
-        new_block_args = [
-            new_body.block.insert_arg(new_load.res.type, len(new_body.block.args))
-            for new_load in new_loads
-        ]
-
-        toerase_ops: list[Operation] = []
-        for new_block_arg, load in zip(new_block_args, load_store_pairs.keys()):
-            interim_load = load_map[load]
-            interim_load.res.replace_all_uses_with(new_block_arg)
-            toerase_ops.append(interim_load)
-
-        new_yield_vals: list[SSAValue] = []
-        for store in load_store_pairs.values():
-            interim_store = store_map[store]
-            new_yield_vals.append(interim_store.value)
-            toerase_ops.append(interim_store)
-
-        for op in toerase_ops:
-            op.detach()
-            op.erase()
-
-        # yield the value that was used in the old store
-        assert new_body.block.last_op is not None
-        rewriter.replace(new_body.block.last_op, scf.YieldOp(*new_yield_vals))
-
-        new_for_op = scf.ForOp(for_op.lb, for_op.ub, for_op.step, new_loads, new_body)
-
-        # use yielded results of new loop in stores after the loop
-        new_stores = [
-            memref.StoreOp.get(new_for_op.res[idx], store.memref, store.indices)
-            for idx, store in enumerate(load_store_pairs.values())
-        ]
-        rewriter.insert(new_stores, InsertPoint.after(for_op))
-
-        rewriter.insert(new_for_op, InsertPoint.before(for_op))
-        rewriter.erase(for_op)
+        # store the results of the new loop after it
+        for store, result in zip(stores, new_loop.results[-len(stores) :]):
+            store.operands[0] = result
 
 
 @dataclass(frozen=True)

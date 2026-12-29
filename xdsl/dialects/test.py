@@ -11,6 +11,7 @@ from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface
 from xdsl.dialects.builtin import IntegerAttr, IntegerType, SymbolNameConstraint
 from xdsl.interfaces import (
     HasFolderInterface,
+    LoopLikeOpInterface,
     RegionBranchOpInterface,
     RegionBranchTerminatorOpInterface,
 )
@@ -399,6 +400,31 @@ class TestRegionBranchOp(IRDLOperation, RegionBranchOpInterface):
 
 
 @irdl_op_definition
+class TestLoopLikeOp(IRDLOperation, LoopLikeOpInterface):
+    """
+    This operation can take an arbitrary number of operands, results and regions.
+    It implements LoopLikeOpInterface with all of its regions as loop regions, and
+    prints a line for every call of an interface method, so that filecheck tests can
+    check which methods a transformation calls.
+    """
+
+    name = "test.loop_like"
+
+    res = var_result_def()
+    ops = var_operand_def()
+    regs = var_region_def()
+
+    def get_loop_regions(self) -> Sequence[Region]:
+        print(f"{self.name}: get_loop_regions")
+        return tuple(self.regs)
+
+    def move_out_of_loop(self, op: Operation) -> None:
+        results = ", ".join(f"%{res.name_hint}" for res in op.results)
+        print(f"{self.name}: move_out_of_loop({results} = {op.name})")
+        super().move_out_of_loop(op)
+
+
+@irdl_op_definition
 class TestRegionBranchTerminatorOp(IRDLOperation, RegionBranchTerminatorOpInterface):
     """
     This terminator can take an arbitrary number of operands, results and
@@ -441,6 +467,7 @@ Test = Dialect(
         TestAllocatableOp,
         TestRegionBranchOp,
         TestRegionBranchTerminatorOp,
+        TestLoopLikeOp,
     ],
     [
         TestType,

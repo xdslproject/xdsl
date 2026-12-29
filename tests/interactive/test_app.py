@@ -53,13 +53,13 @@ async def test_inputs():
         await pilot.pause()
         assert (
             app.output_text_area.text
-            == "<unknown>:1:6\ndkjfd\n     ^\n     Operation builtin.unregistered does not have a custom format.\n"
+            == "<unknown>:1:1\ndkjfd\n^^^^^\nOperation dkjfd is not registered and cannot be parsed in custom format.\n"
         )
 
         assert isinstance(app.current_module, ParseError)
         assert (
             str(app.current_module)
-            == "<unknown>:1:6\ndkjfd\n     ^\n     Operation builtin.unregistered does not have a custom format.\n"
+            == "<unknown>:1:1\ndkjfd\n^^^^^\nOperation dkjfd is not registered and cannot be parsed in custom format.\n"
         )
 
         # Test corect input

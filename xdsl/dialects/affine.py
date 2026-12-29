@@ -13,6 +13,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerAttr,
     IntegerType,
+    MemRefElementTypeInterface,
     MemRefType,
     ShapedType,
     StringAttr,
@@ -37,7 +38,6 @@ from xdsl.ir.affine import (
     AffineSymExpr,
 )
 from xdsl.irdl import (
-    AnyAttr,
     AttrSizedOperandSegments,
     IRDLOperation,
     VarConstraint,
@@ -518,6 +518,7 @@ def _print_affine_expr_of_ssa_ids(
     printer: Printer,
     expr: AffineExpr,
     operands: Sequence[SSAValue],
+    num_dims: int,
     min_prec: int = 0,
 ) -> None:
     """
@@ -536,7 +537,9 @@ def _print_affine_expr_of_ssa_ids(
         case AffineDimExpr(position=position):
             printer.print_ssa_value(operands[position])
         case AffineSymExpr(position=position):
-            printer.print_ssa_value(operands[position])
+            printer.print_string("symbol(")
+            printer.print_ssa_value(operands[num_dims + position])
+            printer.print_string(")")
         case AffineBinaryOpExpr(kind=kind, lhs=lhs, rhs=rhs):
             prec = _AFFINE_EXPR_PRECEDENCE[kind]
             needs_parens = prec < min_prec
@@ -544,10 +547,12 @@ def _print_affine_expr_of_ssa_ids(
             ctx = printer.in_parens() if needs_parens else nullcontext()
 
             with ctx:
-                _print_affine_expr_of_ssa_ids(printer, lhs, operands, prec)
+                _print_affine_expr_of_ssa_ids(printer, lhs, operands, num_dims, prec)
                 printer.print_string(f" {kind.get_token()} ")
                 right_min = prec if kind == AffineBinaryOpKind.Add else prec + 1
-                _print_affine_expr_of_ssa_ids(printer, rhs, operands, right_min)
+                _print_affine_expr_of_ssa_ids(
+                    printer, rhs, operands, num_dims, right_min
+                )
         case _:
             raise ValueError(f"Unexpected affine expr {expr}")
 
@@ -561,7 +566,9 @@ def _print_affine_map_of_ssa_ids(
     with printer.in_square_brackets():
         printer.print_list(
             map.results,
-            lambda res: _print_affine_expr_of_ssa_ids(printer, res, operands),
+            lambda res: _print_affine_expr_of_ssa_ids(
+                printer, res, operands, map.num_dims
+            ),
         )
 
 
@@ -618,7 +625,7 @@ def _map_or_identity_attr(
 class StoreOp(IRDLOperation):
     name = "affine.store"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     value = operand_def(T)
     memref = operand_def(MemRefType.constr(T))
@@ -667,7 +674,7 @@ class StoreOp(IRDLOperation):
 class LoadOp(IRDLOperation):
     name = "affine.load"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     memref = operand_def(MemRefType.constr(T))
     indices = var_operand_def(IndexType)
@@ -812,7 +819,7 @@ class VectorLoadOp(IRDLOperation):
 
     name = "affine.vector_load"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     memref = operand_def(MemRefType.constr(T))
     indices = var_operand_def(IndexType)
@@ -870,7 +877,7 @@ class VectorStoreOp(IRDLOperation):
 
     name = "affine.vector_store"
 
-    T: ClassVar = VarConstraint("T", AnyAttr())
+    T: ClassVar = VarConstraint.get("T", MemRefElementTypeInterface)
 
     value = operand_def(VectorType.constr(T))
     memref = operand_def(MemRefType.constr(T))
