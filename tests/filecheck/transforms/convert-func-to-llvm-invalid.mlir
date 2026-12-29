@@ -26,3 +26,8 @@ func.func @caller() {
   func.return
 }
 func.func private @callee() -> (i32, f32)
+
+// -----
+
+// CHECK: convert-func-to-llvm requires llvm.linkage to be a linkage attribute, but @string_linkage has "internal"
+func.func private @string_linkage() attributes {llvm.linkage = "internal"}
