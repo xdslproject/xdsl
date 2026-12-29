@@ -398,6 +398,37 @@ def test_symbol_op_interface_get_visibility_invalid(
         interface.get_visibility(op)
 
 
+@pytest.mark.parametrize(
+    "visibility, expected",
+    [
+        (Visibility.PUBLIC, (True, False, False)),
+        (Visibility.PRIVATE, (False, True, False)),
+        (Visibility.NESTED, (False, False, True)),
+    ],
+)
+def test_symbol_op_interface_visibility_predicates(
+    visibility: Visibility, expected: tuple[bool, bool, bool]
+):
+    class CustomSymbol(SymbolOpInterface):
+        def get_visibility(self, op: Operation) -> Visibility:
+            return visibility
+
+    @irdl_op_definition
+    class CustomSymbolOp(IRDLOperation):
+        name = "test.custom_visibility"
+        sym_name = attr_def(SymbolNameConstraint())
+        traits = traits_def(CustomSymbol())
+
+    op = CustomSymbolOp(attributes={"sym_name": StringAttr("f")})
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+    assert (
+        interface.is_public(op),
+        interface.is_private(op),
+        interface.is_nested(op),
+    ) == expected
+
+
 def test_optional_symbol_op_interface():
     """
     Test that operations that conform to OptionalSymbolOpInterface have the necessary attributes.
