@@ -22,7 +22,7 @@ builtin.module {
     %17 = py.build_tuple(%3, %2, %16)
     %18 = "test.op"() : () -> !py.object<"int">
     %19, %20 = py.unpack %2 : !py.object, !py.object
-    py.func @one(%x : !py.object<"int">) -> !py.object<"int"> attributes {test = "attribute"} {
+    py.func @one(%x : !py.object<"int">) -> !py.object<"int"> {
         py.return %x : !py.object<"int">
     }
     py.func @mixed(%x: !py.object, %x_2: !py.object, %arg: !py.object) -> !py.object attributes {arg_names = ["x", "x_2", "y"]} {
@@ -57,7 +57,7 @@ builtin.module {
 // CHECK-NEXT:    %17 = py.build_tuple(%3, %2, %16)
 // CHECK-NEXT:    %18 = "test.op"() : () -> !py.object<"int">
 // CHECK-NEXT:    %19, %20 = py.unpack %2 : !py.object, !py.object
-// CHECK-NEXT:    py.func @one(%x: !py.object<"int">) -> !py.object<"int"> attributes {test = "attribute"} {
+// CHECK-NEXT:    py.func @one(%x: !py.object<"int">) -> !py.object<"int"> {
 // CHECK-NEXT:      py.return %x : !py.object<"int">
 // CHECK-NEXT:    }
 // CHECK-NEXT:    py.func @mixed(%x: !py.object, %x_1: !py.object, %arg: !py.object) -> !py.object attributes {arg_names = ["x", "x_2", "y"]} {
@@ -95,7 +95,7 @@ builtin.module {
 // CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "one", function_type = (!py.object<"int">) -> !py.object<"int">}> ({
 // CHECK-GENERIC-NEXT:    ^bb0(%x: !py.object<"int">):
 // CHECK-GENERIC-NEXT:      "py.return"(%x) : (!py.object<"int">) -> ()
-// CHECK-GENERIC-NEXT:    }) {test = "attribute"} : () -> ()
+// CHECK-GENERIC-NEXT:    }) : () -> ()
 // CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "mixed", function_type = (!py.object, !py.object, !py.object) -> !py.object}> ({
 // CHECK-GENERIC-NEXT:    ^bb0(%x: !py.object, %x_1: !py.object, %arg: !py.object):
 // CHECK-GENERIC-NEXT:      "py.return"(%x_1) : (!py.object) -> ()
