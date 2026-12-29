@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from xdsl.dialects import test
+from xdsl.dialects import func, memref, ml_program, test
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     IntegerAttr,
@@ -24,6 +24,7 @@ from xdsl.dialects.builtin import (
     SymbolNameConstraint,
     SymbolRefAttr,
     TensorType,
+    UnitAttr,
     UnrankedMemRefType,
     UnrankedTensorType,
     i1,
@@ -78,6 +79,7 @@ from xdsl.traits import (
 )
 from xdsl.utils.exceptions import PyRDLOpDefinitionError, VerifyException
 from xdsl.utils.hints import isa
+from xdsl.utils.symbol_table import Visibility
 from xdsl.utils.test_value import create_ssa_value
 
 
@@ -355,6 +357,126 @@ def test_symbol_op_interface():
 
     op2 = SymNameOp(attributes={"sym_name": StringAttr("symbol_name")})
     op2.verify()
+
+
+@pytest.mark.parametrize(
+    "visibility, expected",
+    [
+        (None, Visibility.PUBLIC),
+        ("public", Visibility.PUBLIC),
+        ("private", Visibility.PRIVATE),
+        ("nested", Visibility.NESTED),
+    ],
+)
+def test_symbol_op_interface_get_visibility(
+    visibility: str | None, expected: Visibility
+):
+    op = func.FuncOp("foo", ([], []), visibility=visibility)
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+
+    assert interface.get_visibility(op) is expected
+    assert interface.is_public(op) is (expected is Visibility.PUBLIC)
+    assert interface.is_private(op) is (expected is Visibility.PRIVATE)
+    assert interface.is_nested(op) is (expected is Visibility.NESTED)
+
+
+def test_symbol_op_interface_set_visibility():
+    op = func.FuncOp.external("f", [], [])
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+
+    interface.set_visibility(op, Visibility.PUBLIC)
+    assert "sym_visibility" not in op.properties
+    interface.set_visibility(op, Visibility.PUBLIC)
+    assert "sym_visibility" not in op.properties
+    assert interface.get_visibility(op) is Visibility.PUBLIC
+    interface.set_visibility(op, Visibility.NESTED)
+    assert op.sym_visibility == StringAttr("nested")
+    assert "sym_visibility" not in op.attributes
+    op.verify()
+
+
+def test_symbol_op_interface_required_visibility():
+    for op in (
+        memref.GlobalOp.get(StringAttr("g"), MemRefType(i32, [4]), UnitAttr()),
+        ml_program.GlobalOp(StringAttr("g"), i32, None, None, StringAttr("private")),
+    ):
+        interface = op.get_trait(SymbolOpInterface)
+        assert interface is not None
+        interface.set_visibility(op, Visibility.PUBLIC)
+        assert op.properties["sym_visibility"] == StringAttr("public")
+        op.verify()
+
+
+def test_symbol_op_interface_attribute_visibility():
+    @irdl_op_definition
+    class AttrSymbol(IRDLOperation):
+        name = "test.attr_symbol"
+        sym_name = attr_def(StringAttr)
+        sym_visibility = opt_attr_def(StringAttr)
+        traits = traits_def(SymbolOpInterface())
+
+    op = AttrSymbol(attributes={"sym_name": StringAttr("f")})
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+    interface.set_visibility(op, Visibility.PRIVATE)
+    assert op.attributes["sym_visibility"] == StringAttr("private")
+    assert "sym_visibility" not in op.properties
+    interface.set_visibility(op, Visibility.PUBLIC)
+    assert "sym_visibility" not in op.attributes
+    op.verify()
+
+
+def test_symbol_op_interface_required_attribute():
+    @irdl_op_definition
+    class RequiredAttrSymbol(IRDLOperation):
+        name = "test.required_attr_symbol"
+        sym_name = attr_def(StringAttr)
+        sym_visibility = attr_def(StringAttr)
+        traits = traits_def(SymbolOpInterface())
+
+    op = RequiredAttrSymbol(
+        attributes={
+            "sym_name": StringAttr("f"),
+            "sym_visibility": StringAttr("private"),
+        }
+    )
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+    interface.set_visibility(op, Visibility.PUBLIC)
+    assert op.attributes["sym_visibility"] == StringAttr("public")
+    assert "sym_visibility" not in op.properties
+    op.verify()
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_symbol_op_interface_visibility_conflict(duplicate: bool):
+    op = func.FuncOp("f", ([], []), visibility="private" if duplicate else None)
+    op.attributes["sym_visibility"] = StringAttr("nested")
+    before = op.properties.copy(), op.attributes.copy()
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+
+    with pytest.raises(ValueError, match="Conflicting storage"):
+        interface.set_visibility(op, Visibility.PUBLIC)
+    assert (op.properties, op.attributes) == before
+
+
+@pytest.mark.parametrize("visibility", [IntegerAttr(1, 32), StringAttr("invalid")])
+def test_symbol_op_interface_invalid_visibility(visibility: Attribute):
+    op = test.TestSymbolOp(
+        properties={"sym_name": StringAttr("f")},
+        attributes={"sym_visibility": visibility},
+    )
+
+    with pytest.raises(VerifyException, match="Invalid 'sym_visibility'"):
+        op.verify()
+
+
+def test_symbol_op_interface_default_visibility():
+    op = test.TestSymbolOp(properties={"sym_name": StringAttr("f")})
+    op.verify()
 
 
 def test_optional_symbol_op_interface():

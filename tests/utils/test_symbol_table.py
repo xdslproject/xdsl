@@ -8,7 +8,9 @@ from xdsl.dialects.builtin import (
     UnregisteredOp,
 )
 from xdsl.dialects.test import TestOp, TestSymbolOp
-from xdsl.ir import Block, Region
+from xdsl.ir import Block, Operation, Region
+from xdsl.irdl import IRDLOperation, irdl_op_definition, traits_def
+from xdsl.traits import SymbolOpInterface
 from xdsl.utils.symbol_table import (
     SymbolTable,
     SymbolTableCollection,
@@ -354,14 +356,68 @@ def test_symbol_table_get_symbol_visibility():
         SymbolTable.get_symbol_visibility(invalid_visibility_op)
 
 
-def test_symbol_table_set_symbol_visibility():
-    """Test SymbolTable.set_symbol_visibility static method."""
-    test_op = TestOp()
-    visibility = Visibility.PUBLIC
+def test_get_symbol_visibility_override():
+    class PrivateSymbol(SymbolOpInterface):
+        def get_visibility(self, op: Operation) -> Visibility:
+            return Visibility.PRIVATE
 
-    # This will raise NotImplementedError until implemented
-    with pytest.raises(NotImplementedError):
-        SymbolTable.set_symbol_visibility(test_op, visibility)
+    @irdl_op_definition
+    class CustomSymbolOp(IRDLOperation):
+        name = "test.custom_symbol"
+        traits = traits_def(PrivateSymbol())
+
+    op = CustomSymbolOp(attributes={"sym_name": StringAttr("f")})
+    assert SymbolTable.get_symbol_visibility(op) is Visibility.PRIVATE
+
+
+def test_get_symbol_visibility_without_interface():
+    op = TestOp(attributes={"sym_visibility": StringAttr("nested")})
+    assert SymbolTable.get_symbol_visibility(op) is Visibility.NESTED
+
+
+def test_symbol_table_set_symbol_visibility():
+    op = TestSymbolOp(properties={"sym_name": StringAttr("f")})
+    for vis in (Visibility.PRIVATE, Visibility.NESTED, Visibility.PUBLIC):
+        SymbolTable.set_symbol_visibility(op, vis)
+        assert SymbolTable.get_symbol_visibility(op) is vis
+    assert "sym_visibility" not in op.attributes
+
+
+def test_set_symbol_visibility_existing_property():
+    op = TestSymbolOp(
+        properties={
+            "sym_name": StringAttr("f"),
+            "sym_visibility": StringAttr("private"),
+        }
+    )
+    SymbolTable.set_symbol_visibility(op, Visibility.NESTED)
+    assert op.properties["sym_visibility"] == StringAttr("nested")
+    assert "sym_visibility" not in op.attributes
+    SymbolTable.set_symbol_visibility(op, Visibility.PUBLIC)
+    assert op.properties == {"sym_name": StringAttr("f")}
+
+
+def test_set_symbol_visibility_override():
+    class CustomSymbol(SymbolOpInterface):
+        def set_visibility(self, op: Operation, visibility: Visibility) -> None:
+            op.attributes["custom_visibility"] = StringAttr(visibility.value)
+
+    @irdl_op_definition
+    class CustomSymbolOp(IRDLOperation):
+        name = "test.custom_visibility"
+        traits = traits_def(CustomSymbol())
+
+    op = CustomSymbolOp(attributes={"sym_name": StringAttr("f")})
+    SymbolTable.set_symbol_visibility(op, Visibility.PRIVATE)
+    assert op.attributes["custom_visibility"] == StringAttr("private")
+    assert op.get_attr_or_prop("sym_visibility") is None
+
+
+def test_set_symbol_visibility_without_interface():
+    op = TestOp()
+    with pytest.raises(ValueError, match="Expected a symbol operation"):
+        SymbolTable.set_symbol_visibility(op, Visibility.PRIVATE)
+    assert op.get_attr_or_prop("sym_visibility") is None
 
 
 def test_symbol_table_get_nearest_symbol_table():

@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from xdsl.dialects.builtin import StringAttr, SymbolRefAttr
     from xdsl.ir import Attribute, Operation, Region, SSAValue
     from xdsl.pattern_rewriter import RewritePattern
+    from xdsl.utils.symbol_table import Visibility
 
 
 @dataclass(frozen=True)
@@ -439,6 +440,63 @@ class SymbolOpInterface(OpTrait):
     See external [documentation](https://mlir.llvm.org/docs/SymbolsAndSymbolTables/#symbol).
     """
 
+    def get_visibility(self, op: Operation) -> Visibility:
+        """Return the visibility of this symbol."""
+        from xdsl.dialects.builtin import StringAttr
+        from xdsl.utils.symbol_table import Visibility
+
+        visibility = op.get_attr_or_prop("sym_visibility")
+        if visibility is None:
+            return Visibility.PUBLIC
+        if not isinstance(visibility, StringAttr):
+            raise ValueError("Expected 'sym_visibility' to be a StringAttr")
+        return Visibility(visibility.data)
+
+    def is_public(self, op: Operation) -> bool:
+        """Return whether the symbol has public visibility."""
+        from xdsl.utils.symbol_table import Visibility
+
+        return self.get_visibility(op) is Visibility.PUBLIC
+
+    def is_private(self, op: Operation) -> bool:
+        """Return whether the symbol has private visibility."""
+        from xdsl.utils.symbol_table import Visibility
+
+        return self.get_visibility(op) is Visibility.PRIVATE
+
+    def is_nested(self, op: Operation) -> bool:
+        """Return whether the symbol has nested visibility."""
+        from xdsl.utils.symbol_table import Visibility
+
+        return self.get_visibility(op) is Visibility.NESTED
+
+    def set_visibility(self, op: Operation, visibility: Visibility) -> None:
+        """Set the symbol visibility in its declared or existing storage."""
+        from xdsl.dialects.builtin import StringAttr
+        from xdsl.irdl import IRDLOperation, OptionalDef
+        from xdsl.utils.symbol_table import Visibility
+
+        key = "sym_visibility"
+        definition = op.get_irdl_definition() if isinstance(op, IRDLOperation) else None
+        prop = definition.properties.get(key) if definition else None
+        attr = definition.attributes.get(key) if definition else None
+
+        use_properties = prop is not None or key in op.properties
+        use_attributes = attr is not None or key in op.attributes
+        if use_properties and use_attributes:
+            raise ValueError("Conflicting storage for 'sym_visibility'")
+
+        container = op.properties if use_properties else op.attributes
+        field = prop or attr
+        can_omit = field is None or (
+            isinstance(field, OptionalDef)
+            and field.default_value in (None, StringAttr("public"))
+        )
+        if visibility is Visibility.PUBLIC and can_omit:
+            container.pop(key, None)
+        else:
+            container[key] = StringAttr(visibility.value)
+
     def get_sym_attr_name(self, op: Operation) -> StringAttr | None:
         """
         Returns the symbol of the operation, if any
@@ -464,10 +522,13 @@ class SymbolOpInterface(OpTrait):
         return False
 
     def verify(self, op: Operation) -> None:
-        # This helper has the same behaviour, so we reuse it as a verifier.That is, it
-        # raises a VerifyException iff this operation is a non-optional symbol *and*
-        # there is no "sym_name" attribute or property.
         self.get_sym_attr_name(op)
+        try:
+            self.get_visibility(op)
+        except ValueError as exc:
+            raise VerifyException(
+                f"Invalid 'sym_visibility' on {op.name}: {exc}"
+            ) from exc
 
 
 class OptionalSymbolOpInterface(SymbolOpInterface):
