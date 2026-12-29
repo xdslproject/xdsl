@@ -4,8 +4,9 @@ from typing import Any
 import pytest
 
 from xdsl.context import Context
-from xdsl.dialects import builtin, py, symref
+from xdsl.dialects import arith, builtin, py, symref
 from xdsl.frontend.pyast.code_generation import CodeGenerationVisitor
+from xdsl.frontend.pyast.context import PyASTContext
 from xdsl.parser import Parser
 
 
@@ -22,6 +23,25 @@ def parse_ir(source: str) -> builtin.ModuleOp:
     for dialect in (builtin.Builtin, py.Py, symref.Symref):
         ctx.load_dialect(dialect)
     return Parser(ctx, source).parse_module()
+
+
+def test_decorated_program_emits_ast_before_and_after_lowering():
+    ctx = PyASTContext()
+
+    @ctx.parse_program
+    def double(x: float) -> float:
+        return x + x
+
+    # Emission does not require any lowering registrations.
+    tree = double.emit_ast()
+    assert ast.unparse(tree) == "def double(x: float) -> float:\n    return x + x"
+
+    ctx.register_type(float, builtin.f64)
+    ctx.register_function(float.__add__, arith.AddfOp)
+    lowered = double.module
+    assert any(isinstance(op, arith.AddfOp) for op in lowered.walk())
+    assert ast.dump(double.emit_ast()) == ast.dump(tree)
+    assert double.module is lowered
 
 
 def test_locals_and_evaluation_order():

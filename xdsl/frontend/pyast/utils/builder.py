@@ -55,18 +55,21 @@ class PyASTBuilder:
     return_constructor: ReturnConstructor = build_return
     """Construct return operations, optionally omitting the terminator."""
 
+    def build_py_module(self) -> ModuleOp:
+        """Generate a fresh module of `py` operations before lowering."""
+        module = ModuleOp([])
+        CodeGenerationVisitor(module, self.file).visit(self.function_ast)
+        return module
+
     def build(self) -> ModuleOp:
-        """Build a module from the builder state."""
-        # Convert the Python AST into xDSL IR objects
+        """Build and lower the module using the registered mappings."""
+        module = self.build_py_module()
         type_converter = TypeConverter(
             self.globals,
             self.type_registry,
             self.function_registry,
             self.literal_registry,
         )
-        module = ModuleOp([])
-        CodeGenerationVisitor(module, self.file).visit(self.function_ast)
-
         # Lower the generated `py` operations to the registered operations. This is
         # done here rather than as a post transform because it needs the function's
         # globals as well as the registries, and the module only verifies once lowered.

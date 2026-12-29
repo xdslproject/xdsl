@@ -54,29 +54,18 @@ builtin.module {
 
 ## Emitting Python from `py` IR
 
-Use `py.emit_ast` on a `builtin.module` or a single `py.func` before lowering.
-The result is an `ast.Module` that can be passed to `compile` or `ast.unparse`.
-The `.module` property on a decorated program already runs lowering, so use
-`CodeGenerationVisitor` to access the intermediate IR directly.
+Call `foo.emit_ast()` on the decorated function above to reconstruct its
+Python AST from the `py` IR before lowering.
 
 ```python
 import ast
 
-from xdsl.dialects import builtin, py
-from xdsl.frontend.pyast.code_generation import CodeGenerationVisitor
-
-source = """
-def increment(x: int) -> int:
-    y = x + 1
-    return y
-"""
-module = builtin.ModuleOp([])
-CodeGenerationVisitor(module, "example.py").visit(ast.parse(source).body[0])
-tree = py.emit_ast(module)
+tree = foo.emit_ast()
 print(ast.unparse(tree))
 code = compile(tree, "example.py", "exec")
 ```
 
+For a module of `py` operations or a single `py.func`, use `py.emit_ast` directly.
 For textual IR, `xdsl-opt input.mlir -t python` prints the reconstructed source.
 
 Each `py` operation implements `emit_ast(builder)`.
