@@ -181,22 +181,35 @@ class ConstantOp(IRDLOperation, HasFolderInterface):
         """
         Creates a constant holding `value` if `value_type` is an integer, index or float
         type, or a splat of `value` if it is a vector or a statically shaped tensor of
-        them.
+        them. `value` must be an `int` for integers and indices, and a `float` for floats.
         """
-        if isa(value_type, IntegerType | IndexType):
-            return ConstantOp(IntegerAttr(int(value), value_type))
-        if isa(value_type, AnyFloat):
-            return ConstantOp(FloatAttr(value, value_type))
-        if isa(
-            value_type,
-            VectorType[IntegerType | IndexType] | TensorType[IntegerType | IndexType],
-        ):
-            return ConstantOp(
-                DenseIntOrFPElementsAttr.from_list(value_type, [int(value)])
-            )
-        if isa(value_type, VectorType[AnyFloat] | TensorType[AnyFloat]):
-            return ConstantOp(DenseIntOrFPElementsAttr.from_list(value_type, [value]))
-        raise TypeError(f"Unsupported type for a constant: {value_type}")
+        match value, value_type:
+            case int(), IntegerType() | IndexType():
+                return ConstantOp(IntegerAttr(value, value_type))
+            case float(), _ if isa(value_type, AnyFloat):
+                return ConstantOp(FloatAttr(value, value_type))
+            case int(), _ if (
+                isa(
+                    value_type,
+                    VectorType[IntegerType | IndexType]
+                    | TensorType[IntegerType | IndexType],
+                )
+                and value_type.has_static_shape()
+            ):
+                return ConstantOp(
+                    DenseIntOrFPElementsAttr.from_list(value_type, [value])
+                )
+            case float(), _ if (
+                isa(value_type, VectorType[AnyFloat] | TensorType[AnyFloat])
+                and value_type.has_static_shape()
+            ):
+                return ConstantOp(
+                    DenseIntOrFPElementsAttr.from_list(value_type, [value])
+                )
+            case _:
+                raise TypeError(
+                    f"Cannot create a constant of type {value_type} from {value!r}"
+                )
 
     def fold(self) -> Sequence[SSAValue | Attribute] | None:
         return (self.value,)

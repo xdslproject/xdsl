@@ -223,10 +223,11 @@ class FuseRepeatedAddArgsPattern(RewritePattern):
         count: int,
         t: builtin.IntegerType | builtin.IndexType | builtin.AnyFloat,
     ):
-        c = arith.ConstantOp.from_scalar(count, arg.type)
         if isinstance(t, builtin.IntegerType | builtin.IndexType):
+            c = arith.ConstantOp.from_scalar(count, arg.type)
             f = arith.MuliOp
         else:
+            c = arith.ConstantOp.from_scalar(float(count), arg.type)
             f = arith.MulfOp
         return c, f(c, arg)
 
