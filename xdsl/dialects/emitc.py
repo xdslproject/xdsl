@@ -9,7 +9,8 @@ See external [documentation](https://mlir.llvm.org/docs/Dialects/EmitC/).
 
 import abc
 from collections.abc import Iterable, Mapping, Sequence
-from typing import ClassVar, Generic, Literal, Self
+from collections.abc import Set as AbstractSet
+from typing import ClassVar, Generic, Literal, Self, cast
 
 from typing_extensions import TypeVar
 
@@ -33,7 +34,7 @@ from xdsl.dialects.builtin import (
     UnitAttr,
     i1,
 )
-from xdsl.interfaces import HasFolderInterface
+from xdsl.interfaces import ConditionallySpeculatableInterface, HasFolderInterface
 from xdsl.ir import (
     Attribute,
     BlockArgument,
@@ -49,6 +50,7 @@ from xdsl.irdl import (
     IntConstraint,
     IRDLOperation,
     ParamAttrConstraint,
+    ParsePropInAttrDict,
     VarConstraint,
     VerificationContext,
     irdl_attr_definition,
@@ -65,7 +67,14 @@ from xdsl.irdl import (
 )
 from xdsl.parser import AttrParser, Parser
 from xdsl.printer import Printer
-from xdsl.traits import ConstantLike, MemoryWriteEffect, Pure
+from xdsl.traits import (
+    ConstantLike,
+    EffectInstance,
+    MemoryEffect,
+    MemoryEffectKind,
+    MemoryWriteEffect,
+    Pure,
+)
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
@@ -709,6 +718,124 @@ class EmitC_CallOpaqueOp(IRDLOperation):
         for res_type in self.res.types:
             if isinstance(res_type, EmitC_ArrayType):
                 raise VerifyException("cannot return array type")
+
+
+def are_cast_compatible(source_type: Attribute, dest_type: Attribute) -> bool:
+    """
+    Check whether a value of `source_type` can be cast to `dest_type` with
+    `emitc.cast`.
+
+    An `!emitc.array` can only be cast to an `!emitc.ptr` to its element type, and
+    only if it has a single dimension of at least one element. Otherwise both
+    types must be an integer, index, opaque, pointer-wide, float or `!emitc.ptr`
+    type.
+    """
+    if isa(source_type, EmitC_ArrayType):
+        if not isinstance(dest_type, EmitC_PointerType):
+            return False
+        shape = source_type.get_shape()
+        return (
+            source_type.get_element_type() == dest_type.pointee_type
+            and len(shape) == 1
+            and shape[0] >= 1
+        )
+
+    return all(
+        EmitCArrayElementTypeConstr.verifies(t) or isinstance(t, EmitC_PointerType)
+        for t in (source_type, dest_type)
+    )
+
+
+_CAST_OP_EFFECTS = frozenset(
+    (
+        EffectInstance(MemoryEffectKind.READ),
+        EffectInstance(MemoryEffectKind.WRITE),
+    )
+)
+"""
+The memory effects of an `emitc.cast` that is not marked `pure`.
+"""
+
+
+class EmitC_CastOpMemoryEffect(MemoryEffect):
+    """
+    An `emitc.cast` has no memory effects if it is marked `pure`, and may read and
+    write memory otherwise.
+    """
+
+    @classmethod
+    def get_effects(cls, op: Operation) -> AbstractSet[EffectInstance]:
+        if cast("EmitC_CastOp", op).pure is not None:
+            return frozenset()
+        return _CAST_OP_EFFECTS
+
+
+@irdl_op_definition
+class EmitC_CastOp(IRDLOperation, ConditionallySpeculatableInterface):
+    """
+    Cast operation.
+
+    The `emitc.cast` operation performs an explicit type conversion and is emitted
+    as a C-style cast expression. It can be applied to integer, float, index
+    and EmitC types.
+
+    Example:
+
+    ```mlir
+    // Cast from `int32_t` to `float`
+    %0 = emitc.cast %arg0: i32 to f32
+
+    // Cast from `void` to `int32_t` pointer
+    %1 = emitc.cast %arg1 :
+        !emitc.ptr<!emitc.opaque<"void">> to !emitc.ptr<i32>
+    ```
+
+    In general, C++ cast expressions cannot always be assumed to be pure:
+    they may invoke user-defined conversions or be affected by floating-point
+    environment settings. However, in many practical cases, such as integer
+    casts without operator overloading, the cast is pure and can be treated as
+    speculatable and side-effect-free. For such cases, the `pure` attribute
+    may be used.
+
+    When `pure` attribute is set, `getSpeculatability()` returns `Speculatable`
+    and `getEffects()` reports no effects. It is UB if the `pure` attribute is
+    set and the actual conversion is not pure, e.g. when the user-defined
+    conversion has memory effects.
+    """
+
+    name = "emitc.cast"
+
+    source = operand_def(EmitCTypeConstr)
+    pure = opt_prop_def(UnitAttr)
+    dest = result_def(EmitCTypeConstr)
+
+    traits = traits_def(EmitC_CastOpMemoryEffect())
+
+    irdl_options = (ParsePropInAttrDict(),)
+
+    assembly_format = "$source attr-dict `:` type($source) `to` type($dest)"
+
+    def __init__(
+        self,
+        source: SSAValue | Operation,
+        result_type: Attribute,
+        pure: bool = False,
+    ):
+        super().__init__(
+            operands=[source],
+            result_types=[result_type],
+            properties={"pure": UnitAttr() if pure else None},
+        )
+
+    def is_speculatable(self) -> bool:
+        return self.pure is not None
+
+    def verify_(self) -> None:
+        if not are_cast_compatible(self.source.type, self.dest.type):
+            raise VerifyException(
+                f"operand type '{self.source.type}' and result type "
+                f"'{self.dest.type}' are cast incompatible"
+            )
 
 
 def verify_initialization_attribute(
@@ -1386,6 +1513,7 @@ EmitC = Dialect(
         EmitC_BitwiseRightShiftOp,
         EmitC_BitwiseXorOp,
         EmitC_CallOpaqueOp,
+        EmitC_CastOp,
         EmitC_ConstantOp,
         EmitC_DereferenceOp,
         EmitC_DivOp,
