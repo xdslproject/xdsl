@@ -4,7 +4,7 @@ builtin.module {
   riscv_func.func @main() {
     %0 = rv32.li 6 : !riscv.reg
     %1 = rv32.li 5 : !riscv.reg<s0>
-    %2 = riscv.add %0, %1 : (!riscv.reg, !riscv.reg<s0>) -> !riscv.reg
+    %2 = rv32.add %0, %1 : (!riscv.reg, !riscv.reg<s0>) -> !riscv.reg
     %3 = rv32.li 29 : !riscv.reg
     %4 = rv32.li 28 : !riscv.reg
     %5 = rv32.li 27 : !riscv.reg
@@ -45,7 +45,7 @@ builtin.module {
 // CHECK-NEXT:  riscv_func.func @main() {
 // CHECK-NEXT:    %{{\d+}} = rv32.li 6 : !riscv.reg<t1>
 // CHECK-NEXT:    %{{\d+}} = rv32.li 5 : !riscv.reg<s0>
-// CHECK-NEXT:    %{{\d+}} = riscv.add %{{\d+}}, %{{\d+}} : (!riscv.reg<t1>, !riscv.reg<s0>) -> !riscv.reg<t1>
+// CHECK-NEXT:    %{{\d+}} = rv32.add %{{\d+}}, %{{\d+}} : (!riscv.reg<t1>, !riscv.reg<s0>) -> !riscv.reg<t1>
 // CHECK-NEXT:    %{{\d+}} = rv32.li 29 : !riscv.reg<t1>
 // CHECK-NEXT:    %{{\d+}} = rv32.li 28 : !riscv.reg<t1>
 // CHECK-NEXT:    %{{\d+}} = rv32.li 27 : !riscv.reg<t1>

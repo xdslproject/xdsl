@@ -93,30 +93,9 @@ def test_riscv_interpreter():
     ) == (IntegerAttr(1, i32),)
 
     assert interpreter.run_op(
-        riscv.ops.AddOp(create_ssa_value(register), create_ssa_value(register)),
-        (IntegerAttr(1, i32), IntegerAttr(2, i32)),
-    ) == (IntegerAttr(3, i32),)
-
-    assert interpreter.run_op(
         riscv.ops.AddiOp(create_ssa_value(register), 2),
         (IntegerAttr(1, i32),),
     ) == (IntegerAttr(3, i32),)
-
-    assert interpreter.run_op(
-        riscv.ops.SubOp(
-            create_ssa_value(register),
-            create_ssa_value(register),
-        ),
-        (IntegerAttr(1, i32), IntegerAttr(2, i32)),
-    ) == (IntegerAttr(-1, i32),)
-
-    assert interpreter.run_op(
-        riscv.ops.SllOp(
-            create_ssa_value(register),
-            create_ssa_value(register),
-        ),
-        (IntegerAttr(3, i32), IntegerAttr(2, i32)),
-    ) == (IntegerAttr(12, i32),)
 
     assert interpreter.run_op(
         riscv.ops.MulOp(

@@ -88,8 +88,9 @@ def insert_stride_pattern_ops(
 
     for i in range(1, rank):
         a_inc_op = riscv.ops.MulOp(new_b_ops[i - 1], s_ops[i - 1])
-        new_a_op = riscv.ops.AddOp(a_op, a_inc_op)
-        stride_op = riscv.ops.SubOp(s_ops[i], new_a_op)
+        # TODO: this assumes rv32, generalise to rv64
+        new_a_op = rv32.AddOp(a_op, a_inc_op)
+        stride_op = rv32.SubOp(s_ops[i], new_a_op)
         set_stride_op = snitch.SsrSetDimensionStrideOp(stride_op.rd, dm, ints[i])
         new_ops.extend((a_inc_op, new_a_op, stride_op, set_stride_op))
         a_op = new_a_op

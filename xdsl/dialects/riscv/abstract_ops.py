@@ -1311,7 +1311,7 @@ class GetAnyRegisterOperation(
     rhs = rv32.GetRegisterOp(Registers.s0).res
     riscv.ops.JalOp("my_func")
     lhs = rv32.GetRegisterOp(Registers.A0).res
-    sum = riscv.ops.AddOp(lhs, rhs, Registers.A0).rd
+    sum = rv32.AddOp(lhs, rhs, Registers.A0).rd
     ```
     """
 
@@ -1330,6 +1330,191 @@ class GetAnyRegisterOperation(
     def assembly_line(self) -> str | None:
         # Don't print assembly for creating a SSA value representing register
         return None
+
+
+# TODO: the patterns only match rv32 ops, generalise them to rv64
+class AddOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
+    @classmethod
+    def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
+        from xdsl.transforms.canonicalization_patterns.riscv import (
+            AddImmediates,
+            AdditionOfSameVariablesToMultiplyByTwo,
+        )
+
+        return (AddImmediates(), AdditionOfSameVariablesToMultiplyByTwo())
+
+
+class AddOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Adds the registers rs1 and rs2 and stores the result in rd.
+    Arithmetic overflow is ignored and the result is simply the low XLEN bits of the result.
+
+    ```
+    x[rd] = x[rs1] + x[rs2]
+    ```
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#add).
+    """
+
+    traits = traits_def(
+        AlwaysSpeculatable(),
+        AddOpHasCanonicalizationPatternsTrait(),
+    )
+
+
+class SltOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Place the value 1 in register rd if register rs1 is less than register rs2 when both
+    are treated as signed numbers, else 0 is written to rd.
+
+    x[rd] = x[rs1] <s x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#slt).
+    """
+
+
+class SltuOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Place the value 1 in register rd if register rs1 is less than register rs2 when both
+    are treated as unsigned numbers, else 0 is written to rd.
+
+    x[rd] = x[rs1] <u x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sltu).
+    """
+
+
+# TODO: the patterns only match rv32 ops, generalise them to rv64
+class BitwiseAndHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
+    @classmethod
+    def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
+        from xdsl.transforms.canonicalization_patterns.riscv import (
+            BitwiseAndByComplement,
+            BitwiseAndBySelf,
+            BitwiseAndByZero,
+        )
+
+        return (BitwiseAndByComplement(), BitwiseAndByZero(), BitwiseAndBySelf())
+
+
+class AndOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Performs bitwise AND on registers rs1 and rs2 and place the result in rd.
+
+    x[rd] = x[rs1] & x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#and).
+    """
+
+    traits = traits_def(BitwiseAndHasCanonicalizationPatternsTrait())
+
+
+# TODO: the patterns only match rv32 ops, generalise them to rv64
+class BitwiseOrHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
+    @classmethod
+    def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
+        from xdsl.transforms.canonicalization_patterns.riscv import (
+            BitwiseOrByComplement,
+            BitwiseOrBySelf,
+            BitwiseOrByZero,
+        )
+
+        return (BitwiseOrByComplement(), BitwiseOrByZero(), BitwiseOrBySelf())
+
+
+class OrOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Performs bitwise OR on registers rs1 and rs2 and place the result in rd.
+
+    x[rd] = x[rs1] | x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#or).
+    """
+
+    traits = traits_def(BitwiseOrHasCanonicalizationPatternsTrait())
+
+
+# TODO: the patterns only match rv32 ops, generalise them to rv64
+class BitwiseXorHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
+    @classmethod
+    def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
+        from xdsl.transforms.canonicalization_patterns.riscv import (
+            BitwiseXorByZero,
+            XorBySelf,
+        )
+
+        return (XorBySelf(), BitwiseXorByZero())
+
+
+class XorOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Performs bitwise XOR on registers rs1 and rs2 and place the result in rd.
+
+    x[rd] = x[rs1] ^ x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#xor).
+    """
+
+    traits = traits_def(BitwiseXorHasCanonicalizationPatternsTrait())
+
+
+class SllOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Performs logical left shift on the value in register rs1 by the shift amount
+    held in the lower 5 bits of register rs2.
+
+    x[rd] = x[rs1] << x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sll).
+    """
+
+
+class SrlOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Logical right shift on the value in register rs1 by the shift amount held
+    in the lower 5 bits of register rs2.
+
+    x[rd] = x[rs1] >>u x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#srl).
+    """
+
+
+# TODO: the patterns only match rv32 ops, generalise them to rv64
+class SubOpHasCanonicalizationPatternsTrait(HasCanonicalizationPatternsTrait):
+    @classmethod
+    def get_canonicalization_patterns(cls) -> tuple[RewritePattern, ...]:
+        from xdsl.transforms.canonicalization_patterns.riscv import (
+            SubAddi,
+            SubBySelf,
+            SubImmediates,
+        )
+
+        return (SubImmediates(), SubAddi(), SubBySelf())
+
+
+class SubOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Subtracts the registers rs1 and rs2 and stores the result in rd.
+    Arithmetic overflow is ignored and the result is simply the low XLEN bits of the result.
+
+    x[rd] = x[rs1] - x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sub).
+    """
+
+    traits = traits_def(SubOpHasCanonicalizationPatternsTrait())
+
+
+class SraOperation(RdRsRsIntegerOperation[IntRegisterType, IntRegisterType]):
+    """
+    Performs arithmetic right shift on the value in register rs1 by the shift amount held
+    in the lower 5 bits of register rs2.
+
+    x[rd] = x[rs1] >>s x[rs2]
+
+    See external [documentation](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html#sub).
+    """
 
 
 # endregion

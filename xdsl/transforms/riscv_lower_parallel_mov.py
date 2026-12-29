@@ -5,7 +5,7 @@ from typing import cast
 
 from xdsl.backend.riscv.lowering.utils import move_ops_for_value
 from xdsl.context import Context
-from xdsl.dialects import builtin, riscv
+from xdsl.dialects import builtin, riscv, rv32
 from xdsl.dialects.builtin import ModuleOp
 from xdsl.ir import OperandArg, SSAValue, SSAValues
 from xdsl.passes import ModulePass
@@ -58,9 +58,10 @@ def _insert_swap_ops(
     SSAValue[riscv.registers.IntRegisterType], SSAValue[riscv.registers.IntRegisterType]
 ]:
     """Add swap using xors. returns the new SSAValues."""
-    op1 = rewriter.insert(riscv.ops.XorOp(a, b, rd=a.type))
-    op2 = rewriter.insert(riscv.ops.XorOp(op1, b, rd=b.type))
-    op3 = rewriter.insert(riscv.ops.XorOp(op1, op2, rd=a.type))
+    # TODO: this assumes rv32, generalise to rv64
+    op1 = rewriter.insert(rv32.XorOp(a, b, rd=a.type))
+    op2 = rewriter.insert(rv32.XorOp(op1, b, rd=b.type))
+    op3 = rewriter.insert(rv32.XorOp(op1, op2, rd=a.type))
     return op2.rd, op3.rd
 
 

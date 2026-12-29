@@ -41,10 +41,10 @@ riscv_scf.for %13 : !riscv.reg = %11 : !riscv.reg to %8 : !riscv.reg step %12 : 
     riscv_scf.for %14 : !riscv.reg = %11 : !riscv.reg to %9 : !riscv.reg step %12 : !riscv.reg {
         %15 = rv32.li 8 : !riscv.reg
         %16 = riscv.mul %15, %13 : (!riscv.reg, !riscv.reg) -> !riscv.reg
-        %17 = riscv.add %16, %14 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+        %17 = rv32.add %16, %14 : (!riscv.reg, !riscv.reg) -> !riscv.reg
         %18 = rv32.li 8 : !riscv.reg
         %19 = riscv.mul %17, %18 {"comment" = "multiply by element size"} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-        %20 = riscv.add %2, %19 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+        %20 = rv32.add %2, %19 : (!riscv.reg, !riscv.reg) -> !riscv.reg
         %21 = riscv.fld %20, 0 {"comment" = "load double from memref of shape (8, 8)"} : (!riscv.reg) -> !riscv.freg
         %22 = riscv.fmv.d %21 : (!riscv.freg) -> !riscv.freg
         %23 = riscv_scf.for %24 : !riscv.reg = %11 : !riscv.reg to %10 : !riscv.reg step %12 : !riscv.reg iter_args(%25 = %22) -> (!riscv.freg) {
@@ -56,10 +56,10 @@ riscv_scf.for %13 : !riscv.reg = %11 : !riscv.reg to %8 : !riscv.reg step %12 : 
         }
         %30 = rv32.li 8 : !riscv.reg
         %31 = riscv.mul %30, %13 : (!riscv.reg, !riscv.reg) -> !riscv.reg
-        %32 = riscv.add %31, %14 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+        %32 = rv32.add %31, %14 : (!riscv.reg, !riscv.reg) -> !riscv.reg
         %33 = rv32.li 8 : !riscv.reg
         %34 = riscv.mul %32, %33 {"comment" = "multiply by element size"} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-        %35 = riscv.add %2, %34 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+        %35 = rv32.add %2, %34 : (!riscv.reg, !riscv.reg) -> !riscv.reg
         riscv.fsd %35, %23, 0 {"comment" = "store double value to memref of shape (8, 8)"} : (!riscv.reg, !riscv.freg) -> ()
     }
 }
@@ -72,9 +72,9 @@ riscv_scf.for %13 : !riscv.reg = %11 : !riscv.reg to %8 : !riscv.reg step %12 : 
 // CHECK-NEXT:    riscv_scf.for %{{.*}} : !riscv.reg = %{{.*}} : !riscv.reg to %{{.*}} : !riscv.reg step %{{.*}} : !riscv.reg {
 // CHECK-NEXT:      riscv_scf.for %{{.*}} : !riscv.reg = %{{.*}} : !riscv.reg to %{{.*}} : !riscv.reg step %{{.*}} : !riscv.reg {
 // CHECK-NEXT:        %{{.*}} = riscv.mul %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:        %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:        %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:        %{{.*}} = riscv.mul %{{.*}}, %{{.*}} {comment = "multiply by element size"} : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:        %{{.*}} = riscv.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:        %{{.*}} = rv32.add %{{.*}}, %{{.*}} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:        %{{.*}} = riscv.fld %{{.*}}, 0 {comment = "load double from memref of shape (8, 8)"} : (!riscv.reg) -> !riscv.freg
 // CHECK-NEXT:        %{{.*}} = riscv.fmv.d %{{.*}} : (!riscv.freg) -> !riscv.freg
 // CHECK-NEXT:        %{{.*}} = riscv_scf.for %{{.*}} : !riscv.reg = %{{.*}} : !riscv.reg to %{{.*}} : !riscv.reg step %{{.*}} : !riscv.reg iter_args(%{{.*}} = %{{.*}}) -> (!riscv.freg) {
