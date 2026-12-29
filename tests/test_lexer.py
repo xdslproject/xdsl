@@ -430,6 +430,10 @@ def test_str_literal(text: str):
     assert_single_token(text, MLIRTokenKind.STRING_LIT)
 
 
+def test_escaped_non_utf8_bytes():
+    assert_single_token(r'"\FF"', MLIRTokenKind.BYTES_LIT)
+
+
 @pytest.mark.parametrize("text", ['"', '"\\"', '"\\a"', '"\n"', '"\v"', '"\f"'])
 def test_str_literal_fail(text: str):
     assert_token_fail(text)
@@ -621,6 +625,7 @@ def test_token_get_float_value(text: str, expected: float):
         ('"\\n"', "\n"),
         ('"\\\\"', "\\"),
         ('"\\t"', "\t"),
+        (r'"\CF\80"', "π"),
     ],
 )
 def test_token_get_string_literal_value(text: str, expected: float):
