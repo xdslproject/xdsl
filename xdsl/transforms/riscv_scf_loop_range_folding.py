@@ -25,7 +25,8 @@ class HoistIndexTimesConstantOp(RewritePattern):
 
             user = next(iter(index.uses)).operation
 
-            if not isinstance(user, riscv.ops.AddOp | riscv.ops.MulOp):
+            # TODO: this assumes rv32, generalise to rv64
+            if not isinstance(user, rv32.AddOp | riscv.ops.MulOp):
                 return
 
             if user.rs1 is index:
@@ -38,13 +39,13 @@ class HoistIndexTimesConstantOp(RewritePattern):
             constant = imm.value.data
 
             match user:
-                case riscv.ops.AddOp():
+                case rv32.AddOp():
                     # All the uses are additions with a constant, we can fold
                     rewriter.insert(
                         [
                             shift := rv32.LiOp(constant),
-                            new_lb := riscv.ops.AddOp(op.start, shift),
-                            new_ub := riscv.ops.AddOp(op.stop, shift),
+                            new_lb := rv32.AddOp(op.start, shift),
+                            new_ub := rv32.AddOp(op.stop, shift),
                         ]
                     )
                 case riscv.ops.MulOp():

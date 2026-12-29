@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from xdsl.dialects.builtin import StringAttr, SymbolRefAttr
     from xdsl.ir import Attribute, Operation, Region, SSAValue
     from xdsl.pattern_rewriter import RewritePattern
+    from xdsl.utils.symbol_table import Visibility
 
 
 @dataclass(frozen=True)
@@ -330,8 +331,7 @@ class SymbolTable(OpTrait):
     """
 
     def verify(self, op: Operation):
-        # import builtin here to avoid circular import
-        from xdsl.dialects.builtin import StringAttr
+        from xdsl.utils.symbol_table import get_name_if_symbol
 
         if len(op.regions) != 1:
             raise VerifyException(
@@ -344,9 +344,7 @@ class SymbolTable(OpTrait):
         block = op.regions[0].blocks[0]
         met_names: set[StringAttr] = set()
         for o in block.ops:
-            if (sym_name := o.get_attr_or_prop("sym_name")) is None:
-                continue
-            if not isinstance(sym_name, StringAttr):
+            if (sym_name := get_name_if_symbol(o)) is None:
                 continue
             if sym_name in met_names:
                 raise VerifyException(f'Redefinition of symbol "{sym_name.data}"')
@@ -458,6 +456,12 @@ class SymbolOpInterface(OpTrait):
                 f"`StringAttr` to conform to {SymbolOpInterface.__name__}"
             )
         return sym_name
+
+    def get_visibility(self, op: Operation) -> Visibility:
+        """Return the visibility of this symbol, defaulting to public."""
+        from xdsl.utils.symbol_table import SymbolTable
+
+        return SymbolTable.get_symbol_visibility(op)
 
     def is_optional_symbol(self, op: Operation) -> bool:
         """

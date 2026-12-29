@@ -12,12 +12,13 @@ from typing import Any
 
 import pytest
 
-from xdsl.dialects import test
+from xdsl.dialects import func, test
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     IntegerAttr,
     IntegerType,
     MemRefType,
+    ModuleOp,
     NoneAttr,
     StringAttr,
     SymbolNameConstraint,
@@ -77,6 +78,7 @@ from xdsl.traits import (
 )
 from xdsl.utils.exceptions import PyRDLOpDefinitionError, VerifyException
 from xdsl.utils.hints import isa
+from xdsl.utils.symbol_table import Visibility
 from xdsl.utils.test_value import create_ssa_value
 
 
@@ -356,6 +358,46 @@ def test_symbol_op_interface():
     op2.verify()
 
 
+@pytest.mark.parametrize(
+    "visibility, expected",
+    [
+        (None, Visibility.PUBLIC),
+        ("public", Visibility.PUBLIC),
+        ("private", Visibility.PRIVATE),
+        ("nested", Visibility.NESTED),
+    ],
+)
+def test_symbol_op_interface_get_visibility(
+    visibility: str | None, expected: Visibility
+):
+    op = func.FuncOp("foo", ([], []), visibility=visibility)
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+
+    assert interface.get_visibility(op) is expected
+
+
+@pytest.mark.parametrize(
+    "visibility, message",
+    [
+        (IntegerAttr(1, 32), "Expected 'sym_visibility' to be a StringAttr"),
+        (StringAttr("invalid"), "not a valid Visibility"),
+    ],
+)
+def test_symbol_op_interface_get_visibility_invalid(
+    visibility: Attribute, message: str
+):
+    op = test.TestSymbolOp(
+        properties={"sym_name": StringAttr("f")},
+        attributes={"sym_visibility": visibility},
+    )
+    interface = op.get_trait(SymbolOpInterface)
+    assert interface is not None
+
+    with pytest.raises(ValueError, match=message):
+        interface.get_visibility(op)
+
+
 def test_optional_symbol_op_interface():
     """
     Test that operations that conform to OptionalSymbolOpInterface have the necessary attributes.
@@ -474,6 +516,27 @@ def test_symbol_table(SymbolOp: type[PropSymbolOp | SymbolOp]):
 
     assert SymbolTable.lookup_symbol(op, "name") is None
     assert SymbolTable.lookup_symbol(op, SymbolRefAttr("nested", ["name"])) is symbol
+
+
+def test_symbol_table_verify_interface_name():
+    class CustomSymbol(SymbolOpInterface):
+        def get_sym_attr_name(self, op: Operation) -> StringAttr:
+            return StringAttr("alias")
+
+    @irdl_op_definition
+    class CustomSymbolOp(IRDLOperation):
+        name = "test.custom_symbol"
+        traits = traits_def(CustomSymbol())
+
+    module = ModuleOp([CustomSymbolOp(), SymbolOp("alias")])
+    with pytest.raises(VerifyException, match='Redefinition of symbol "alias"'):
+        module.verify()
+
+
+def test_symbol_table_verify_ignores_non_symbols():
+    op = test.TestOp(attributes={"sym_name": StringAttr("f")})
+    module = ModuleOp([op, SymbolOp("f"), ModuleOp([]), ModuleOp([])])
+    module.verify()
 
 
 @irdl_op_definition

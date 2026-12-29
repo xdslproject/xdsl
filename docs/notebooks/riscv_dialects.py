@@ -176,14 +176,14 @@ def _(mo):
 
 
 @app.cell
-def _(Block, Builder, InsertPoint, Printer, riscv):
+def _(Block, Builder, InsertPoint, Printer, riscv, rv32):
     block = Block(arg_types=(riscv.Registers.A0, riscv.Registers.A1))
     a0, a1 = block.args
     builder = Builder(InsertPoint.at_end(block))
 
     # Explicitly specify result registers
     addi_op = builder.insert(riscv.AddiOp(a0, 42, rd=riscv.Registers.A2))
-    sub_op = builder.insert(riscv.SubOp(a0, a1, rd=riscv.Registers.A3))
+    sub_op = builder.insert(rv32.SubOp(a0, a1, rd=riscv.Registers.A3))
     mul_op = builder.insert(riscv.MulOp(addi_op.rd, sub_op.rd, rd=riscv.Registers.A4))
 
     Printer().print_block(block)
@@ -513,7 +513,7 @@ def _():
       riscv_cf.branch ^bb2 (%num : !riscv.reg<a0>, %a_init : !riscv.reg<a2>, %b_init : !riscv.reg<a3>)
     ^bb2(%i: !riscv.reg<a0>, %a_in: !riscv.reg<a2>, %b_in: !riscv.reg<a3>):
       riscv.label ".LBB1_2"
-      %sum = riscv.add %a_in, %b_in : (!riscv.reg<a2>, !riscv.reg<a3>) -> !riscv.reg<a4>
+      %sum = rv32.add %a_in, %b_in : (!riscv.reg<a2>, !riscv.reg<a3>) -> !riscv.reg<a4>
       %i_next = riscv.addi %i, -1 : (!riscv.reg<a0>) -> !riscv.reg<a0>
       %temp = riscv.mv %b_in : (!riscv.reg<a3>) -> !riscv.reg<a1>
       %a_next = riscv.mv %b_in : (!riscv.reg<a3>) -> !riscv.reg<a2>

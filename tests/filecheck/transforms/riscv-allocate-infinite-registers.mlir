@@ -6,7 +6,7 @@ builtin.module {
     // j_1 shouldn't be allocated to t0
     %0 = rv32.li 6 : !riscv.reg<j_1>
     %1 = rv32.li 5 : !riscv.reg<t0>
-    %2 = riscv.add %0, %1 : (!riscv.reg<j_1>, !riscv.reg<t0>) -> !riscv.reg<j_0>
+    %2 = rv32.add %0, %1 : (!riscv.reg<j_1>, !riscv.reg<t0>) -> !riscv.reg<j_0>
     // floats work
     %3 = riscv.fcvt.s.w %1 : (!riscv.reg<t0>) -> !riscv.freg<fj_0>
     %4 = riscv.fcvt.s.w %0 : (!riscv.reg<j_1>) -> !riscv.freg<fj_1>
@@ -20,7 +20,7 @@ builtin.module {
 // CHECK-NEXT:      %zero = rv32.li 0 : !riscv.reg<zero>
 // CHECK-NEXT:      %0 = rv32.li 6 : !riscv.reg<t1>
 // CHECK-NEXT:      %1 = rv32.li 5 : !riscv.reg<t0>
-// CHECK-NEXT:      %2 = riscv.add %0, %1 : (!riscv.reg<t1>, !riscv.reg<t0>) -> !riscv.reg<t2>
+// CHECK-NEXT:      %2 = rv32.add %0, %1 : (!riscv.reg<t1>, !riscv.reg<t0>) -> !riscv.reg<t2>
 // CHECK-NEXT:      %3 = riscv.fcvt.s.w %1 : (!riscv.reg<t0>) -> !riscv.freg<ft0>
 // CHECK-NEXT:      %4 = riscv.fcvt.s.w %0 : (!riscv.reg<t1>) -> !riscv.freg<ft1>
 // CHECK-NEXT:      %5 = riscv.fadd.s %3, %4 : (!riscv.freg<ft0>, !riscv.freg<ft1>) -> !riscv.freg<ft1>

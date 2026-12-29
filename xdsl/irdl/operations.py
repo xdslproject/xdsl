@@ -14,6 +14,7 @@ from typing import (
     Final,
     Generic,
     Literal,
+    Never,
     NoReturn,
     Self,
     TypeAlias,
@@ -57,8 +58,6 @@ if TYPE_CHECKING:
     from xdsl.irdl.declarative_assembly_format import CustomDirective
     from xdsl.parser import Parser
     from xdsl.printer import Printer
-
-# pyright: reportMissingParameterType=false, reportUnknownParameterType=false
 
 
 #   ___                       _   _
@@ -1751,11 +1750,13 @@ class BaseAccessor(ABC):
         """Index the sequence of all operands/results/etc., returning the correct elements/slice."""
         ...
 
-    def __get__(self, obj: ir.Operation, objtype=None) -> Any:
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> Any:
         args = get_op_constructs(obj, self.construct)
         return self.index(args)
 
-    def __set__(self, instance, value) -> NoReturn:
+    def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
         """
         Writing to a named Operation construct is unsupported.
         It is recommended to create a new operation instead."""
@@ -1881,12 +1882,12 @@ class BaseAttrAccessor(ABC):
         """
         ...
 
-    def __get__(self, obj: ir.Operation, objtype=None):
+    def __get__(self, obj: ir.Operation, objtype: type[IRDLOperation] | None = None):
         attr = self.option.container(obj)[self.option.attribute_name]
         args = get_op_constructs(obj, self.construct)
         return self.index(attr.get_values(), args)  # pyright: ignore[reportUnknownMemberType,reportAttributeAccessIssue,reportUnknownArgumentType]
 
-    def __set__(self, instance, value) -> NoReturn:
+    def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
         """
         Writing to a named Operation construct is unsupported.
         It is recommended to create a new operation instead."""
@@ -2018,10 +2019,10 @@ class OptionalAttributeAccessor:
     attribute_name: str
     default_value: ir.Attribute | None
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.attributes.get(self.attribute_name, self.default_value)
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute | None):
         if value is None:
             obj.attributes.pop(self.attribute_name, None)
         else:
@@ -2034,10 +2035,10 @@ class AttributeAccessor:
 
     attribute_name: str
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.attributes[self.attribute_name]
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute):
         obj.attributes[self.attribute_name] = value
 
 
@@ -2048,10 +2049,10 @@ class OptionalPropertyAccessor:
     property_name: str
     default_value: ir.Attribute | None
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.properties.get(self.property_name, self.default_value)
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute | None):
         if value is None:
             obj.properties.pop(self.property_name, None)
         else:
@@ -2064,10 +2065,10 @@ class PropertyAccessor:
 
     property_name: str
 
-    def __get__(self, obj: IRDLOperation, objtype=None):
+    def __get__(self, obj: IRDLOperation, objtype: type[IRDLOperation] | None = None):
         return obj.properties[self.property_name]
 
-    def __set__(self, obj: IRDLOperation, value):
+    def __set__(self, obj: IRDLOperation, value: ir.Attribute):
         obj.properties[self.property_name] = value
 
 

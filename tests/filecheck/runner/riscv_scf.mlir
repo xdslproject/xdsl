@@ -7,7 +7,7 @@ builtin.module {
     %2 = rv32.li 1 : !riscv.reg
     %3 = rv32.li 0 : !riscv.reg
     %4 = riscv_scf.for %5 : !riscv.reg = %1 : !riscv.reg to %0 : !riscv.reg step %2 : !riscv.reg iter_args(%6 = %3) -> (!riscv.reg) {
-      %7 = riscv.add %5, %6 : (!riscv.reg, !riscv.reg) -> !riscv.reg
+      %7 = rv32.add %5, %6 : (!riscv.reg, !riscv.reg) -> !riscv.reg
       riscv_scf.yield %7 : !riscv.reg
     }
     func.return %4 : !riscv.reg

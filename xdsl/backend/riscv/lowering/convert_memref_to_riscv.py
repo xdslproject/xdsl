@@ -140,7 +140,8 @@ def get_strided_pointer(
             continue
 
         # Otherwise sum up the products.
-        ops.append(add_op := riscv.ops.AddOp(head, increment))
+        # TODO: this assumes rv32, generalise to rv64
+        ops.append(add_op := rv32.AddOp(head, increment))
         add_op.rd.name_hint = "pointer_offset"
         head = add_op.rd
 
@@ -155,7 +156,8 @@ def get_strided_pointer(
                 bytes_per_element_op.rd,
                 comment="multiply by element size",
             ),
-            ptr := riscv.ops.AddOp(src_ptr, offset_bytes),
+            # TODO: this assumes rv32, generalise to rv64
+            ptr := rv32.AddOp(src_ptr, offset_bytes),
         ]
     )
 

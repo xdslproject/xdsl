@@ -6,7 +6,7 @@ riscv_func.func @main() {
   %2 = riscv.fcvt.s.w %0 : (!riscv.reg) -> !riscv.freg
   %3 = riscv.fcvt.s.w %1 : (!riscv.reg<s0>) -> !riscv.freg
   %4 = riscv.fadd.s %2, %3 : (!riscv.freg, !riscv.freg) -> !riscv.freg
-  %5 = riscv.add %0, %1 : (!riscv.reg, !riscv.reg<s0>) -> !riscv.reg
+  %5 = rv32.add %0, %1 : (!riscv.reg, !riscv.reg<s0>) -> !riscv.reg
 
   riscv_snitch.frep_outer %0 : !riscv.reg {
   }
@@ -25,7 +25,7 @@ riscv_func.func @main() {
 //   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      %{{\d+}} = riscv.fcvt.s.w %{{\d+}} : (!riscv.reg<t0>) -> !riscv.freg<ft0>
 //   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      %{{\d+}} = riscv.fcvt.s.w %{{\d+}} : (!riscv.reg<s0>) -> !riscv.freg<ft1>
 //   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      %{{\d+}} = riscv.fadd.s %{{\d+}}, %{{\d+}} : (!riscv.freg<ft0>, !riscv.freg<ft1>) -> !riscv.freg<ft0>
-//   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      %{{\d+}} = riscv.add %{{\d+}}, %{{\d+}} : (!riscv.reg<t0>, !riscv.reg<s0>) -> !riscv.reg<t1>
+//   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      %{{\d+}} = rv32.add %{{\d+}}, %{{\d+}} : (!riscv.reg<t0>, !riscv.reg<s0>) -> !riscv.reg<t1>
 //   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      riscv_snitch.frep_outer %{{\d+}} : !riscv.reg<t0> {
 //   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      }
 //   CHECK-LIVENESS-BLOCK-NAIVE-NEXT:      %{{\d+}} = riscv_snitch.frep_outer %{{\d+}} : !riscv.reg<t0> iter_args(%{{\d+}} = %{{\d+}}) -> (!riscv.freg<ft0>) {
