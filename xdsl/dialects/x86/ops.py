@@ -1092,7 +1092,7 @@ class ConditionalJumpOperation(X86Instruction, ABC):
     then_values = var_operand_def(X86RegisterType)
     else_values = var_operand_def(X86RegisterType)
 
-    irdl_options = (AttrSizedOperandSegments(),)
+    irdl_options = (AttrSizedOperandSegments(as_property=True),)
 
     then_block = successor_def()
     else_block = successor_def()
