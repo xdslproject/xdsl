@@ -136,6 +136,38 @@ emitc.assign %assign_value : i32 to %assign_var : !emitc.lvalue<i32>
 // CHECK-GENERIC: %cast_array_to_pointer = "emitc.cast"(%array_i32) : (!emitc.array<3xi32>) -> !emitc.ptr<i32>
 
 //===----------------------------------------------------------------------===//
+// CmpOp
+//===----------------------------------------------------------------------===//
+
+%cmp_eq = emitc.cmp eq, %i32_lhs, %i32_rhs : (i32, i32) -> i1
+// CHECK: %cmp_eq = emitc.cmp eq, %i32_lhs, %i32_rhs : (i32, i32) -> i1
+// CHECK-GENERIC: %cmp_eq = "emitc.cmp"(%i32_lhs, %i32_rhs) <{predicate = 0 : i64}> : (i32, i32) -> i1
+
+%cmp_ne = emitc.cmp ne, %f32_lhs, %f32_rhs : (f32, f32) -> i1
+// CHECK: %cmp_ne = emitc.cmp ne, %f32_lhs, %f32_rhs : (f32, f32) -> i1
+// CHECK-GENERIC: %cmp_ne = "emitc.cmp"(%f32_lhs, %f32_rhs) <{predicate = 1 : i64}> : (f32, f32) -> i1
+
+%cmp_lt = emitc.cmp lt, %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> i1
+// CHECK: %cmp_lt = emitc.cmp lt, %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> i1
+// CHECK-GENERIC: %cmp_lt = "emitc.cmp"(%size_lhs, %size_rhs) <{predicate = 2 : i64}> : (!emitc.size_t, !emitc.size_t) -> i1
+
+%cmp_le = emitc.cmp le, %f32_lhs, %f32_rhs : (f32, f32) -> i1
+// CHECK: %cmp_le = emitc.cmp le, %f32_lhs, %f32_rhs : (f32, f32) -> i1
+// CHECK-GENERIC: %cmp_le = "emitc.cmp"(%f32_lhs, %f32_rhs) <{predicate = 3 : i64}> : (f32, f32) -> i1
+
+%cmp_gt = emitc.cmp gt, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> i1
+// CHECK: %cmp_gt = emitc.cmp gt, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> i1
+// CHECK-GENERIC: %cmp_gt = "emitc.cmp"(%opaque_uint, %opaque_uint) <{predicate = 4 : i64}> : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> i1
+
+%cmp_ge = emitc.cmp ge, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"std::valarray<bool>">
+// CHECK: %cmp_ge = emitc.cmp ge, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"std::valarray<bool>">
+// CHECK-GENERIC: %cmp_ge = "emitc.cmp"(%opaque_uint, %opaque_uint) <{predicate = 5 : i64}> : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"std::valarray<bool>">
+
+%cmp_three_way = emitc.cmp three_way, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"custom">
+// CHECK: %cmp_three_way = emitc.cmp three_way, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"custom">
+// CHECK-GENERIC: %cmp_three_way = "emitc.cmp"(%opaque_uint, %opaque_uint) <{predicate = 6 : i64}> : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"custom">
+
+//===----------------------------------------------------------------------===//
 // ConstantOp
 //===----------------------------------------------------------------------===//
 

@@ -10,15 +10,18 @@ from xdsl.dialects.builtin import (
     UnitAttr,
     f16,
     f32,
+    i1,
     i32,
     i64,
 )
 from xdsl.dialects.emitc import (
+    CmpPredicate,
     EmitC_AddressOfOp,
     EmitC_ArrayType,
     EmitC_AssignOp,
     EmitC_CallOpaqueOp,
     EmitC_CastOp,
+    EmitC_CmpOp,
     EmitC_ConstantOp,
     EmitC_DereferenceOp,
     EmitC_IncludeOp,
@@ -144,6 +147,30 @@ def test_are_cast_compatible(source_type: Attribute, dest_type: Attribute):
 )
 def test_are_cast_incompatible(source_type: Attribute, dest_type: Attribute):
     assert not are_cast_compatible(source_type, dest_type)
+
+
+@pytest.mark.parametrize(
+    "predicate, value",
+    [
+        (CmpPredicate.EQ, 0),
+        (CmpPredicate.NE, 1),
+        (CmpPredicate.LT, 2),
+        (CmpPredicate.LE, 3),
+        (CmpPredicate.GT, 4),
+        (CmpPredicate.GE, 5),
+        (CmpPredicate.THREE_WAY, 6),
+    ],
+)
+def test_cmp_op_init(predicate: CmpPredicate, value: int):
+    lhs = create_ssa_value(i32)
+    rhs = create_ssa_value(i32)
+    op = EmitC_CmpOp(predicate, lhs, rhs, i1)
+
+    op.verify()
+    assert op.predicate == IntegerAttr(value, i64)
+    assert op.lhs is lhs
+    assert op.rhs is rhs
+    assert op.result.type == i1
 
 
 def test_constant_op_init():
