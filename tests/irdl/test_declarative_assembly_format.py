@@ -48,6 +48,7 @@ from xdsl.irdl import (
     AttrSizedOperandSegments,
     AttrSizedRegionSegments,
     AttrSizedResultSegments,
+    AttrSizedSegments,
     AttrSizedSuccessorSegments,
     BaseAttr,
     EqAttrConstraint,
@@ -1111,6 +1112,84 @@ def test_unknown_variable():
     assert exc_info.value.__cause__.span.text == "$var"
 
 
+@pytest.mark.parametrize(
+    "variadic_def, option_type, format, program, generic_program",
+    [
+        pytest.param(
+            var_operand_def,
+            AttrSizedOperandSegments,
+            "$lhs `and` $rhs attr-dict `:` type($lhs) `and` type($rhs)",
+            '%0 = "test.op"() : () -> i32\n'
+            "test.variadic %0, %0 and %0 : i32, i32 and i32",
+            '%0 = "test.op"() : () -> i32\n'
+            '"test.variadic"(%0, %0, %0) <{operandSegmentSizes = array<i32: 2, 1>}> : (i32, i32, i32) -> ()',
+            id="operands",
+        ),
+        pytest.param(
+            var_result_def,
+            AttrSizedResultSegments,
+            "attr-dict `:` type($lhs) `and` type($rhs)",
+            "%0, %1, %2 = test.variadic : i32, i32 and i32",
+            '%0, %1, %2 = "test.variadic"() <{resultSegmentSizes = array<i32: 2, 1>}> : () -> (i32, i32, i32)',
+            id="results",
+        ),
+        pytest.param(
+            var_region_def,
+            AttrSizedRegionSegments,
+            "$lhs `and` $rhs attr-dict-with-keyword",
+            "test.variadic {\n}, {\n} and {\n}",
+            '"test.variadic"() <{regionSegmentSizes = array<i32: 2, 1>}> ({}, {}, {}) : () -> ()',
+            id="regions",
+        ),
+        pytest.param(
+            var_successor_def,
+            AttrSizedSuccessorSegments,
+            "$lhs `and` $rhs attr-dict",
+            textwrap.dedent(
+                """\
+                "test.op"() ({
+                  "test.op"() [^bb1] : () -> ()
+                ^bb1:
+                  test.variadic ^bb1, ^bb1 and ^bb1
+                }) : () -> ()"""
+            ),
+            textwrap.dedent(
+                """\
+                "test.op"() ({
+                  "test.op"() [^bb1] : () -> ()
+                ^bb1:
+                  "test.variadic"() [^bb1, ^bb1, ^bb1] <{successorSegmentSizes = array<i32: 2, 1>}> : () -> ()
+                }) : () -> ()"""
+            ),
+            id="successors",
+        ),
+    ],
+)
+def test_variadic_segment_size_elision(
+    variadic_def: Callable[[], VarOperand | VarOpResult | VarRegion | VarSuccessor],
+    option_type: type[AttrSizedSegments],
+    format: str,
+    program: str,
+    generic_program: str,
+):
+    """Separately printed groups determine the segment sizes in custom assembly."""
+
+    @irdl_op_definition
+    class VariadicOp(IRDLOperation):
+        name = "test.variadic"
+        lhs = variadic_def()
+        rhs = variadic_def()
+        irdl_options = (option_type(as_property=True),)
+        assembly_format = format
+
+    ctx = Context()
+    ctx.load_op(VariadicOp)
+    ctx.load_dialect(Test)
+
+    check_roundtrip(program, ctx)
+    check_equivalence(program, generic_program, ctx)
+
+
 ################################################################################
 # Operands                                                                     #
 ################################################################################
@@ -1293,34 +1372,26 @@ def test_optional_operand(format: str, program: str, generic_program: str):
     check_equivalence(program, generic_program, ctx)
 
 
+@pytest.mark.parametrize("as_property", [True, False])
 @pytest.mark.parametrize(
-    "program, generic_program, as_property",
+    "program, generic_program",
     [
         (
             '%0 = "test.op"() : () -> i32\ntest.variadic_operands(%0 : i32) [%0 : i32]',
             '%0 = "test.op"() : () -> i32\n'
             '"test.variadic_operands"(%0, %0) {operandSegmentSizes = array<i32:1,1>} : (i32,i32) -> ()',
-            False,
-        ),
-        (
-            '%0 = "test.op"() : () -> i32\ntest.variadic_operands(%0 : i32) [%0 : i32]',
-            '%0 = "test.op"() : () -> i32\n'
-            '"test.variadic_operands"(%0, %0) <{operandSegmentSizes = array<i32:1,1>}> : (i32,i32) -> ()',
-            True,
         ),
         (
             '%0, %1 = "test.op"() : () -> (i32, i64)\n'
             "test.variadic_operands(%0, %1 : i32, i64) [%1, %0 : i64, i32]",
             '%0, %1 = "test.op"() : () -> (i32, i64)\n'
             '"test.variadic_operands"(%0, %1, %1, %0) {operandSegmentSizes = array<i32:2,2>} : (i32, i64, i64, i32) -> ()',
-            False,
         ),
         (
             '%0, %1, %2 = "test.op"() : () -> (i32, i64, i128)\n'
             "test.variadic_operands(%0, %1, %2 : i32, i64, i128) [%2, %1, %0 : i128, i64, i32]",
             '%0, %1, %2 = "test.op"() : () -> (i32, i64, i128)\n'
             '"test.variadic_operands"(%0, %1, %2, %2, %1, %0) {operandSegmentSizes = array<i32:3,3>} : (i32, i64, i128, i128, i64, i32) -> ()',
-            False,
         ),
     ],
 )
@@ -1328,6 +1399,7 @@ def test_multiple_variadic_operands(
     program: str, generic_program: str, as_property: bool
 ):
     """Test the parsing of variadic operands"""
+    option = AttrSizedOperandSegments(as_property=as_property)
 
     @irdl_op_definition
     class VariadicOperandsOp(IRDLOperation):
@@ -1335,7 +1407,7 @@ def test_multiple_variadic_operands(
         args1 = var_operand_def()
         args2 = var_operand_def()
 
-        irdl_options = (AttrSizedOperandSegments(as_property=as_property),)
+        irdl_options = (option,)
 
         assembly_format = (
             "`(` $args1 `:` type($args1) `)` `[` $args2 `:` type($args2) `]` attr-dict"
