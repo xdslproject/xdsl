@@ -76,6 +76,11 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
 
         return convert_arith_to_x86.ConvertArithToX86Pass
 
+    def get_convert_func_to_llvm():
+        from xdsl.transforms import convert_func_to_llvm
+
+        return convert_func_to_llvm.ConvertFuncToLLVMPass
+
     def get_convert_func_to_riscv_func():
         from xdsl.backend.riscv.lowering import convert_func_to_riscv_func
 
@@ -710,6 +715,7 @@ def get_all_passes() -> dict[str, Callable[[], type[ModulePass]]]:
         "convert-arith-to-riscv": get_convert_arith_to_riscv,
         "convert-arith-to-varith": get_convert_arith_to_varith,
         "convert-arith-to-x86": get_convert_arith_to_x86,
+        "convert-func-to-llvm": get_convert_func_to_llvm,
         "convert-func-to-riscv-func": get_convert_func_to_riscv_func,
         "convert-func-to-x86-func": get_convert_func_to_x86_func,
         "expand-math-to-polynomials": get_expand_math_to_polynomials,
