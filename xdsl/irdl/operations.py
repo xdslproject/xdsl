@@ -1522,6 +1522,19 @@ def irdl_build_arg_list(
     for arg_idx, ((arg_name, arg_def), arg) in enumerate(zip(arg_defs, args)):
         if arg is None:
             if arg_def.variadicity is not Variadicity.OPTIONAL:
+                if arg_def.variadicity is Variadicity.VARIADIC and construct in (
+                    VarIRConstruct.OPERAND,
+                    VarIRConstruct.REGION,
+                ):
+                    warnings.warn(
+                        error_prefix
+                        + f"passing None to variadic {construct} {arg_idx} '{arg_name}' "
+                        "is deprecated, pass an empty sequence instead",
+                        DeprecationWarning,
+                        stacklevel=4,
+                    )
+                    arg_sizes.append(0)
+                    continue
                 raise ValueError(
                     error_prefix
                     + f"passed None to a non-optional {construct} {arg_idx} '{arg_name}'"
@@ -1554,9 +1567,9 @@ def irdl_build_arg_list(
 
 def irdl_build_operations_arg(
     operand: ir.OperandArg | Sequence[ir.OperandArg] | None,
-) -> ir.SSAValue | list[ir.SSAValue]:
+) -> ir.SSAValue | list[ir.SSAValue] | None:
     if operand is None:
-        return []
+        return None
     elif isinstance(operand, ir.SSAValue):
         return operand
     elif isinstance(operand, ir.Operation | ir.Use):
@@ -1584,9 +1597,9 @@ def irdl_build_region_arg(r: _RegionArg) -> ir.Region:
 
 def irdl_build_regions_arg(
     r: _RegionArg | Sequence[_RegionArg] | None,
-) -> ir.Region | list[ir.Region]:
+) -> ir.Region | list[ir.Region] | None:
     if r is None:
-        return []
+        return None
     elif isinstance(r, ir.Region):
         return r
     elif not len(r):

@@ -5,6 +5,7 @@ from itertools import accumulate, pairwise
 from typing import assert_type
 
 import pytest
+from typing_extensions import TypeVar
 
 from xdsl.dialects.arith import ConstantOp
 from xdsl.dialects.builtin import DenseArrayBase, StringAttr, i32
@@ -717,3 +718,110 @@ def test_parent_pointers():
     assert block.parent_block() is block_2
 
     assert block_2.parent_block() is None
+
+
+@pytest.mark.parametrize("var_ir_construct", VarIRConstruct)
+def test_builder_none_handling(var_ir_construct: VarIRConstruct):
+    """Check None handling for optional, required, and variadic fields."""
+    match var_ir_construct:
+        case VarIRConstruct.OPERAND:
+            required_def = operand_def()
+            optional_def = opt_operand_def()
+            variadic_def = var_operand_def()
+        case VarIRConstruct.RESULT:
+            required_def = result_def()
+            optional_def = opt_result_def()
+            variadic_def = var_result_def()
+        case VarIRConstruct.REGION:
+            required_def = region_def()
+            optional_def = opt_region_def()
+            variadic_def = var_region_def()
+        case VarIRConstruct.SUCCESSOR:
+            required_def = successor_def()
+            optional_def = opt_successor_def()
+            variadic_def = var_successor_def()
+
+    @irdl_op_definition
+    class RequiredFieldOp(IRDLOperation):
+        name = "test.required_field"
+        field = required_def
+        traits = traits_def(IsTerminator())
+
+    @irdl_op_definition
+    class OptionalFieldOp(IRDLOperation):
+        name = "test.optional_field"
+        field = optional_def
+        traits = traits_def(IsTerminator())
+
+    @irdl_op_definition
+    class VariadicFieldOp(IRDLOperation):
+        name = "test.variadic_field"
+        field = variadic_def
+        traits = traits_def(IsTerminator())
+
+    _OpT = TypeVar("_OpT", bound=IRDLOperation)
+
+    def build_field(op_cls: type[_OpT], value: tuple[()] | None) -> _OpT:
+        match var_ir_construct:
+            case VarIRConstruct.OPERAND:
+                return op_cls.build(operands=[value])
+            case VarIRConstruct.RESULT:
+                return op_cls.build(result_types=[value])
+            case VarIRConstruct.REGION:
+                return op_cls.build(regions=[value])
+            case VarIRConstruct.SUCCESSOR:
+                return op_cls.build(successors=[value])
+
+    # Optional fields accept None without warnings.
+    opt_op = build_field(OptionalFieldOp, None)
+    opt_op.verify()
+    assert opt_op.field is None
+
+    # Required fields reject None with ValueError.
+    with pytest.raises(
+        ValueError,
+        match=re.escape(
+            f"Error in test.required_field builder: passed None to a non-optional {var_ir_construct} 0 'field'"
+        ),
+    ):
+        build_field(RequiredFieldOp, None)
+
+    # Variadic fields accept empty sequences without warnings.
+    var_empty = build_field(VariadicFieldOp, ())
+    var_empty.verify()
+    assert len(var_empty.field) == 0
+
+    # Variadic results and successors reject None; variadic operands and regions
+    # emit a DeprecationWarning while keeping empty-sequence behavior during migration.
+    if var_ir_construct in (VarIRConstruct.OPERAND, VarIRConstruct.REGION):
+        with pytest.deprecated_call(
+            match=re.escape(
+                f"Error in test.variadic_field builder: passing None to variadic {var_ir_construct} 0 'field' "
+                "is deprecated, pass an empty sequence instead"
+            )
+        ):
+            var_none = build_field(VariadicFieldOp, None)
+        var_none.verify()
+        assert len(var_none.field) == 0
+    else:
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                f"Error in test.variadic_field builder: passed None to a non-optional {var_ir_construct} 0 'field'"
+            ),
+        ):
+            build_field(VariadicFieldOp, None)
+
+
+def test_term_op_variadic_none_deprecated():
+    with pytest.warns(DeprecationWarning, match="passing None to variadic") as record:
+        op = TestTermOp.build(
+            operands=[None],
+            result_types=[[]],
+            regions=[None],
+            successors=[[]],
+        )
+    op.verify()
+    assert len(record) == 2
+    assert len(op.operands) == 0
+    assert len(op.regions) == 0

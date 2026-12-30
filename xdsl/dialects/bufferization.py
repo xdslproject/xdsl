@@ -165,7 +165,7 @@ class AllocTensorOp(IRDLOperation):
         size_hint: OperandArg | None = None,
     ):
         super().__init__(
-            operands=(dynamic_sizes, copy, size_hint),
+            operands=(dynamic_sizes or (), copy, size_hint),
             result_types=(result_type,),
         )
 

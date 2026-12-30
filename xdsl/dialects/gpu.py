@@ -301,7 +301,7 @@ class DeallocOp(IRDLOperation):
         is_async: bool = False,
     ):
         super().__init__(
-            operands=[async_dependencies, buffer],
+            operands=[async_dependencies or (), buffer],
             result_types=[[AsyncTokenType()] if is_async else []],
         )
 
@@ -324,7 +324,7 @@ class MemcpyOp(IRDLOperation):
         is_async: bool = False,
     ):
         super().__init__(
-            operands=[async_dependencies, destination, source],
+            operands=[async_dependencies or (), destination, source],
             result_types=[[AsyncTokenType()] if is_async else []],
         )
 
@@ -676,12 +676,12 @@ class LaunchFuncOp(IRDLOperation):
 
         super().__init__(
             operands=[
-                asyncDependencies,
+                asyncDependencies or (),
                 *gridSize,
                 *blockSize,
                 *clusterSizeOperands,
                 dynamicSharedMemorySize,
-                kernelOperands,
+                kernelOperands or (),
                 [],
             ],
             result_types=[[AsyncTokenType()] if async_launch else []],
@@ -770,7 +770,7 @@ class WaitOp(IRDLOperation):
         async_dependencies: Sequence[OperandArg] | None = None,
     ):
         super().__init__(
-            operands=[async_dependencies],
+            operands=[async_dependencies or ()],
             result_types=[[AsyncTokenType()]],
         )
 
