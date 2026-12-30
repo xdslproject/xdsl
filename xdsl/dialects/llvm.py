@@ -93,6 +93,7 @@ from xdsl.irdl import (
 from xdsl.parser import AttrParser, Parser
 from xdsl.printer import Printer
 from xdsl.traits import (
+    IsolatedFromAbove,
     IsTerminator,
     NoMemoryEffect,
     Pure,
@@ -2382,7 +2383,7 @@ class FuncOp(IRDLOperation):
     tune_cpu = opt_prop_def(StringAttr)
     unnamed_addr = opt_prop_def(IntegerAttr)
 
-    traits = traits_def(SymbolOpInterface())
+    traits = traits_def(IsolatedFromAbove(), SymbolOpInterface())
 
     def __init__(
         self,
