@@ -83,6 +83,8 @@ from xdsl.traits import (
     HasParent,
     IsolatedFromAbove,
     IsTerminator,
+    MemoryReadEffect,
+    MemoryWriteEffect,
     NoMemoryEffect,
     NoTerminator,
     RecursiveMemoryEffect,
@@ -4693,6 +4695,8 @@ class AtomicUpdateOp(IRDLOperation):
         lambda: (
             SingleBlockImplicitTerminator(YieldOp),
             RecursiveMemoryEffect(),
+            MemoryReadEffect(),
+            MemoryWriteEffect(),
         )
     )
 
