@@ -451,12 +451,12 @@ class SingleBlockRegionDef(RegionDef):
 
 
 @dataclass(frozen=True)
-class VarSingleBlockRegionDef(RegionDef, VariadicDef):
+class VarSingleBlockRegionDef(VarRegionDef):
     """An IRDL variadic region definition that expects exactly one block."""
 
 
 @dataclass(frozen=True)
-class OptSingleBlockRegionDef(RegionDef, OptionalDef):
+class OptSingleBlockRegionDef(OptRegionDef):
     """An IRDL optional region definition that expects exactly one block."""
 
 
