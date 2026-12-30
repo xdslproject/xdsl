@@ -957,33 +957,6 @@ class OpDef:
                             "All values in irdl_options should inherit IRDLOption"
                         )
                     op_def.options.extend(value)
-                    for option in value:
-                        if isinstance(option, AttrSizedSegments):
-                            defs = (
-                                op_def.properties
-                                if option.as_property
-                                else op_def.attributes
-                            )
-                            def_name = "property" if option.as_property else "attribute"
-                            if option.attribute_name in defs:
-                                raise PyRDLOpDefinitionError(
-                                    f"pyrdl operation definition '{pyrdl_def.__name__}' "
-                                    f"has a '{option.attribute_name}' {def_name}, which "
-                                    "is incompatible with the "
-                                    f"{option} option."
-                                )
-                            from xdsl.dialects.builtin import DenseArrayBase
-
-                            if option.as_property:
-                                prop_def = PropertyDef(
-                                    irdl_to_attr_constraint(DenseArrayBase)
-                                )
-                                op_def.properties[option.attribute_name] = prop_def
-                            else:
-                                attr_def = AttributeDef(
-                                    irdl_to_attr_constraint(DenseArrayBase)
-                                )
-                                op_def.attributes[option.attribute_name] = attr_def
                     continue
 
                 if field_name == "traits":
@@ -1066,6 +1039,26 @@ class OpDef:
                         pass
 
                 raise wrong_field_exception(field_name)
+
+        for option in op_def.options:
+            if isinstance(option, AttrSizedSegments):
+                defs = op_def.properties if option.as_property else op_def.attributes
+                def_name = "property" if option.as_property else "attribute"
+                if option.attribute_name in defs:
+                    raise PyRDLOpDefinitionError(
+                        f"pyrdl operation definition '{pyrdl_def.__name__}' "
+                        f"has a '{option.attribute_name}' {def_name}, which "
+                        "is incompatible with the "
+                        f"{option} option."
+                    )
+                from xdsl.dialects.builtin import DenseArrayBase
+
+                if option.as_property:
+                    prop_def = PropertyDef(irdl_to_attr_constraint(DenseArrayBase))
+                    op_def.properties[option.attribute_name] = prop_def
+                else:
+                    attr_def = AttributeDef(irdl_to_attr_constraint(DenseArrayBase))
+                    op_def.attributes[option.attribute_name] = attr_def
 
         if traits_defs:
             if len(traits_defs) == 1:

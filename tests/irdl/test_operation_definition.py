@@ -1247,6 +1247,90 @@ def test_size_option_requires_multiple_variadic_fields(
         irdl_op_definition(TestSizeOp)
 
 
+def test_segment_sizes_property_conflict():
+    """
+    A property named like the generated segment sizes property is rejected,
+    regardless of whether `irdl_options` is defined before or after it.
+    """
+
+    class OptionsLastOp(IRDLOperation):
+        name = "test.options_last"
+
+        lhs = var_operand_def()
+        rhs = var_operand_def()
+        sizes = prop_def(prop_name="operandSegmentSizes")
+
+        irdl_options = (AttrSizedOperandSegments(),)
+
+    class OptionsFirstOp(IRDLOperation):
+        name = "test.options_first"
+
+        irdl_options = (AttrSizedOperandSegments(),)
+
+        lhs = var_operand_def()
+        rhs = var_operand_def()
+        sizes = prop_def(prop_name="operandSegmentSizes")
+
+    class ParentOp(IRDLOperation):
+        sizes = prop_def(prop_name="operandSegmentSizes")
+
+    class InheritedPropertyOp(ParentOp):
+        name = "test.inherited_property"
+
+        lhs = var_operand_def()
+        rhs = var_operand_def()
+
+        irdl_options = (AttrSizedOperandSegments(),)
+
+    for op in (OptionsLastOp, OptionsFirstOp, InheritedPropertyOp):
+        with pytest.raises(
+            PyRDLOpDefinitionError,
+            match=re.escape(
+                f"pyrdl operation definition '{op.__name__}' has a "
+                "'operandSegmentSizes' property, which is incompatible with the "
+                "AttrSizedOperandSegments() option."
+            ),
+        ):
+            irdl_op_definition(op)
+
+
+@pytest.mark.parametrize("options_first", [False, True])
+def test_segment_sizes_attribute_conflict(options_first: bool):
+    """The same check applies to the deprecated attribute form."""
+    with pytest.deprecated_call():
+        option = AttrSizedOperandSegments(as_property=False)  # pyright: ignore[reportDeprecated]
+
+    if options_first:
+
+        class OptionsFirstOp(IRDLOperation):
+            name = "test.options_first"
+
+            irdl_options = (option,)
+
+            lhs = var_operand_def()
+            rhs = var_operand_def()
+            sizes = attr_def(attr_name="operandSegmentSizes")
+
+        op = OptionsFirstOp
+    else:
+
+        class OptionsLastOp(IRDLOperation):
+            name = "test.options_last"
+
+            lhs = var_operand_def()
+            rhs = var_operand_def()
+            sizes = attr_def(attr_name="operandSegmentSizes")
+
+            irdl_options = (option,)
+
+        op = OptionsLastOp
+
+    with pytest.raises(
+        PyRDLOpDefinitionError, match="has a 'operandSegmentSizes' attribute"
+    ):
+        irdl_op_definition(op)
+
+
 @irdl_op_definition
 class DefaultOp(IRDLOperation):
     name = "test.default"
