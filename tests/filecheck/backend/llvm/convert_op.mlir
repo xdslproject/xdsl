@@ -1004,6 +1004,18 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK-NEXT:   ret float %"[[RES]]"
   // CHECK-NEXT: }
 
+  llvm.func @flog10_op(%arg0: f32) -> f32 {
+    %0 = llvm.intr.log10(%arg0) : (f32) -> f32
+    llvm.return %0 : f32
+  }
+
+  // CHECK: define float @"flog10_op"(float %".1")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: [[ENTRY:.\d+]]:
+  // CHECK-NEXT:   %"[[RES:.\d+]]" = call float @"llvm.log10.f32"(float %".1")
+  // CHECK-NEXT:   ret float %"[[RES]]"
+  // CHECK-NEXT: }
+
   llvm.func @copysign_op(%arg0: f32, %arg1: f32) -> f32 {
     %0 = llvm.intr.copysign(%arg0, %arg1) : (f32, f32) -> f32
     llvm.return %0 : f32

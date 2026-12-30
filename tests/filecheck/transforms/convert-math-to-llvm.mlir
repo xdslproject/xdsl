@@ -1,6 +1,13 @@
 // RUN: xdsl-opt -p convert-math-to-llvm %s | filecheck %s
 // RUN: xdsl-opt -p convert-math-to-llvm{approximate_log1p=false} %s | filecheck %s --check-prefix=NO-LOG1P
 
+// CHECK-LABEL: func.func @log10
+func.func @log10(%x : vector<4xf32>) -> vector<4xf32> {
+  // CHECK-NEXT: %res = llvm.intr.log10(%x) : (vector<4xf32>) -> vector<4xf32>
+  %res = math.log10 %x : vector<4xf32>
+  func.return %res : vector<4xf32>
+}
+
 // CHECK-LABEL: func.func @intrinsics
 func.func @intrinsics(%a : f32, %b : f32, %c : f32, %d : f64) {
   // CHECK-NEXT: %absf = llvm.intr.fabs(%a) : (f32) -> f32

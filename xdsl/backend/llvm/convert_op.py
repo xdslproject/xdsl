@@ -199,6 +199,7 @@ _UNARY_INTRINSIC_MAP: dict[type[Operation], str] = {
     llvm.FLogOp: "llvm.log",
     llvm.FCosOp: "llvm.cos",
     llvm.FLog2Op: "llvm.log2",
+    llvm.FLog10Op: "llvm.log10",
 }
 
 _BINARY_INTRINSIC_MAP: dict[type[Operation], str] = {
