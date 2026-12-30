@@ -206,6 +206,11 @@ class AttrSizedSegments(IRDLOption, ABC):
     """
     Store the segment sizes of the operand, result, region, or successor lists
     in a property on the operation.
+
+    This option requires at least two variadic fields of the same kind and cannot be
+    combined with `SameVariadicSize` for that kind.
+    Optional fields count as variadic.
+
     For instance, the list `[a, b, c, d]` with segment sizes `[1, 3]` will result
     in the `[a], [b, c, d]` lists.
     The property is a `DenseArraybase[I32]` with one entry per segment (e.g. per
@@ -318,7 +323,11 @@ class AttrSizedSuccessorSegments(AttrSizedSegments):
 
 class SameVariadicSize(IRDLOption):
     """
-    All variadic definitions should have the same size.
+    All variadic fields of the same kind must have the same size.
+
+    This option requires at least two variadic fields of the same kind and cannot be
+    combined with `AttrSizedSegments` for that kind.
+    Optional fields count as variadic.
     """
 
 
@@ -1970,10 +1979,33 @@ def irdl_op_arg_definition(
 ) -> None:
     defs = get_construct_defs(op_def, construct)
 
-    if any(
-        isinstance(o, get_same_variadic_size_option(construct)) for o in op_def.options
-    ):
-        num_variadics = sum(isinstance(d, VariadicDef) for _, d in defs)
+    if op_def.options:
+        option_types = tuple(get_multiple_variadic_options(construct))
+        options = [o for o in op_def.options if isinstance(o, option_types)]
+    else:
+        options = []
+
+    if not defs and not options:
+        return
+
+    num_variadics = sum(isinstance(d, VariadicDef) for _, d in defs)
+
+    if num_variadics < 2 and options:
+        raise PyRDLOpDefinitionError(
+            f"{type(options[0]).__name__} requires at least two variadic "
+            f"{get_construct_name(construct)}s, but operation {op_def.name} "
+            f"defines {num_variadics}."
+        )
+    if num_variadics >= 2 and len(options) != 1:
+        same_size, attr_sized = get_multiple_variadic_options(construct)
+        raise PyRDLOpDefinitionError(
+            f"Operation {op_def.name} defines {num_variadics} variadic "
+            f"{get_construct_name(construct)}s and must specify exactly one of "
+            f"{same_size.__name__} or {attr_sized.__name__}."
+        )
+
+    option = options[0] if options else None
+    if isinstance(option, SameVariadicSize):
         variadics_encountered = 0
         num_defs = len(defs)
 
@@ -1997,16 +2029,7 @@ def irdl_op_arg_definition(
                     construct, arg_idx, num_defs, num_variadics, variadics_encountered
                 )
         return
-    if (
-        option := next(
-            (
-                o
-                for o in op_def.options
-                if isinstance(o, get_attr_size_option(construct))
-            ),
-            None,
-        )
-    ) is not None:
+    if isinstance(option, AttrSizedSegments):
         for arg_idx, (arg_name, arg_def) in enumerate(defs):
             if isinstance(arg_def, OptionalDef):
                 new_attrs[arg_name] = OptionalAttrAccessor(construct, arg_idx, option)
@@ -2035,16 +2058,6 @@ def irdl_op_arg_definition(
             else:
                 new_attrs[arg_name] = FixedAccessor(construct, arg_idx)
         else:
-            if isinstance(arg_def, VariadicDef):
-                # We've hit a second variadic
-                variadics_option = get_multiple_variadic_options(construct)
-                names = list(option.__name__ for option in variadics_option)
-                names, last_name = names[:-1], names[-1]
-                raise PyRDLOpDefinitionError(
-                    f"Operation {op_def.name} defines more than two variadic "
-                    f"{get_construct_name(construct)}s, but do not define any of "
-                    f"{', '.join(names)} or {last_name} PyRDL options."
-                )
             new_attrs[arg_name] = FixedAccessor(construct, arg_idx - num_defs)
 
 

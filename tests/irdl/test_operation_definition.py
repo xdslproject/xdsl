@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Sequence
 from typing import Annotated, ClassVar, Generic
 
 import pytest
@@ -35,11 +36,13 @@ from xdsl.irdl import (
     AttrSizedOperandSegments,
     AttrSizedRegionSegments,
     AttrSizedResultSegments,
+    AttrSizedSegments,
     AttrSizedSuccessorSegments,
     BaseAttr,
     EqAttrConstraint,
     IntVarConstraint,
     IRDLOperation,
+    IRDLOption,
     OpDef,
     OperandDef,
     PropertyDef,
@@ -47,6 +50,11 @@ from xdsl.irdl import (
     RangeVarConstraint,
     RegionDef,
     ResultDef,
+    SameVariadicOperandSize,
+    SameVariadicRegionSize,
+    SameVariadicResultSize,
+    SameVariadicSize,
+    SameVariadicSuccessorSize,
     VarConstraint,
     VarIRConstruct,
     attr_def,
@@ -1170,23 +1178,72 @@ def test_multiple_entry_args_op():
     op.verify()
 
 
-class OptionlessMultipleVarOp(IRDLOperation):
-    name = "test.multiple_var_op"
+@pytest.mark.parametrize(
+    "options",
+    [
+        (),
+        (SameVariadicOperandSize(), AttrSizedOperandSegments()),
+        (AttrSizedOperandSegments(), SameVariadicOperandSize()),
+    ],
+)
+def test_multiple_variadic_fields_require_one_size_option(
+    options: tuple[IRDLOption, ...],
+):
+    class TestOp(IRDLOperation):
+        name = "test.multiple_var_op"
 
-    optional = opt_operand_def()
-    variadic = var_operand_def()
+        optional = opt_operand_def()
+        variadic = var_operand_def()
+        irdl_options = options
 
-
-def test_no_multiple_var_option():
     with pytest.raises(
         PyRDLOpDefinitionError,
         match=re.escape(
-            "Operation test.multiple_var_op defines more than two variadic operands, "
-            "but do not define any of SameVariadicOperandSize or AttrSizedOperandSegments "
-            "PyRDL options."
+            "Operation test.multiple_var_op defines 2 variadic operands and must "
+            "specify exactly one of SameVariadicOperandSize or AttrSizedOperandSegments."
         ),
     ):
-        irdl_op_definition(OptionlessMultipleVarOp)
+        irdl_op_definition(TestOp)
+
+
+@pytest.mark.parametrize(
+    "field_def, option, construct_name, count",
+    [
+        (operand_def, SameVariadicOperandSize(), "operand", 0),
+        (opt_operand_def, SameVariadicOperandSize(), "operand", 1),
+        (var_operand_def, SameVariadicOperandSize(), "operand", 1),
+        (var_result_def, SameVariadicResultSize(), "result", 1),
+        (var_region_def, SameVariadicRegionSize(), "region", 1),
+        (var_successor_def, SameVariadicSuccessorSize(), "successor", 1),
+        (operand_def, AttrSizedOperandSegments(), "operand", 0),
+        (opt_operand_def, AttrSizedOperandSegments(), "operand", 1),
+        (var_operand_def, AttrSizedOperandSegments(), "operand", 1),
+        (var_result_def, AttrSizedResultSegments(), "result", 1),
+        (var_region_def, AttrSizedRegionSegments(), "region", 1),
+        (var_successor_def, AttrSizedSuccessorSegments(), "successor", 1),
+    ],
+)
+def test_size_option_requires_multiple_variadic_fields(
+    field_def: Callable[[], SSAValue | Sequence[SSAValue | Region | Block] | None],
+    option: SameVariadicSize | AttrSizedSegments,
+    construct_name: str,
+    count: int,
+):
+    class TestOp(IRDLOperation):
+        name = "test.size_option"
+
+        required = operand_def()
+        field = field_def()
+        irdl_options = (option,)
+
+    with pytest.raises(
+        PyRDLOpDefinitionError,
+        match=re.escape(
+            f"{type(option).__name__} requires at least two variadic "
+            f"{construct_name}s, but operation test.size_option defines {count}."
+        ),
+    ):
+        irdl_op_definition(TestOp)
 
 
 @irdl_op_definition
