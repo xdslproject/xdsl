@@ -224,7 +224,11 @@ def _convert_unary_intrinsic(
     intrinsic = declare_intrinsic(
         builder.module, _UNARY_INTRINSIC_MAP[type(op)], (operand.type,), fn_type
     )
-    val_map[op.results[0]] = builder.call(intrinsic, [operand])
+    flags = op.properties.get("fastmathFlags")
+    fastmath = (
+        [f.value for f in flags.data] if isinstance(flags, llvm.FastMathAttr) else []
+    )
+    val_map[op.results[0]] = builder.call(intrinsic, [operand], fastmath=fastmath)
 
 
 def _convert_binary_intrinsic(
