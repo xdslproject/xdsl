@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from itertools import accumulate, pairwise
+from typing import assert_type
 
 import pytest
 
@@ -517,6 +518,7 @@ def test_var_successor_builder():
 
     op.verify()
     assert len(op.successors) == 3
+    assert assert_type(op.successor, tuple[Block, ...]) == (block0, block0, block0)
 
 
 ################################################################################

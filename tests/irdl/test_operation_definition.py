@@ -599,7 +599,7 @@ def test_op_accessor_assignment():
             "Cannot write to named operands, regions, results, or successors."
         ),
     ):
-        op1.successor = [Block(), Block()]
+        op1.successor = (Block(), Block())
 
 
 def test_op_segmented_accessor_assignment():
@@ -668,7 +668,7 @@ def test_op_segmented_accessor_assignment():
             "Cannot write to named operands, regions, results, or successors."
         ),
     ):
-        op1.successors1 = [Block(), Block()]
+        op1.successors1 = (Block(), Block())
 
 
 ################################################################################
