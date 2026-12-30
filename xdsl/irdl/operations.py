@@ -1331,6 +1331,8 @@ def verify_variadic_same_size(
     Verify the number of 'construct' is valid, assuming all variadics have the same size.
     """
     defs = get_construct_defs(op_def, construct)
+    if length == len(defs):
+        return
     variadic_defs = tuple(d for _, d in defs if d.variadicity is not Variadicity.SINGLE)
     has_optional = any(d.variadicity is Variadicity.OPTIONAL for d in variadic_defs)
 
