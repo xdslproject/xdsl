@@ -54,6 +54,7 @@ from xdsl.dialects.arith import (
     XOrIOp,
 )
 from xdsl.dialects.builtin import (
+    DYNAMIC_INDEX,
     BoolAttr,
     DenseIntOrFPElementsAttr,
     DenseResourceAttr,
@@ -151,6 +152,55 @@ def test_constant_construction():
     c3 = ConstantOp(attr3)
     assert c3.value.type == value_type
     assert ConstantLike.get_constant_value(c3.result) == attr3
+
+
+@pytest.mark.parametrize(
+    "value, value_type, expected",
+    [
+        (2, i32, IntegerAttr(2, i32)),
+        (2, IndexType(), IntegerAttr(2, IndexType())),
+        (2.0, f32, FloatAttr(2.0, f32)),
+        *(
+            (2, t, DenseIntOrFPElementsAttr.from_list(t, [2]))
+            for t in (VectorType(i32, [4]), TensorType(i32, [2, 2]))
+        ),
+        *(
+            (2.0, t, DenseIntOrFPElementsAttr.from_list(t, [2.0]))
+            for t in (VectorType(f32, [4]), TensorType(f32, [2, 2]))
+        ),
+    ],
+)
+def test_constant_from_scalar(
+    value: int | float, value_type: Attribute, expected: Attribute
+):
+    c = ConstantOp.from_scalar(value, value_type)
+    assert c.value == expected
+    assert c.result.type == value_type
+    c.verify()
+
+
+@pytest.mark.parametrize(
+    "value, value_type",
+    [
+        # a float for an integer type
+        (1.0, i32),
+        (1.5, IndexType()),
+        (1.0, VectorType(i32, [4])),
+        (1.0, TensorType(IndexType(), [2, 2])),
+        # an int for a float type
+        (1, f32),
+        (1, VectorType(f32, [4])),
+        (1, TensorType(f32, [2, 2])),
+        # a dynamic shape
+        (1, TensorType(i32, [DYNAMIC_INDEX])),
+        (1.0, TensorType(f32, [2, DYNAMIC_INDEX])),
+        # an unsupported type
+        (1, MemRefType(i32, [4])),
+    ],
+)
+def test_constant_from_scalar_invalid(value: int | float, value_type: Attribute):
+    with pytest.raises(TypeError, match="Cannot create a constant of type"):
+        ConstantOp.from_scalar(value, value_type)
 
 
 @pytest.mark.parametrize(

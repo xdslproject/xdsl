@@ -176,6 +176,41 @@ class ConstantOp(IRDLOperation, HasFolderInterface):
             },
         )
 
+    @staticmethod
+    def from_scalar(value: int | float, value_type: Attribute) -> ConstantOp:
+        """
+        Creates a constant holding `value` if `value_type` is an integer, index or float
+        type, or a splat of `value` if it is a vector or a statically shaped tensor of
+        them. `value` must be an `int` for integers and indices, and a `float` for floats.
+        """
+        match value, value_type:
+            case int(), IntegerType() | IndexType():
+                return ConstantOp(IntegerAttr(value, value_type))
+            case float(), _ if isa(value_type, AnyFloat):
+                return ConstantOp(FloatAttr(value, value_type))
+            case int(), _ if (
+                isa(
+                    value_type,
+                    VectorType[IntegerType | IndexType]
+                    | TensorType[IntegerType | IndexType],
+                )
+                and value_type.has_static_shape()
+            ):
+                return ConstantOp(
+                    DenseIntOrFPElementsAttr.from_list(value_type, [value])
+                )
+            case float(), _ if (
+                isa(value_type, VectorType[AnyFloat] | TensorType[AnyFloat])
+                and value_type.has_static_shape()
+            ):
+                return ConstantOp(
+                    DenseIntOrFPElementsAttr.from_list(value_type, [value])
+                )
+            case _:
+                raise TypeError(
+                    f"Cannot create a constant of type {value_type} from {value!r}"
+                )
+
     def fold(self) -> Sequence[SSAValue | Attribute] | None:
         return (self.value,)
 
