@@ -459,9 +459,15 @@ class SymbolOpInterface(OpTrait):
 
     def get_visibility(self, op: Operation) -> Visibility:
         """Return the visibility of this symbol, defaulting to public."""
-        from xdsl.utils.symbol_table import SymbolTable
+        from xdsl.dialects.builtin import StringAttr
+        from xdsl.utils.symbol_table import Visibility
 
-        return SymbolTable.get_symbol_visibility(op)
+        visibility = op.get_attr_or_prop("sym_visibility")
+        if visibility is None:
+            return Visibility.PUBLIC
+        if not isinstance(visibility, StringAttr):
+            raise ValueError("Expected 'sym_visibility' to be a StringAttr")
+        return Visibility(visibility.data)
 
     def is_optional_symbol(self, op: Operation) -> bool:
         """
