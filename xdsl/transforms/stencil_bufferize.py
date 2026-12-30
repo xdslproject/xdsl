@@ -282,10 +282,19 @@ class ApplyStoreFoldPattern(RewritePattern):
             # from a full-domain destination, allocating one only if needed.
             stores = [store for store in stores if store.bounds == bounds]
             destinations = [store.field for store in stores]
-            if not destinations:
+            # A remaining store reads the result at its original position. A
+            # folded field can only supply that copy until its next write.
+            overwritten = bool(destinations) and any(
+                op not in stores
+                and might_effect(op, {MemoryEffectKind.WRITE}, destinations[0])
+                for use in stored.uses
+                if isinstance(use.operation, StoreOp) and use.operation not in stores
+                for op in walk_from_to(apply, use.operation)
+            )
+            if not destinations or overwritten:
                 field_type = FieldType(bounds, stored.type.element_type)
                 alloc = rewriter.insert(AllocOp(result_types=[field_type]))
-                destinations.append(alloc.field)
+                destinations.insert(0, alloc.field)
 
             new_apply = ApplyOp.build(
                 operands=[

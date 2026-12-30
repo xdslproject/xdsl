@@ -619,66 +619,69 @@ func.func @fvtp2d_qi(%arg0: !stencil.field<?x?x?xf64>, %arg1: !stencil.field<?x?
 // BUFF-NEXT:        %25 = stencil.store_result %21 : !stencil.result<f64>
 // BUFF-NEXT:        stencil.return %22, %23, %24, %25 : !stencil.result<f64>, !stencil.result<f64>, !stencil.result<f64>, !stencil.result<f64>
 // BUFF-NEXT:      } to <[0, -1, 0], [64, 65, 64]>
-// BUFF-NEXT:      stencil.apply(%arg7 = %6 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg8 = %7 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg9 = %4 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>, %arg10 = %3 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>, %arg11 = %2 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>, %arg12 = %1 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>) outs (%12 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>) {
+// BUFF-NEXT:      %13 = stencil.alloc : !stencil.field<[0,64]x[0,65]x[0,64]xf64>
+// BUFF-NEXT:      stencil.apply(%arg7 = %6 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg8 = %7 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg9 = %4 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>, %arg10 = %3 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>, %arg11 = %2 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>, %arg12 = %1 : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>) outs (%13 : !stencil.field<[0,64]x[0,65]x[0,64]xf64>) {
 // BUFF-NEXT:        %zero = arith.constant 0.000000e+00 : f64
 // BUFF-NEXT:        %one = arith.constant 1.000000e+00 : f64
-// BUFF-NEXT:        %13 = stencil.access %arg12[0, -1, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
-// BUFF-NEXT:        %14 = arith.cmpf oeq, %13, %zero : f64
-// BUFF-NEXT:        %15 = arith.select %14, %one, %zero : f64
-// BUFF-NEXT:        %16 = stencil.access %arg12[0, 0, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
-// BUFF-NEXT:        %17 = arith.mulf %16, %15 : f64
-// BUFF-NEXT:        %18 = arith.addf %13, %17 : f64
-// BUFF-NEXT:        %19 = stencil.access %arg8[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:        %20 = arith.cmpf ogt, %19, %zero : f64
-// BUFF-NEXT:        %21 = scf.if %20 -> (f64) {
-// BUFF-NEXT:          %22 = stencil.access %arg10[0, -1, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
-// BUFF-NEXT:          %23 = stencil.access %arg11[0, -1, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
-// BUFF-NEXT:          %24 = arith.mulf %19, %23 : f64
-// BUFF-NEXT:          %25 = arith.subf %22, %24 : f64
-// BUFF-NEXT:          %26 = arith.subf %one, %19 : f64
-// BUFF-NEXT:          %27 = arith.mulf %26, %25 : f64
-// BUFF-NEXT:          scf.yield %27 : f64
+// BUFF-NEXT:        %14 = stencil.access %arg12[0, -1, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
+// BUFF-NEXT:        %15 = arith.cmpf oeq, %14, %zero : f64
+// BUFF-NEXT:        %16 = arith.select %15, %one, %zero : f64
+// BUFF-NEXT:        %17 = stencil.access %arg12[0, 0, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
+// BUFF-NEXT:        %18 = arith.mulf %17, %16 : f64
+// BUFF-NEXT:        %19 = arith.addf %14, %18 : f64
+// BUFF-NEXT:        %20 = stencil.access %arg8[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
+// BUFF-NEXT:        %21 = arith.cmpf ogt, %20, %zero : f64
+// BUFF-NEXT:        %22 = scf.if %21 -> (f64) {
+// BUFF-NEXT:          %23 = stencil.access %arg10[0, -1, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
+// BUFF-NEXT:          %24 = stencil.access %arg11[0, -1, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
+// BUFF-NEXT:          %25 = arith.mulf %20, %24 : f64
+// BUFF-NEXT:          %26 = arith.subf %23, %25 : f64
+// BUFF-NEXT:          %27 = arith.subf %one, %20 : f64
+// BUFF-NEXT:          %28 = arith.mulf %27, %26 : f64
+// BUFF-NEXT:          scf.yield %28 : f64
 // BUFF-NEXT:        } else {
-// BUFF-NEXT:          %28 = stencil.access %arg9[0, 0, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
-// BUFF-NEXT:          %29 = stencil.access %arg11[0, 0, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
-// BUFF-NEXT:          %30 = arith.mulf %19, %29 : f64
-// BUFF-NEXT:          %31 = arith.addf %28, %30 : f64
-// BUFF-NEXT:          %32 = arith.addf %one, %19 : f64
-// BUFF-NEXT:          %33 = arith.mulf %32, %31 : f64
-// BUFF-NEXT:          scf.yield %33 : f64
+// BUFF-NEXT:          %29 = stencil.access %arg9[0, 0, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
+// BUFF-NEXT:          %30 = stencil.access %arg11[0, 0, 0] : !stencil.field<[0,64]x[-1,65]x[0,64]xf64>
+// BUFF-NEXT:          %31 = arith.mulf %20, %30 : f64
+// BUFF-NEXT:          %32 = arith.addf %29, %31 : f64
+// BUFF-NEXT:          %33 = arith.addf %one, %20 : f64
+// BUFF-NEXT:          %34 = arith.mulf %33, %32 : f64
+// BUFF-NEXT:          scf.yield %34 : f64
 // BUFF-NEXT:        }
-// BUFF-NEXT:        %34 = arith.mulf %21, %18 : f64
-// BUFF-NEXT:        %35 = scf.if %20 -> (f64) {
-// BUFF-NEXT:          %36 = stencil.access %arg7[0, -1, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:          %37 = arith.addf %36, %34 : f64
-// BUFF-NEXT:          scf.yield %37 : f64
+// BUFF-NEXT:        %35 = arith.mulf %22, %19 : f64
+// BUFF-NEXT:        %36 = scf.if %21 -> (f64) {
+// BUFF-NEXT:          %37 = stencil.access %arg7[0, -1, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
+// BUFF-NEXT:          %38 = arith.addf %37, %35 : f64
+// BUFF-NEXT:          scf.yield %38 : f64
 // BUFF-NEXT:        } else {
-// BUFF-NEXT:          %38 = stencil.access %arg7[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:          %39 = arith.addf %38, %34 : f64
-// BUFF-NEXT:          scf.yield %39 : f64
+// BUFF-NEXT:          %39 = stencil.access %arg7[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
+// BUFF-NEXT:          %40 = arith.addf %39, %35 : f64
+// BUFF-NEXT:          scf.yield %40 : f64
 // BUFF-NEXT:        }
-// BUFF-NEXT:        %40 = stencil.store_result %35 : !stencil.result<f64>
-// BUFF-NEXT:        stencil.return %40 : !stencil.result<f64>
+// BUFF-NEXT:        %41 = stencil.store_result %36 : !stencil.result<f64>
+// BUFF-NEXT:        stencil.return %41 : !stencil.result<f64>
 // BUFF-NEXT:      } to <[0, 0, 0], [64, 65, 64]>
-// BUFF-NEXT:      stencil.apply(%arg7 = %9 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg8 = %12 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>) outs (%0 : !stencil.field<[0,64]x[0,65]x[0,64]xf64>) {
-// BUFF-NEXT:        %13 = stencil.access %arg7[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:        %14 = stencil.access %arg8[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:        %15 = arith.mulf %13, %14 : f64
-// BUFF-NEXT:        %16 = stencil.store_result %15 : !stencil.result<f64>
-// BUFF-NEXT:        stencil.return %16 : !stencil.result<f64>
+// BUFF-NEXT:      %14 = stencil.load %13 : !stencil.field<[0,64]x[0,65]x[0,64]xf64> -> !stencil.temp<[0,64]x[0,65]x[0,64]xf64>
+// BUFF-NEXT:      stencil.apply(%arg7 = %9 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg8 = %13 : !stencil.field<[0,64]x[0,65]x[0,64]xf64>) outs (%0 : !stencil.field<[0,64]x[0,65]x[0,64]xf64>) {
+// BUFF-NEXT:        %15 = stencil.access %arg7[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
+// BUFF-NEXT:        %16 = stencil.access %arg8[0, 0, 0] : !stencil.field<[0,64]x[0,65]x[0,64]xf64>
+// BUFF-NEXT:        %17 = arith.mulf %15, %16 : f64
+// BUFF-NEXT:        %18 = stencil.store_result %17 : !stencil.result<f64>
+// BUFF-NEXT:        stencil.return %18 : !stencil.result<f64>
 // BUFF-NEXT:      } to <[0, 0, 0], [64, 65, 64]>
 // BUFF-NEXT:      stencil.apply(%arg7 = %6 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg8 = %10 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>, %arg9 = %0 : !stencil.field<[0,64]x[0,65]x[0,64]xf64>, %arg10 = %8 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>) outs (%11 : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>) {
-// BUFF-NEXT:        %13 = stencil.access %arg7[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:        %14 = stencil.access %arg8[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:        %15 = arith.mulf %13, %14 : f64
-// BUFF-NEXT:        %16 = stencil.access %arg9[0, 0, 0] : !stencil.field<[0,64]x[0,65]x[0,64]xf64>
-// BUFF-NEXT:        %17 = stencil.access %arg9[0, 1, 0] : !stencil.field<[0,64]x[0,65]x[0,64]xf64>
-// BUFF-NEXT:        %18 = arith.subf %16, %17 : f64
-// BUFF-NEXT:        %19 = arith.addf %15, %18 : f64
-// BUFF-NEXT:        %20 = stencil.access %arg10[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
-// BUFF-NEXT:        %21 = arith.divf %19, %20 : f64
-// BUFF-NEXT:        %22 = stencil.store_result %21 : !stencil.result<f64>
-// BUFF-NEXT:        stencil.return %22 : !stencil.result<f64>
+// BUFF-NEXT:        %15 = stencil.access %arg7[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
+// BUFF-NEXT:        %16 = stencil.access %arg8[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
+// BUFF-NEXT:        %17 = arith.mulf %15, %16 : f64
+// BUFF-NEXT:        %18 = stencil.access %arg9[0, 0, 0] : !stencil.field<[0,64]x[0,65]x[0,64]xf64>
+// BUFF-NEXT:        %19 = stencil.access %arg9[0, 1, 0] : !stencil.field<[0,64]x[0,65]x[0,64]xf64>
+// BUFF-NEXT:        %20 = arith.subf %18, %19 : f64
+// BUFF-NEXT:        %21 = arith.addf %17, %20 : f64
+// BUFF-NEXT:        %22 = stencil.access %arg10[0, 0, 0] : !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
+// BUFF-NEXT:        %23 = arith.divf %21, %22 : f64
+// BUFF-NEXT:        %24 = stencil.store_result %23 : !stencil.result<f64>
+// BUFF-NEXT:        stencil.return %24 : !stencil.result<f64>
 // BUFF-NEXT:      } to <[0, 0, 0], [64, 64, 64]>
+// BUFF-NEXT:      stencil.store %14 to %12(<[0, 0, 0], [64, 64, 64]>) : !stencil.temp<[0,64]x[0,65]x[0,64]xf64> to !stencil.field<[-4,68]x[-4,68]x[-4,68]xf64>
 // BUFF-NEXT:      func.return
 // BUFF-NEXT:    }

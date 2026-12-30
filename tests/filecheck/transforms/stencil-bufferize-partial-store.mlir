@@ -39,3 +39,30 @@ func.func @reuse_full(%full: !stencil.field<[0,6]xf64>, %inner: !stencil.field<[
   stencil.store %a to %inner(<[2], [4]>) : !stencil.temp<[0,6]xf64> to !stencil.field<[0,6]xf64>
   func.return
 }
+
+// The partial copy must still read the first result after %full is overwritten.
+// CHECK-LABEL: func.func @overwrite_full
+// CHECK: %[[SAVED:.*]] = stencil.alloc : !stencil.field<[0,6]xf64>
+// CHECK: outs (%[[SAVED]] : !stencil.field<[0,6]xf64>, %full : !stencil.field<[0,6]xf64>)
+// CHECK: %[[OLD:.*]] = stencil.load %[[SAVED]]
+// CHECK: stencil.apply() outs (%full
+// CHECK: stencil.store %[[OLD]] to %inner(<[2], [4]>)
+// LOWER-LABEL: func.func @overwrite_full
+// LOWER: %[[OLD_BUF:.*]] = memref.alloc
+// LOWER: memref.subview %[[OLD_BUF]][2] [2] [1]
+// LOWER: memref.subview %inner[2] [2] [1]
+// LOWER: "memref.copy"
+func.func @overwrite_full(%full: !stencil.field<[0,6]xf64>, %inner: !stencil.field<[0,6]xf64>) {
+  %a = stencil.apply() -> (!stencil.temp<[0,6]xf64>) {
+    %one = arith.constant 1.0 : f64
+    stencil.return %one : f64
+  }
+  stencil.store %a to %full(<[0], [6]>) : !stencil.temp<[0,6]xf64> to !stencil.field<[0,6]xf64>
+  %b = stencil.apply() -> (!stencil.temp<[0,6]xf64>) {
+    %two = arith.constant 2.0 : f64
+    stencil.return %two : f64
+  }
+  stencil.store %b to %full(<[0], [6]>) : !stencil.temp<[0,6]xf64> to !stencil.field<[0,6]xf64>
+  stencil.store %a to %inner(<[2], [4]>) : !stencil.temp<[0,6]xf64> to !stencil.field<[0,6]xf64>
+  func.return
+}
