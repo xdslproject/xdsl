@@ -12,20 +12,18 @@ func.func private @memref_result() -> memref<4xf32>
 
 // -----
 
-// CHECK: convert-func-to-llvm does not support multiple results, but @two_results has 2
-func.func @two_results(%a : i32, %b : f32) -> (i32, f32) {
-  func.return %a, %b : i32, f32
-}
+// CHECK: convert-func-to-llvm requires LLVM-compatible types, but the signature of @two_results contains index
+func.func private @two_results() -> (i32, index)
 
 // -----
 
 // The call is reached before the declaration of its callee.
-// CHECK: convert-func-to-llvm does not support multiple results, but @callee has 2
+// CHECK: convert-func-to-llvm requires LLVM-compatible types, but the signature of @callee contains index
 func.func @caller() {
-  %a, %b = func.call @callee() : () -> (i32, f32)
+  %a = func.call @callee() : () -> index
   func.return
 }
-func.func private @callee() -> (i32, f32)
+func.func private @callee() -> index
 
 // -----
 
