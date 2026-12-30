@@ -475,9 +475,11 @@ def walk_symbol_table(op: Operation) -> Iterator[Operation]:
     """
     Walk all of the operations nested under, and including, the given operation, without
     traversing into any nested symbol tables.
+
+    Unregistered operations are traversed even if they have a single region.
     """
     yield op
-    if op.has_trait(traits.SymbolTable):
+    if op.has_trait(traits.SymbolTable, value_if_unregistered=False):
         return
 
     regions = list(op.regions)
@@ -488,5 +490,5 @@ def walk_symbol_table(op: Operation) -> Iterator[Operation]:
             for op in block.ops:
                 yield op
 
-                if not op.has_trait(traits.SymbolTable):
+                if not op.has_trait(traits.SymbolTable, value_if_unregistered=False):
                     regions.extend(op.regions)
