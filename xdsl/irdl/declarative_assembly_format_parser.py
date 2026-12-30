@@ -27,7 +27,6 @@ from xdsl.irdl import (
     OptOperandDef,
     OptRegionDef,
     OptResultDef,
-    OptSingleBlockRegionDef,
     OptSuccessorDef,
     ParamAttrConstraint,
     ParamAttrDef,
@@ -39,7 +38,6 @@ from xdsl.irdl import (
     VarOperandDef,
     VarRegionDef,
     VarResultDef,
-    VarSingleBlockRegionDef,
     VarSuccessorDef,
     VerificationContext,
 )
@@ -597,9 +595,9 @@ class FormatParser(BaseParser):
                     self.raise_error(f"region '{region_name}' is already bound")
                 self.seen_regions[idx] = True
             match region_def:
-                case OptRegionDef() | OptSingleBlockRegionDef():
+                case OptRegionDef():
                     return OptionalRegionVariable(variable_name, idx)
-                case VarRegionDef() | VarSingleBlockRegionDef():
+                case VarRegionDef():
                     return VariadicRegionVariable(variable_name, idx)
                 case _:
                     return RegionVariable(variable_name, idx)
