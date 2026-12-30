@@ -1454,6 +1454,90 @@ class EmitC_MulOp(EmitC_BinaryOperation):
     result = result_def(EmitCArrayElementTypeConstr)
 
 
+class EmitC_IncDecOperation(IRDLOperation, abc.ABC):
+    """Base class for increment and decrement operations."""
+
+    T: ClassVar = VarConstraint.get("T", EmitCTypeConstr)
+
+    operand = operand_def(ParamAttrConstraint(EmitC_LValueType, (T,)))
+    result = result_def(T)
+
+    traits = traits_def(MemoryReadEffect(), MemoryWriteEffect())
+
+    assembly_format = "$operand attr-dict `:` type($operand)"
+
+    def __init__(self, operand: SSAValue | Operation, result_type: Attribute):
+        super().__init__(operands=[operand], result_types=[result_type])
+
+
+@irdl_op_definition
+class EmitC_PreIncrementOp(EmitC_IncDecOperation):
+    """
+    Pre-increment operation.
+
+    This operation models the C/C++ pre-increment operator on an lvalue.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.pre_increment %arg0 : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.pre_increment"
+
+
+@irdl_op_definition
+class EmitC_PostIncrementOp(EmitC_IncDecOperation):
+    """
+    Post-increment operation.
+
+    This operation models the C/C++ post-increment operator on an lvalue.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.post_increment %arg0 : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.post_increment"
+
+
+@irdl_op_definition
+class EmitC_PreDecrementOp(EmitC_IncDecOperation):
+    """
+    Pre-decrement operation.
+
+    This operation models the C/C++ pre-decrement operator on an lvalue.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.pre_decrement %arg0 : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.pre_decrement"
+
+
+@irdl_op_definition
+class EmitC_PostDecrementOp(EmitC_IncDecOperation):
+    """
+    Post-decrement operation.
+
+    This operation models the C/C++ post-decrement operator on an lvalue.
+
+    Example:
+
+    ```mlir
+    %0 = emitc.post_decrement %arg0 : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.post_decrement"
+
+
 @irdl_op_definition
 class EmitC_RemOp(EmitC_BinaryOperation):
     """
@@ -1768,6 +1852,10 @@ EmitC = Dialect(
         EmitC_LogicalOrOp,
         EmitC_MulAssignOp,
         EmitC_MulOp,
+        EmitC_PostDecrementOp,
+        EmitC_PostIncrementOp,
+        EmitC_PreDecrementOp,
+        EmitC_PreIncrementOp,
         EmitC_RemAssignOp,
         EmitC_RemOp,
         EmitC_SubAssignOp,
