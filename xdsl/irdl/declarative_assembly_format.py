@@ -32,7 +32,7 @@ from xdsl.ir import (
     TypedAttribute,
 )
 from xdsl.irdl import (
-    BaseAccessor,
+    Accessor,
     IRDLOperation,
     IRDLOperationInvT,
     OpDef,
@@ -42,6 +42,7 @@ from xdsl.irdl import (
     ParamAttrDef,
     ResultDef,
     Successor,
+    Variadicity,
     VarIRConstruct,
     VerificationContext,
     is_const_classvar,
@@ -838,9 +839,8 @@ class OperandsOrResultDirective(TypeableDirective, ABC):
         verify_variadic_same_size(len(set_to), op_def, construct, field_name)
 
         for i, (name, _) in enumerate(construct.get_defs(op_def)):
-            accessor = op_type.__dict__[name]
-            assert isinstance(accessor, BaseAccessor)
-            res = accessor.index(set_to)
+            accessor: Accessor[object, Variadicity] = op_type.__dict__[name]
+            res = accessor.indexer.get(set_to)
             if res is None:
                 res = ()
             if not isinstance(res, Sequence):

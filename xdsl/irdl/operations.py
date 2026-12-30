@@ -1,3 +1,17 @@
+"""
+Define, build and verify IRDL operations.
+
+An operation stores its operands, results, regions and successors in flat
+sequences. Each `IRConstructDef` subclass retrieves one of these sequences
+and its named field definitions. A field's `Variadicity` determines whether
+its accessor returns one element, an optional element or a sequence.
+
+When defining an operation, IRDL gives each field an indexer that selects
+its elements. An `Accessor` supplies the sequence to an `Indexer`. A
+`SegmentAccessor` also reads the current sizes from an attribute or property
+and supplies both inputs to a `SegmentIndexer`.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -373,6 +387,7 @@ class Variadicity(Enum):
     VARIADIC = auto()
 
 
+_T = TypeVar("_T")
 _ElementT = TypeVar("_ElementT", covariant=True)
 
 
@@ -1458,9 +1473,6 @@ def irdl_build_arg_list(
 ) -> tuple[list[Successor], list[int]]: ...
 
 
-_T = TypeVar("_T")
-
-
 def irdl_build_arg_list(
     construct: VarIRConstruct,
     args: Sequence[_T | Sequence[_T] | None],
@@ -1693,104 +1705,77 @@ def irdl_op_init(
     )
 
 
-_Construct = TypeVar("_Construct")
+_VariadicityT = TypeVar("_VariadicityT", bound=Variadicity, covariant=True)
+_Single: TypeAlias = Literal[Variadicity.SINGLE]
+_Optional: TypeAlias = Literal[Variadicity.OPTIONAL]
+_Variadic: TypeAlias = Literal[Variadicity.VARIADIC]
 
 
-@dataclass(frozen=True)
-class BaseAccessor(ABC):
-    """
-    Base class for accessor objects for retrieving operands, results, regions, and successors.
-    """
+class Indexer(ABC, Generic[_VariadicityT]):
+    """Select a field given only the elements of a flat sequence."""
 
-    construct: VarIRConstruct
-    """The construct type we are accessing."""
+    __slots__ = ()
+
+    @overload
+    def get(self: Indexer[_Single], elements: Sequence[_T], /) -> _T: ...
+
+    @overload
+    def get(self: Indexer[_Optional], elements: Sequence[_T], /) -> _T | None: ...
+
+    @overload
+    def get(self: Indexer[_Variadic], elements: Sequence[_T], /) -> Sequence[_T]: ...
+
+    @overload
+    def get(self, elements: Sequence[_T], /) -> _T | Sequence[_T] | None: ...
 
     @abstractmethod
-    def index(
-        self, args: Sequence[_Construct]
-    ) -> _Construct | Sequence[_Construct] | None:
-        """Index the sequence of all operands/results/etc., returning the correct elements/slice."""
-        ...
-
-    def __get__(
-        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
-    ) -> Any:
-        args = self.construct.get_constructs(obj)
-        return self.index(args)
-
-    def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
-        """
-        Writing to a named Operation construct is unsupported.
-        It is recommended to create a new operation instead."""
-        raise NotImplementedError(
-            "Cannot write to named operands, regions, results, or successors."
-        )
+    def get(self, elements: Sequence[_T], /) -> _T | Sequence[_T] | None: ...
 
 
-@dataclass(frozen=True)
-class FixedAccessor(BaseAccessor):
-    """Access a construct at a fixed offset from the start or end of the sequence."""
+@dataclass(frozen=True, slots=True)
+class FixedSingleIndexer(Indexer[_Single]):
+    index: int
 
-    idx: int
+    def get(self, elements: Sequence[_T]) -> _T:
+        return elements[self.index]
+
+
+@dataclass(frozen=True, slots=True)
+class FixedVariadicIndexer(Indexer[_Variadic]):
+    index: slice
+
+    def get(self, elements: Sequence[_T]) -> Sequence[_T]:
+        return elements[self.index]
+
+
+@dataclass(frozen=True, slots=True)
+class OptionalIndexer(Indexer[_Optional]):
     """
-    The construct/def index, negative for constructs after the variadic group.
-    Used for when the index is the same for both the construct and the def.
+    Select an optional field when it is the only variable-length field or all
+    variadic fields have the same size. In either case, the field is present
+    exactly when there is one element per definition.
     """
 
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        return args[self.idx]
+    position: int
+    num_defs: int
+
+    def get(self, elements: Sequence[_T]) -> _T | None:
+        return elements[self.position] if len(elements) == self.num_defs else None
 
 
-@dataclass(frozen=True)
-class SameOptionalAccessor(BaseAccessor):
-    """
-    Access an optional construct when all variadic arguments have the same size.
-    This occurs when the appropriate same-size option is set
-    or there is a single variadic.
-
-    In this case either all variadics contain 1 element or no elements.
-    """
-
+@dataclass(frozen=True, slots=True)
+class _SameSizeIndexer(Indexer[_VariadicityT]):
     def_index: int
     """The number of field definitions of this construct type before this one."""
     num_defs: int
-    """Number of accessors for this construct type."""
-
-    def index(self, args: Sequence[_Construct]) -> _Construct | None:
-        if len(args) == self.num_defs:
-            return args[self.def_index]
-        return None
-
-
-@dataclass(frozen=True)
-class UniqueVariadicAccessor(BaseAccessor):
-    """
-    Access a variadic construct in the case where it is the only variadic.
-    """
-
-    arg_start: int
-    """The number of constructs before the variadic group."""
-    arg_stop: int | None
-    """A negative offset from the end, or None when there are no trailing constructs."""
-
-    def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
-        return args[self.arg_start : self.arg_stop]
-
-
-@dataclass(frozen=True)
-class SameVariadicBaseAccessor(BaseAccessor, ABC):
-    def_index: int
-    """The number of field definitions of this construct type before this one."""
-    num_defs: int
-    """Number of accessors for this construct type."""
+    """Number of field definitions of this construct type."""
     num_variadics: int
-    """Number of variadic accessors for this construct type."""
+    """Number of variadic fields for this construct type."""
     variadics_encountered: int
-    """Number of variadic accessors for this construct type which appear before this one."""
+    """Number of variadic fields for this construct type which appear before this one."""
 
 
-@dataclass(frozen=True)
-class SameVariadicAccessor(SameVariadicBaseAccessor):
+class SameSizeVariadicIndexer(_SameSizeIndexer[_Variadic]):
     """
     Access a variadic construct in the case where all variadics have the same size.
 
@@ -1799,85 +1784,178 @@ class SameVariadicAccessor(SameVariadicBaseAccessor):
     number of variadic arguments.
     """
 
-    def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
-        variadic_diff = (len(args) - self.num_defs) // self.num_variadics
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T]) -> Sequence[_T]:
+        variadic_diff = (len(elements) - self.num_defs) // self.num_variadics
         start = self.def_index + self.variadics_encountered * variadic_diff
         end = start + 1 + variadic_diff
-        return args[start:end]
+        return elements[start:end]
 
 
-@dataclass(frozen=True)
-class SameVariadicSingleAccessor(SameVariadicBaseAccessor):
+class SameSizeSingleIndexer(_SameSizeIndexer[_Single]):
     """
     Access a non-variadic construct in the case where all variadics have the same size.
     """
 
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        variadic_diff = (len(args) - self.num_defs) // self.num_variadics
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T]) -> _T:
+        variadic_diff = (len(elements) - self.num_defs) // self.num_variadics
         start = self.def_index + self.variadics_encountered * variadic_diff
-        return args[start]
+        return elements[start]
 
 
-@dataclass(frozen=True)
-class BaseAttrAccessor(ABC):
-    """Base class for accessors that use stored segment sizes."""
+@dataclass(frozen=True, slots=True)
+class SegmentIndexer(ABC, Generic[_VariadicityT]):
+    """Select a field using one explicit size per segment."""
 
-    construct: VarIRConstruct
-    """The construct type we are accessing."""
-    idx: int
-    """
-    Index of this accessor.
-    i.e. the number of accessors of this construct type appearing before this one.
-    """
-    option: AttrSizedSegments
-    """The option that specifies where the segment sizes are stored."""
+    position: int
+
+    @overload
+    def get(
+        self: SegmentIndexer[_Single], elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T: ...
+
+    @overload
+    def get(
+        self: SegmentIndexer[_Optional], elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T | None: ...
+
+    @overload
+    def get(
+        self: SegmentIndexer[_Variadic], elements: Sequence[_T], sizes: Sequence[int]
+    ) -> Sequence[_T]: ...
+
+    @overload
+    def get(
+        self, elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T | Sequence[_T] | None: ...
 
     @abstractmethod
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        """
-        Index the sequence of all operands/results/etc., returning the correct elements/slice.
-        The `values` argument contains one size per segment.
-        """
-        ...
+    def get(
+        self, elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T | Sequence[_T] | None: ...
 
-    def __get__(self, obj: ir.Operation, objtype: type[IRDLOperation] | None = None):
-        args = self.construct.get_constructs(obj)
-        return self.index(self.option.sizes(obj), args)
+
+class SingleSegmentIndexer(SegmentIndexer[_Single]):
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T], sizes: Sequence[int]) -> _T:
+        return elements[sum(sizes[: self.position])]
+
+
+class OptionalSegmentIndexer(SegmentIndexer[_Optional]):
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T], sizes: Sequence[int]) -> _T | None:
+        if sizes[self.position]:
+            return elements[sum(sizes[: self.position])]
+        return None
+
+
+class VariadicSegmentIndexer(SegmentIndexer[_Variadic]):
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T], sizes: Sequence[int]) -> Sequence[_T]:
+        start = sum(sizes[: self.position])
+        return elements[start : start + sizes[self.position]]
+
+
+@dataclass(frozen=True, slots=True)
+class _BaseAccessor(Generic[_ElementT]):
+    """Named operation fields are read-only."""
+
+    def_type: type[IRConstructDef[_ElementT]]
 
     def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
-        """
-        Writing to a named Operation construct is unsupported.
-        It is recommended to create a new operation instead."""
         raise NotImplementedError(
             "Cannot write to named operands, regions, results, or successors."
         )
 
 
-@dataclass(frozen=True)
-class SingleAttrAccessor(BaseAttrAccessor):
-    """Access a non-variadic construct using stored segment sizes."""
+@dataclass(frozen=True, slots=True)
+class Accessor(_BaseAccessor[_ElementT], Generic[_ElementT, _VariadicityT]):
+    """
+    Read a named field by applying its indexer to the operation's elements.
 
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        return args[sum(values[: self.idx])]
+    The same indexer can select the field in a parallel sequence, such as
+    operand uses or the unresolved operands in the assembly parser.
+    """
+
+    indexer: Indexer[_VariadicityT]
+
+    @overload
+    def __get__(
+        self: Accessor[_ElementT, _Single],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT: ...
+
+    @overload
+    def __get__(
+        self: Accessor[_ElementT, _Optional],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT | None: ...
+
+    @overload
+    def __get__(
+        self: Accessor[_ElementT, _Variadic],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> Sequence[_ElementT]: ...
+
+    @overload
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None: ...
+
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None:
+        return self.indexer.get(self.def_type.get_constructs(obj))
 
 
-@dataclass(frozen=True)
-class VariadicAttrAccessor(BaseAttrAccessor):
-    """Access a variadic construct using stored segment sizes."""
+@dataclass(frozen=True, slots=True)
+class SegmentAccessor(_BaseAccessor[_ElementT], Generic[_ElementT, _VariadicityT]):
+    """Supply the elements and their current segment sizes to an indexer."""
 
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        start = sum(values[: self.idx])
-        return args[start : start + values[self.idx]]
+    indexer: SegmentIndexer[_VariadicityT]
+    option: AttrSizedSegments
 
+    @overload
+    def __get__(
+        self: SegmentAccessor[_ElementT, _Single],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT: ...
 
-@dataclass(frozen=True)
-class OptionalAttrAccessor(BaseAttrAccessor):
-    """Access an optional construct using stored segment sizes."""
+    @overload
+    def __get__(
+        self: SegmentAccessor[_ElementT, _Optional],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT | None: ...
 
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        if values[self.idx]:
-            return args[sum(values[: self.idx])]
-        return None
+    @overload
+    def __get__(
+        self: SegmentAccessor[_ElementT, _Variadic],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> Sequence[_ElementT]: ...
+
+    @overload
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None: ...
+
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None:
+        elements = self.def_type.get_constructs(obj)
+        sizes = self.option.sizes(obj)
+        return self.indexer.get(elements, sizes)
 
 
 def irdl_op_arg_definition(
@@ -1918,31 +1996,27 @@ def irdl_op_arg_definition(
         for arg_idx, (arg_name, arg_def) in enumerate(defs):
             if arg_def.variadicity is not Variadicity.SINGLE:
                 if arg_def.variadicity is Variadicity.OPTIONAL:
-                    new_attrs[arg_name] = SameOptionalAccessor(
-                        construct, arg_idx, num_defs
-                    )
+                    indexer = OptionalIndexer(arg_idx, num_defs)
                 else:
-                    new_attrs[arg_name] = SameVariadicAccessor(
-                        construct,
-                        arg_idx,
-                        num_defs,
-                        num_variadics,
-                        variadics_encountered,
+                    indexer = SameSizeVariadicIndexer(
+                        arg_idx, num_defs, num_variadics, variadics_encountered
                     )
                 variadics_encountered += 1
             else:
-                new_attrs[arg_name] = SameVariadicSingleAccessor(
-                    construct, arg_idx, num_defs, num_variadics, variadics_encountered
+                indexer = SameSizeSingleIndexer(
+                    arg_idx, num_defs, num_variadics, variadics_encountered
                 )
+            new_attrs[arg_name] = Accessor(construct, indexer)
         return
     if isinstance(option, AttrSizedSegments):
         for arg_idx, (arg_name, arg_def) in enumerate(defs):
             if arg_def.variadicity is Variadicity.OPTIONAL:
-                new_attrs[arg_name] = OptionalAttrAccessor(construct, arg_idx, option)
+                segment_indexer = OptionalSegmentIndexer(arg_idx)
             elif arg_def.variadicity is Variadicity.VARIADIC:
-                new_attrs[arg_name] = VariadicAttrAccessor(construct, arg_idx, option)
+                segment_indexer = VariadicSegmentIndexer(arg_idx)
             else:
-                new_attrs[arg_name] = SingleAttrAccessor(construct, arg_idx, option)
+                segment_indexer = SingleSegmentIndexer(arg_idx)
+            new_attrs[arg_name] = SegmentAccessor(construct, segment_indexer, option)
         return
 
     before_variadic = True
@@ -1953,18 +2027,17 @@ def irdl_op_arg_definition(
             if arg_def.variadicity is not Variadicity.SINGLE:
                 before_variadic = False
                 if arg_def.variadicity is Variadicity.OPTIONAL:
-                    new_attrs[arg_name] = SameOptionalAccessor(
-                        construct, arg_idx, num_defs
-                    )
+                    indexer = OptionalIndexer(arg_idx, num_defs)
                 else:
                     num_trailing = num_defs - arg_idx - 1
-                    new_attrs[arg_name] = UniqueVariadicAccessor(
-                        construct, arg_idx, -num_trailing if num_trailing else None
+                    indexer = FixedVariadicIndexer(
+                        slice(arg_idx, -num_trailing if num_trailing else None)
                     )
             else:
-                new_attrs[arg_name] = FixedAccessor(construct, arg_idx)
+                indexer = FixedSingleIndexer(arg_idx)
         else:
-            new_attrs[arg_name] = FixedAccessor(construct, arg_idx - num_defs)
+            indexer = FixedSingleIndexer(arg_idx - num_defs)
+        new_attrs[arg_name] = Accessor(construct, indexer)
 
 
 @dataclass(frozen=True)
