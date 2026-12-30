@@ -207,16 +207,30 @@ class SymbolTable:
     @staticmethod
     def walk_symbol_tables(
         op: Operation, all_sym_uses_visible: bool
-    ) -> Iterator[Operation]:
+    ) -> Iterator[tuple[Operation, bool]]:
         """
-        Walks all symbol table operations nested within, and including, `op`.
-        For each symbol table operation, the provided callback is invoked with the op
-        and a boolean signifying if the symbols within that symbol table can be
-        treated as if all uses within the IR are visible to the caller.
-        `all_sym_uses_visible` identifies whether all of the symbol uses of symbols
-        within `op` are visible.
+        Yield symbol tables in post-order, including `op` if it is a symbol table.
+
+        The boolean indicates whether the caller can see all IR uses of the
+        symbols in that table. `all_sym_uses_visible` supplies the initial value.
         """
-        raise NotImplementedError
+
+        is_symbol_table = op.has_trait(traits.SymbolTable, value_if_unregistered=False)
+        if is_symbol_table:
+            symbol = op.get_trait(traits.SymbolOpInterface)
+            all_sym_uses_visible |= symbol is None or symbol.is_private(op)
+        else:
+            all_sym_uses_visible = True
+
+        for region in op.regions:
+            for block in region.blocks:
+                for nested_op in block.ops:
+                    yield from SymbolTable.walk_symbol_tables(
+                        nested_op, all_sym_uses_visible
+                    )
+
+        if is_symbol_table:
+            yield op, all_sym_uses_visible
 
     @overload
     @staticmethod
