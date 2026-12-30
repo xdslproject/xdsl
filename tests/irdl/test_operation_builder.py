@@ -16,6 +16,9 @@ from xdsl.irdl import (
     AttrSizedSuccessorSegments,
     IRDLOperation,
     SameVariadicOperandSize,
+    SameVariadicRegionSize,
+    SameVariadicResultSize,
+    SameVariadicSuccessorSize,
     VarIRConstruct,
     attr_def,
     irdl_op_definition,
@@ -157,6 +160,8 @@ def test_opt_operand_builder():
     op2.verify()
     assert [operand for operand in op1.operands] == [op.res]
     assert len(op2.operands) == 0
+    assert op1.res is op.res
+    assert op2.res is None
 
 
 def test_opt_operand_builder_two_args():
@@ -198,13 +203,18 @@ class SameSizeVarOperandOp(IRDLOperation):
 
 
 def test_same_size_operand_builder():
-    op1 = ResultOp.build(result_types=[StringAttr("0")]).res
-    op2 = SameSizeVarOperandOp.build(operands=[[op1, op1], op1, [op1, op1]])
-    op2.verify()
-    assert tuple(op2.operands) == (op1, op1, op1, op1, op1)
-    op2 = SameSizeVarOperandOp.create(operands=[op1, op1, op1, op1, op1])
-    op2.verify()
-    assert (op2.var1, op2.op1, op2.var2) == ((op1, op1), op1, (op1, op1))
+    operands = tuple(create_ssa_value(i32) for _ in range(5))
+    groups = (operands[:2], operands[2], operands[3:])
+    built = SameSizeVarOperandOp.build(operands=groups)
+    built.verify()
+    assert tuple(built.operands) == operands
+
+    op = SameSizeVarOperandOp.create(operands=operands)
+    op.verify()
+    assert (op.var1, op.op1, op.var2) == groups
+
+    empty = SameSizeVarOperandOp.build(operands=[[], operands[2], []])
+    assert (empty.var1, empty.op1, empty.var2) == ((), operands[2], ())
 
 
 def test_same_size_operand_builder2():
@@ -450,6 +460,7 @@ def test_successor_op_successor():
     _ = Region([block0, block1])
 
     op.verify()
+    assert op.successor is block0
     assert len(op.successors) == 1
 
 
@@ -507,6 +518,56 @@ def test_var_successor_builder():
 ################################################################################
 #                               Segment sizes                                  #
 ################################################################################
+
+
+def test_same_size_optional_and_variadic():
+    """Optional fields count towards the same-size requirement for each kind."""
+
+    @irdl_op_definition
+    class TestOp(IRDLOperation):
+        name = "test.same_size"
+        opt_operand = opt_operand_def()
+        var_operand = var_operand_def()
+        opt_result = opt_result_def()
+        var_result = var_result_def()
+        opt_region = opt_region_def()
+        var_region = var_region_def()
+        opt_successor = opt_successor_def()
+        var_successor = var_successor_def()
+        irdl_options = (
+            SameVariadicOperandSize(),
+            SameVariadicResultSize(),
+            SameVariadicRegionSize(),
+            SameVariadicSuccessorSize(),
+        )
+        traits = traits_def(IsTerminator())
+
+    empty = TestOp.create()
+    empty.verify()
+    assert empty.opt_operand is None
+    assert empty.opt_result is None
+    assert empty.opt_region is None
+    assert empty.opt_successor is None
+    assert not empty.var_operand
+    assert not empty.var_result
+    assert not empty.var_region
+    assert not empty.var_successor
+
+    operands = (create_ssa_value(i32), create_ssa_value(i32))
+    regions = (Region(), Region())
+    successors = (Block(), Block())
+    op = TestOp.build(
+        operands=operands,
+        result_types=[i32, i32],
+        regions=regions,
+        successors=successors,
+    )
+    _ = Region([Block([op]), *successors])
+    op.verify()
+    assert (op.opt_operand, *op.var_operand) == operands
+    assert (op.opt_result, *op.var_result) == op.results
+    assert (op.opt_region, *op.var_region) == regions
+    assert (op.opt_successor, *op.var_successor) == successors
 
 
 @pytest.mark.parametrize("as_property", [True, False])
