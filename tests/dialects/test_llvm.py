@@ -752,6 +752,17 @@ def test_flog2_op():
     assert op.res.type == builtin.f32
 
 
+def test_flog10_fastmath():
+    val = create_ssa_value(builtin.f32)
+    assert llvm.FLog10Op(val).fastmathFlags == llvm.FastMathAttr(None)
+
+    flag = FastMathFlag.APPROX_FUNC
+    assert llvm.FLog10Op(val, flag).fastmathFlags == llvm.FastMathAttr([flag])
+
+    flags = llvm.FastMathAttr([FastMathFlag.NO_NANS, FastMathFlag.NO_INFS])
+    assert llvm.FLog10Op(val, flags).fastmathFlags == flags
+
+
 def test_fcopysign_op():
     lhs = create_ssa_value(builtin.f32)
     rhs = create_ssa_value(builtin.f32)

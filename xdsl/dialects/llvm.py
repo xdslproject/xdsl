@@ -3494,7 +3494,7 @@ class FLog10Op(IRDLOperation):
         fast_math: FastMathAttr | FastMathFlag | None = None,
     ):
         if not isinstance(fast_math, FastMathAttr):
-            fast_math = FastMathAttr(fast_math)
+            fast_math = FastMathAttr([fast_math] if fast_math is not None else None)
         super().__init__(
             operands=[arg],
             result_types=[SSAValue.get(arg).type],

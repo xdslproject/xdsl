@@ -47,12 +47,14 @@ func.func @intrinsics(%a : f32, %b : f32, %c : f32, %d : f64) {
 func.func @intrinsics_fastmath(%a : f32, %b : f32, %c : f32) {
   // CHECK-NEXT: %absf = llvm.intr.fabs(%a) {fastmathFlags = #llvm.fastmath<fast>} : (f32) -> f32
   %absf = math.absf %a fastmath<fast> : f32
+  // CHECK-NEXT: %log10 = llvm.intr.log10(%a) {fastmathFlags = #llvm.fastmath<nnan,afn>} : (f32) -> f32
+  %log10 = math.log10 %a fastmath<nnan,afn> : f32
   // CHECK-NEXT: %powf = llvm.intr.pow(%a, %b) {fastmathFlags = #llvm.fastmath<nnan,ninf>} : (f32, f32) -> f32
   %powf = math.powf %a, %b fastmath<nnan,ninf> : f32
   // CHECK-NEXT: %fma = llvm.intr.fma(%a, %b, %c) {fastmathFlags = #llvm.fastmath<contract>} : (f32, f32, f32) -> f32
   %fma = math.fma %a, %b, %c fastmath<contract> : f32
-  // CHECK-NEXT: "test.op"(%absf, %powf, %fma) : (f32, f32, f32) -> ()
-  "test.op"(%absf, %powf, %fma) : (f32, f32, f32) -> ()
+  // CHECK-NEXT: "test.op"(%absf, %log10, %powf, %fma) : (f32, f32, f32, f32) -> ()
+  "test.op"(%absf, %log10, %powf, %fma) : (f32, f32, f32, f32) -> ()
   func.return
 }
 
