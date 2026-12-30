@@ -15,7 +15,7 @@ from xdsl.dialects.arith import (
 from xdsl.dialects.builtin import Builtin, IntegerAttr, IntegerType, ModuleOp
 from xdsl.ir import Region
 from xdsl.ir.post_order import PostOrderIterator
-from xdsl.irdl import VarIRConstruct, verify_variadic_size
+from xdsl.irdl import OperandDef, verify_variadic_size
 from xdsl.parser import Parser as XdslParser
 from xdsl.pattern_rewriter import PatternRewriter
 from xdsl.rewriter import InsertPoint
@@ -122,7 +122,7 @@ class RewritingMicrobenchmarks(BenchmarkClass):
         self.const_1 = cast(ConstantOp, next(ops))
         self.add_op = cast(AddiOp, next(ops))
         self.add_op_def = AddiOp.get_irdl_definition()
-        self.add_op_construct = VarIRConstruct.OPERAND
+        self.add_op_construct = OperandDef
         self.add_op_result = self.add_op.result
         self.add_op_result_use = next(iter(self.add_op_result.uses))
         self.sub_op = SubiOp(self.const_1, self.const_0)
