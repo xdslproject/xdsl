@@ -18,6 +18,7 @@ attributes with a special meaning in the upstream conversion, such as
 
 from collections.abc import Sequence
 
+from xdsl.builder import Builder
 from xdsl.context import Context
 from xdsl.dialects import builtin, func, llvm
 from xdsl.ir import Attribute, Operation, SSAValue
@@ -29,6 +30,7 @@ from xdsl.pattern_rewriter import (
     RewritePattern,
     op_type_rewrite_pattern,
 )
+from xdsl.rewriter import InsertPoint
 from xdsl.traits import SymbolTable
 from xdsl.utils.exceptions import PassFailedException
 
@@ -81,30 +83,30 @@ def _get_linkage(op: func.FuncOp) -> llvm.LinkageAttr:
 
 
 def _pack_results(
-    values: Sequence[SSAValue], struct_type: Attribute
-) -> Sequence[Operation]:
+    values: Sequence[SSAValue], struct_type: Attribute, builder: Builder
+) -> SSAValue:
     """
-    Returns the operations that build a struct from these values, the last of which
-    returns the struct.
+    Builds a struct from these values, and returns it.
     """
-    ops: list[Operation] = [llvm.PoisonOp(struct_type)]
+    struct = builder.insert(llvm.PoisonOp(struct_type)).results[0]
     for i, value in enumerate(values):
         position = builtin.DenseArrayBase.from_list(builtin.i64, [i])
-        ops.append(llvm.InsertValueOp(position, ops[-1].results[0], value))
-    return ops
+        struct = builder.insert(llvm.InsertValueOp(position, struct, value)).results[0]
+    return struct
 
 
 def _unpack_results(
-    struct: SSAValue, types: Sequence[Attribute]
-) -> Sequence[llvm.ExtractValueOp]:
+    struct: SSAValue, types: Sequence[Attribute], builder: Builder
+) -> Sequence[SSAValue]:
     """
-    Returns the operations that extract the fields of a struct, one for each of these
-    types.
+    Extracts the fields of a struct, which have these types, and returns them.
     """
     return [
-        llvm.ExtractValueOp(
-            builtin.DenseArrayBase.from_list(builtin.i64, [i]), struct, type
-        )
+        builder.insert(
+            llvm.ExtractValueOp(
+                builtin.DenseArrayBase.from_list(builtin.i64, [i]), struct, type
+            )
+        ).res
         for i, type in enumerate(types)
     ]
 
@@ -121,14 +123,13 @@ class ConvertFuncOp(RewritePattern):
 
         for block in op.body.blocks:
             if isinstance(return_op := block.last_op, func.ReturnOp):
-                returned = return_op.arguments
-                pack_ops: Sequence[Operation] = ()
+                returned: Sequence[SSAValue] = return_op.arguments
                 if output is not None and len(outputs) > 1:
-                    pack_ops = _pack_results(returned, output)
-                    returned = pack_ops[-1].results
+                    rewriter.insertion_point = InsertPoint.before(return_op)
+                    returned = (_pack_results(returned, output, rewriter),)
                 llvm_return = llvm.ReturnOp(*returned)
                 llvm_return.attributes.update(return_op.attributes)
-                rewriter.replace(return_op, (*pack_ops, llvm_return))
+                rewriter.replace(return_op, llvm_return)
 
         rewriter.replace(
             op,
@@ -173,10 +174,9 @@ class ConvertCallOp(RewritePattern):
         )
         call.attributes.update(op.attributes)
         if len(op.results) > 1:
-            unpack_ops = _unpack_results(call.results[0], op.result_types)
-            rewriter.replace(
-                op, (call, *unpack_ops), [unpack_op.res for unpack_op in unpack_ops]
-            )
+            rewriter.insert(call)
+            results = _unpack_results(call.results[0], op.result_types, rewriter)
+            rewriter.replace(op, (), results)
         else:
             rewriter.replace(op, call)
 
