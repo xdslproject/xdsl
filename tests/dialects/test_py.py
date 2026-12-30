@@ -62,8 +62,8 @@ def test_func_init():
     func.verify()
     assert func.func_name.data == "f"
     assert func.arg_names == ArrayAttr([StringAttr("x")])
-    assert func.attributes["arg_names"] == func.arg_names
-    assert "arg_names" not in func.properties
+    assert func.properties["arg_names"] == func.arg_names
+    assert "arg_names" not in func.attributes
     assert func.body.block.args[0].type == int_type
 
 
@@ -82,6 +82,7 @@ def test_func_arg_names_from_ssa():
     assert isinstance(func, py.PyFuncOp)
     func.verify()
     assert func.arg_names == ArrayAttr([StringAttr("x"), StringAttr("x_1")])
+    assert "arg_names" not in func.properties
     assert "arg_names" not in func.attributes
 
 

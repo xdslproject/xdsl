@@ -46,7 +46,6 @@ from xdsl.irdl import (
     irdl_attr_definition,
     irdl_op_definition,
     operand_def,
-    opt_attr_def,
     opt_prop_def,
     prop_def,
     region_def,
@@ -408,7 +407,7 @@ class PyFuncOp(PyOperation):
     name = "py.func"
     func_name = prop_def(SymbolNameConstraint())
     function_type = prop_def(FunctionType)
-    arg_names_attr = opt_attr_def(ArrayAttr[StringAttr], attr_name="arg_names")
+    explicit_arg_names = opt_prop_def(ArrayAttr[StringAttr], prop_name="arg_names")
     """Original Python parameter names in signature order, independent of SSA names."""
     body = region_def("single_block")
 
@@ -426,16 +425,16 @@ class PyFuncOp(PyOperation):
             properties={
                 "func_name": StringAttr.get(name),
                 "function_type": function_type,
+                "arg_names": arg_names,
             },
-            attributes={"arg_names": arg_names},
             regions=[body],
         )
 
     @property
     def arg_names(self) -> ArrayAttr[StringAttr]:
         """Use the original Python names, falling back to unique SSA names."""
-        if self.arg_names_attr is not None:
-            return self.arg_names_attr
+        if self.explicit_arg_names is not None:
+            return self.explicit_arg_names
         args = self.body.block.args
         if any(not arg.name_hint for arg in args):
             raise ValueError("Provide arg_names for unnamed py.func arguments")
@@ -456,12 +455,14 @@ class PyFuncOp(PyOperation):
             parser.raise_error(
                 "py.func does not take argument or result attributes", pos, parser.pos
             )
+        attributes = dict(extra_attrs.data) if extra_attrs is not None else {}
         return cls.build(
             properties={
                 "func_name": StringAttr(name),
                 "function_type": FunctionType.from_lists(inputs, outputs),
+                "arg_names": attributes.pop("arg_names", None),
             },
-            attributes=extra_attrs.data if extra_attrs is not None else None,
+            attributes=attributes,
             regions=[body],
         )
 
@@ -471,7 +472,7 @@ class PyFuncOp(PyOperation):
             self.func_name,
             self.function_type,
             self.body,
-            self.attributes,
+            self.attributes | self.properties,
             reserved_attr_names=("func_name", "function_type"),
         )
 
@@ -482,10 +483,10 @@ class PyFuncOp(PyOperation):
             raise VerifyException(f"Expected a single result type, got {len(outputs)}")
         if not all(isinstance(t, PyObjectType) for t in (*inputs, *outputs)):
             raise VerifyException("Expected a function type of !py.object types")
-        if self.arg_names_attr is not None:
-            if len(self.arg_names_attr) != len(inputs):
+        if self.explicit_arg_names is not None:
+            if len(self.explicit_arg_names) != len(inputs):
                 raise VerifyException("Expected one Python name per function argument")
-            if len(set(self.arg_names_attr)) != len(inputs):
+            if len(set(self.explicit_arg_names)) != len(inputs):
                 raise VerifyException("Expected unique Python argument names")
         if tuple(arg.type for arg in self.body.block.args) != inputs:
             raise VerifyException(

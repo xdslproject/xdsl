@@ -96,10 +96,10 @@ builtin.module {
 // CHECK-GENERIC-NEXT:    ^bb0(%x: !py.object<"int">):
 // CHECK-GENERIC-NEXT:      "py.return"(%x) : (!py.object<"int">) -> ()
 // CHECK-GENERIC-NEXT:    }) : () -> ()
-// CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "mixed", function_type = (!py.object, !py.object, !py.object) -> !py.object}> ({
+// CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "mixed", function_type = (!py.object, !py.object, !py.object) -> !py.object, arg_names = ["x", "x_2", "y"]}> ({
 // CHECK-GENERIC-NEXT:    ^bb0(%x: !py.object, %x_1: !py.object, %arg: !py.object):
 // CHECK-GENERIC-NEXT:      "py.return"(%x_1) : (!py.object) -> ()
-// CHECK-GENERIC-NEXT:    }) {arg_names = ["x", "x_2", "y"]} : () -> ()
+// CHECK-GENERIC-NEXT:    }) : () -> ()
 // CHECK-GENERIC-NEXT:    "py.func"() <{func_name = "zero", function_type = () -> !py.object}> ({
 // CHECK-GENERIC-NEXT:      %21 = "py.const"() <{const = #builtin.int<0>}> : () -> !py.object
 // CHECK-GENERIC-NEXT:      "py.return"(%21) : (!py.object) -> ()
