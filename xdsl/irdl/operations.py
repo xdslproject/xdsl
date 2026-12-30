@@ -429,6 +429,7 @@ class RegionDef:
     """
 
     entry_args: RangeConstraint = field(default_factory=AnyRange)
+    single_block: bool = False
 
 
 @dataclass(frozen=True)
@@ -443,21 +444,6 @@ class OptRegionDef(RegionDef, OptionalDef):
 
 VarRegion: TypeAlias = tuple[ir.Region, ...]
 OptRegion: TypeAlias = ir.Region | None
-
-
-@dataclass(frozen=True)
-class SingleBlockRegionDef(RegionDef):
-    """An IRDL region definition that expects exactly one block."""
-
-
-@dataclass(frozen=True)
-class VarSingleBlockRegionDef(VarRegionDef):
-    """An IRDL variadic region definition that expects exactly one block."""
-
-
-@dataclass(frozen=True)
-class OptSingleBlockRegionDef(OptRegionDef):
-    """An IRDL optional region definition that expects exactly one block."""
 
 
 @dataclass(frozen=True)
@@ -749,11 +735,11 @@ def region_def(
     """
     Defines a region of an operation.
     """
-    cls = RegionDef if single_block is None else SingleBlockRegionDef
-
     return cast(
         ir.Region,
-        cls(range_constr_coercion(entry_args)),
+        RegionDef(
+            range_constr_coercion(entry_args), single_block=single_block is not None
+        ),
     )
 
 
@@ -768,10 +754,11 @@ def var_region_def(
     """
     Defines a variadic region of an operation.
     """
-    cls = VarRegionDef if single_block is None else VarSingleBlockRegionDef
     return cast(
         VarRegion,
-        cls(range_constr_coercion(entry_args)),
+        VarRegionDef(
+            range_constr_coercion(entry_args), single_block=single_block is not None
+        ),
     )
 
 
@@ -786,10 +773,11 @@ def opt_region_def(
     """
     Defines an optional region of an operation.
     """
-    cls = OptRegionDef if single_block is None else OptSingleBlockRegionDef
     return cast(
         OptRegion,
-        cls(range_constr_coercion(entry_args)),
+        OptRegionDef(
+            range_constr_coercion(entry_args), single_block=single_block is not None
+        ),
     )
 
 
@@ -1444,10 +1432,7 @@ def irdl_op_verify_regions(
             entry_block = regions.first_block
             entry_arg_types_list.append(entry_block and entry_block.arg_types)
 
-        if isinstance(
-            region_def,
-            SingleBlockRegionDef | VarSingleBlockRegionDef | OptSingleBlockRegionDef,
-        ):
+        if region_def.single_block:
             for i, block_count in enumerate(block_counts):
                 if block_count != 1:
                     idx_msg = f"[{i}]" if isinstance(regions, tuple) else ""
