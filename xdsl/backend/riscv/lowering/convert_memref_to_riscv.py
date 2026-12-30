@@ -35,6 +35,7 @@ from xdsl.pattern_rewriter import (
     op_type_rewrite_pattern,
 )
 from xdsl.traits import SymbolTable
+from xdsl.utils.comparisons import signed_lower_bound, signed_upper_bound
 from xdsl.utils.exceptions import DiagnosticException
 
 
@@ -395,6 +396,17 @@ class ConvertMemRefSubviewOp(RewritePattern):
                 index_val.name_hint = "subview_dim_index"
                 indices.append(index_val)
             offset_ops, offset_rd = get_strided_pointer(src_rd, indices, source_type)
+        elif not (
+            signed_lower_bound(12) <= offset * factor < signed_upper_bound(12)
+        ):
+            # The offset does not fit in the immediate of `addi`
+            index_ops = []
+            offset_ops = (
+                offset_op := rv32.LiOp(offset * factor),
+                # TODO: this assumes rv32, generalise to rv64
+                add_op := rv32.AddOp(src_rd, offset_op, comment="subview offset"),
+            )
+            offset_rd = add_op.rd
         else:
             factor_op = riscv.ops.AddiOp(
                 src_rd,

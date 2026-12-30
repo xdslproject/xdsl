@@ -344,3 +344,23 @@ memref.store %v, %m[%i0, %i1] : memref<2x3xf64, strided<[6, 1], offset: ?>>
 "test.op"(%v) : (f64) -> ()
 
 // CHECK: MemRef memref<2xf64, strided<[?]>> with dynamic stride is not yet implemented
+
+// -----
+
+// The byte offset of a subview may not fit in the 12-bit immediate of `addi`.
+
+// CHECK:         %m = "test.op"() : () -> memref<64x64xf64>
+%m = "test.op"() : () -> memref<64x64xf64>
+
+// CHECK-NEXT:    %fits = builtin.unrealized_conversion_cast %m : memref<64x64xf64> to !riscv.reg
+// CHECK-NEXT:    %fits_1 = riscv.addi %fits, 2040 {comment = "subview offset"} : (!riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %fits_2 = builtin.unrealized_conversion_cast %fits_1 : !riscv.reg to memref<1xf64, strided<[1], offset: 255>>
+%fits = memref.subview %m[3, 63][1, 1][1, 1] : memref<64x64xf64> to memref<1xf64, strided<[1], offset: 255>>
+"test.op"(%fits) : (memref<1xf64, strided<[1], offset: 255>>) -> ()
+
+// CHECK:         %too_large = builtin.unrealized_conversion_cast %m : memref<64x64xf64> to !riscv.reg
+// CHECK-NEXT:    %too_large_1 = rv32.li 2048 : !riscv.reg
+// CHECK-NEXT:    %too_large_2 = rv32.add %too_large, %too_large_1 {comment = "subview offset"} : (!riscv.reg, !riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %too_large_3 = builtin.unrealized_conversion_cast %too_large_2 : !riscv.reg to memref<64xf64, strided<[1], offset: 256>>
+%too_large = memref.subview %m[4, 0][1, 64][1, 1] : memref<64x64xf64> to memref<64xf64, strided<[1], offset: 256>>
+"test.op"(%too_large) : (memref<64xf64, strided<[1], offset: 256>>) -> ()
