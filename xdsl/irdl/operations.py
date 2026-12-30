@@ -24,7 +24,7 @@ from typing import (
     overload,
 )
 
-from typing_extensions import TypeVar, assert_never
+from typing_extensions import TypeVar, assert_never, deprecated
 
 from xdsl import ir
 from xdsl.traits import OpTrait
@@ -55,6 +55,7 @@ from .constraints import (  # noqa: TID251
 )
 
 if TYPE_CHECKING:
+    from xdsl.dialects.builtin import I32, DenseArrayBase
     from xdsl.irdl.declarative_assembly_format import CustomDirective
     from xdsl.parser import Parser
     from xdsl.printer import Printer
@@ -215,11 +216,41 @@ class AttrSizedSegments(IRDLOption, ABC):
     as_property: bool = False
     """Name of the attribute containing the segment sizes."""
 
+    @deprecated("Please compute container directly.")
     def container(self, op: ir.Operation) -> dict[str, ir.Attribute]:
         if self.as_property:
             return op.properties
         else:
             return op.attributes
+
+    def sizes_attr(self, op: ir.Operation) -> ir.Attribute:
+        """
+        Optimistically get the sizes stored on the operation, assuming it's present.
+        If it's not present, raises `VerifyException`.
+        """
+
+        as_property = self.as_property
+        container = op.properties if as_property else op.attributes
+
+        try:
+            attribute = container[self.attribute_name]
+        except KeyError:
+            # Attribute is missing
+            container_name = "property" if self.as_property else "attribute"
+            raise VerifyException(
+                f"Expected {self.attribute_name} {container_name} in {op.name} operation."
+            )
+
+        return attribute
+
+    def sizes(self, op: ir.Operation) -> Sequence[int]:
+        """
+        Optimistically get the sizes stored on the operation, assuming it's present and
+        a `DenseArrayBase[I32]`.
+        If it's not present, raises `VerifyException`, and does not check that the
+        attribute returned is of the correct type.
+        """
+        return cast("DenseArrayBase[I32]", self.sizes_attr(op)).get_values()
 
 
 @dataclass
@@ -1259,6 +1290,13 @@ def get_multiple_variadic_options(
     return [get_same_variadic_size_option(construct), get_attr_size_option(construct)]
 
 
+@cache
+def _sizes_constr() -> AttrConstraint[DenseArrayBase[I32]]:
+    from xdsl.dialects.builtin import DenseArrayBase, i32
+
+    return DenseArrayBase.constr(i32)
+
+
 def verify_variadic_attr_size(
     op: ir.Operation,
     op_def: OpDef,
@@ -1268,25 +1306,17 @@ def verify_variadic_attr_size(
     """
     Verify the segment sizes stored in an attribute or property.
     """
-    # Circular import because DenseArrayBase is defined using IRDL
-    from xdsl.dialects.builtin import DenseArrayBase, i32
+    attribute = option.sizes_attr(op)
 
-    container = option.container(op)
-    container_name = "property" if option.as_property else "attribute"
-
-    if option.attribute_name not in container:
-        raise VerifyException(
-            f"Expected {option.attribute_name} {container_name} in {op.name} operation."
-        )
-    attribute = container[option.attribute_name]
-    if not isinstance(attribute, DenseArrayBase) or attribute.elt_type != i32:  # pyright: ignore[reportUnknownMemberType]
+    if not _sizes_constr().verifies(attribute):
+        container_name = "property" if option.as_property else "attribute"
         raise VerifyException(
             f"{option.attribute_name} {container_name} is expected "
             "to be a DenseArrayBase of i32."
         )
 
-    defs = get_construct_defs(op_def, construct)
     def_sizes = attribute.get_values()
+    defs = get_construct_defs(op_def, construct)
 
     if len(def_sizes) != len(defs):
         raise VerifyException(
@@ -1297,6 +1327,7 @@ def verify_variadic_attr_size(
     segment_size = 0
     for l, (name, d) in zip(def_sizes, defs, strict=True):
         if l < 0:
+            container_name = "property" if option.as_property else "attribute"
             raise VerifyException(
                 f"expected a non-negative size for {name} in {container_name} "
                 f"'{option.attribute_name}', but got {l}"
@@ -1310,6 +1341,7 @@ def verify_variadic_attr_size(
     constructs = get_op_constructs(op, construct)
     construct_count = len(constructs)
     if segment_size != construct_count:
+        container_name = "property" if option.as_property else "attribute"
         raise VerifyException(
             f"{get_construct_name(construct)} count ({construct_count}) does not match "
             f"the total size ({segment_size}) specified in {container_name} "
@@ -1875,7 +1907,7 @@ class BaseAttrAccessor(ABC):
     """
 
     @abstractmethod
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
+    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         """
         Index the sequence of all operands/results/etc., returning the correct elements/slice.
         The `values` argument contains the integer values of the "segment size" attribute.
@@ -1883,9 +1915,8 @@ class BaseAttrAccessor(ABC):
         ...
 
     def __get__(self, obj: ir.Operation, objtype: type[IRDLOperation] | None = None):
-        attr = self.option.container(obj)[self.option.attribute_name]
         args = get_op_constructs(obj, self.construct)
-        return self.index(attr.get_values(), args)  # pyright: ignore[reportUnknownMemberType,reportAttributeAccessIssue,reportUnknownArgumentType]
+        return self.index(self.option.sizes(obj), args)
 
     def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
         """
@@ -1902,7 +1933,7 @@ class SingleAttrAccessor(BaseAttrAccessor):
     Access a non-variadic construct when there is a "segment size" attribute.
     """
 
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
+    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         return args[sum(values[: self.idx])]
 
 
@@ -1912,7 +1943,7 @@ class VariadicAttrAccessor(BaseAttrAccessor):
     Access a variadic construct when there is a "segment size" attribute.
     """
 
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
+    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         start = sum(values[: self.idx])
         return args[start : start + values[self.idx]]
 
@@ -1923,7 +1954,7 @@ class OptionalAttrAccessor(BaseAttrAccessor):
     Access an optional construct when there is a "segment size" attribute.
     """
 
-    def index(self, values: tuple[int, ...], args: Sequence[Any]) -> Any:
+    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         if values[self.idx]:
             return args[sum(values[: self.idx])]
         return None
