@@ -1585,64 +1585,33 @@ def test_operands_directive_fails_with_two_var():
 
 
 @pytest.mark.parametrize(
-    "program",
+    "variadic_def, program",
     [
-        "test.two_var_op :",
-        "test.two_var_op %0, %1 : i32, i32",
-        "test.two_var_op %0, %1, %2, %3 : i32, i32, i32, i32",
+        (var_operand_def, "test.two_var_op :"),
+        (var_operand_def, "test.two_var_op %0, %1 : i32, i32"),
+        (var_operand_def, "test.two_var_op %0, %1, %2, %3 : i32, i32, i32, i32"),
+        (opt_operand_def, "test.two_var_op :"),
+        (opt_operand_def, "test.two_var_op %0, %1 : i32, i32"),
     ],
 )
-def test_operands_directive_works_with_two_var_and_option(program: str):
-    """
-    Test operands directive can be used with two variadic operands as long as they have
-    the same length.
-    """
+def test_operands_directive_with_same_variadic_size(
+    variadic_def: Callable[[], VarOperand | OptOperand],
+    program: str,
+):
+    """Round-trip two equally sized groups of variadic or optional operands."""
 
     @irdl_op_definition
     class TwoVarOp(IRDLOperation):
         name = "test.two_var_op"
 
-        res1 = var_operand_def()
-        res2 = var_operand_def()
+        lhs = variadic_def()
+        rhs = variadic_def()
 
         irdl_options = (SameVariadicOperandSize(),)
-
-        assembly_format = "operands attr-dict  `:` type(operands)"
-
-    ctx = Context()
-    ctx.load_op(TwoVarOp)
-    ctx.load_dialect(Test)
-
-    check_roundtrip(program, ctx)
-
-
-@pytest.mark.parametrize(
-    "program",
-    [
-        "test.two_var_op :",
-        "test.two_var_op %0, %1 : i32, i32",
-    ],
-)
-def test_operands_directive_works_with_two_opt_and_option(program: str):
-    """
-    Test operands directive can be used with two optional operands as long as they have
-    the same length.
-    """
-
-    @irdl_op_definition
-    class TwoVarOp(IRDLOperation):
-        name = "test.two_var_op"
-
-        res1 = var_operand_def()
-        res2 = var_operand_def()
-
-        irdl_options = (SameVariadicOperandSize(),)
-
         assembly_format = "operands attr-dict `:` type(operands)"
 
     ctx = Context()
     ctx.load_op(TwoVarOp)
-    ctx.load_dialect(Test)
 
     check_roundtrip(program, ctx)
 
@@ -2115,64 +2084,33 @@ def test_results_directive_fails_with_two_var():
 
 
 @pytest.mark.parametrize(
-    "program",
+    "variadic_def, program",
     [
-        "test.two_var_op :",
-        "%0, %1 = test.two_var_op : i32, i32",
-        "%0, %1, %2, %3 = test.two_var_op : i32, i32, i32, i32",
+        (var_result_def, "test.two_var_op :"),
+        (var_result_def, "%0, %1 = test.two_var_op : i32, i32"),
+        (var_result_def, "%0, %1, %2, %3 = test.two_var_op : i32, i32, i32, i32"),
+        (opt_result_def, "test.two_var_op :"),
+        (opt_result_def, "%0, %1 = test.two_var_op : i32, i32"),
     ],
 )
-def test_results_directive_works_with_two_var_and_option(program: str):
-    """
-    Test results directive can be used with two variadic results as long as they have
-    the same length.
-    """
+def test_results_directive_with_same_variadic_size(
+    variadic_def: Callable[[], VarOpResult | OptOpResult],
+    program: str,
+):
+    """Round-trip two equally sized groups of variadic or optional results."""
 
     @irdl_op_definition
     class TwoVarOp(IRDLOperation):
         name = "test.two_var_op"
 
-        res1 = var_result_def()
-        res2 = var_result_def()
+        lhs = variadic_def()
+        rhs = variadic_def()
 
         irdl_options = (SameVariadicResultSize(),)
-
         assembly_format = "attr-dict `:` type(results)"
 
     ctx = Context()
     ctx.load_op(TwoVarOp)
-    ctx.load_dialect(Test)
-
-    check_roundtrip(program, ctx)
-
-
-@pytest.mark.parametrize(
-    "program",
-    [
-        "test.two_var_op :",
-        "%0, %1 = test.two_var_op : i32, i32",
-    ],
-)
-def test_results_directive_works_with_two_opt_and_option(program: str):
-    """
-    Test results directive can be used with two optional results as long as they have
-    the same length.
-    """
-
-    @irdl_op_definition
-    class TwoVarOp(IRDLOperation):
-        name = "test.two_var_op"
-
-        res1 = var_result_def()
-        res2 = var_result_def()
-
-        irdl_options = (SameVariadicResultSize(),)
-
-        assembly_format = "attr-dict `:` type(results)"
-
-    ctx = Context()
-    ctx.load_op(TwoVarOp)
-    ctx.load_dialect(Test)
 
     check_roundtrip(program, ctx)
 
