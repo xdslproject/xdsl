@@ -131,7 +131,7 @@ class IRDLOperation(ir.Operation):
         for prop_name, prop_def in op_def.properties.items():
             if (
                 prop_name not in self.properties
-                and not isinstance(prop_def, OptionalDef)
+                and not isinstance(prop_def, OptPropertyDef)
                 and prop_def.default_value is not None
             ):
                 self.properties[prop_name] = prop_def.default_value
@@ -140,7 +140,7 @@ class IRDLOperation(ir.Operation):
         for attr_name, attr_def in op_def.attributes.items():
             if (
                 attr_name not in self.attributes
-                and not isinstance(attr_def, OptionalDef)
+                and not isinstance(attr_def, OptAttributeDef)
                 and attr_def.default_value is not None
             ):
                 self.attributes[attr_name] = attr_def.default_value
@@ -464,7 +464,7 @@ class AttributeDef(AttrOrPropDef):
 
 
 @dataclass(frozen=True)
-class OptAttributeDef(AttributeDef, OptionalDef):
+class OptAttributeDef(AttributeDef):
     """An IRDL attribute definition for an optional attribute."""
 
 
@@ -474,7 +474,7 @@ class PropertyDef(AttrOrPropDef):
 
 
 @dataclass(frozen=True)
-class OptPropertyDef(PropertyDef, OptionalDef):
+class OptPropertyDef(PropertyDef):
     """An IRDL property definition for an optional property."""
 
 
