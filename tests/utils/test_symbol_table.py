@@ -65,6 +65,24 @@ def test_walk_symbol_table():
     assert len(unique_sym_names) == len(sym_names)
 
 
+@pytest.mark.parametrize("start_at_unknown", [True, False])
+@pytest.mark.parametrize("num_regions", [1, 2])
+def test_walk_symbol_table_unregistered(start_at_unknown: bool, num_regions: int):
+    leaves = [TestOp() for _ in range(num_regions)]
+    unknown = UnregisteredOp.with_name("demo.unknown").create(
+        regions=[Region(Block([leaf])) for leaf in leaves]
+    )
+    outer = TestOp(regions=[Region(Block([unknown]))])
+    start = unknown if start_at_unknown else outer
+
+    visited = list(walk_symbol_table(start))
+    expected = {unknown, *leaves}
+    if not start_at_unknown:
+        expected.add(outer)
+    assert set(visited) == expected
+    assert len(visited) == len(expected)
+
+
 def test_symbol_table_init_no_regions():
     """Test that a symbol table requires a region."""
     module = ModuleOp.create(regions=[])
