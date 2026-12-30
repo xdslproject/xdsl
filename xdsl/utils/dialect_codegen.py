@@ -11,6 +11,7 @@ from typing import TextIO
 from xdsl.ir import Attribute, ParametrizedAttribute, TypeAttribute
 from xdsl.irdl import (
     AnyRange,
+    AttrSizedSegments,
     OpDef,
     OperandDef,
     ParamAttrDef,
@@ -110,6 +111,14 @@ def opdef_to_class_string(class_name: str, op: OpDef) -> str:
         ir_name: field_name for (field_name, (ir_name, _)) in op.accessor_names.items()
     }
 
+    # Segment size options recreate these fields when the class is decorated.
+    implicit_properties: set[str] = set()
+    implicit_attributes: set[str] = set()
+    for option in op.options:
+        if isinstance(option, AttrSizedSegments):
+            names = implicit_properties if option.as_property else implicit_attributes
+            names.add(option.attribute_name)
+
     fields_description = ""
 
     fields_description += (
@@ -129,6 +138,7 @@ def opdef_to_class_string(class_name: str, op: OpDef) -> str:
                 + (f', prop_name="{name}"' if name in field_name_mapping else "")
                 + ")"
                 for name, prop in op.properties.items()
+                if name not in implicit_properties
             ]
         )
         + "\n\t"
@@ -141,6 +151,7 @@ def opdef_to_class_string(class_name: str, op: OpDef) -> str:
                 + (f', attr_name="{name}"' if name in field_name_mapping else "")
                 + ")"
                 for name, attr in op.attributes.items()
+                if name not in implicit_attributes
             ]
         )
         + "\n\t"
