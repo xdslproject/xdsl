@@ -4,11 +4,14 @@ from xdsl.dialects.builtin import (
     IntegerAttr,
     ModuleOp,
     StringAttr,
+    SymbolNameConstraint,
     SymbolRefAttr,
     UnregisteredOp,
 )
 from xdsl.dialects.test import TestOp, TestSymbolOp
-from xdsl.ir import Block, Region
+from xdsl.ir import Block, Operation, Region
+from xdsl.irdl import IRDLOperation, attr_def, irdl_op_definition, traits_def
+from xdsl.traits import SymbolOpInterface
 from xdsl.utils.symbol_table import (
     SymbolTable,
     SymbolTableCollection,
@@ -308,6 +311,27 @@ def test_symbol_table_set_symbol_name():
     # This will raise NotImplementedError until implemented
     with pytest.raises(NotImplementedError):
         SymbolTable.set_symbol_name(test_op, name)
+
+
+def test_symbol_table_get_symbol_visibility_override():
+    class PrivateSymbol(SymbolOpInterface):
+        def get_visibility(self, op: Operation) -> Visibility:
+            return Visibility.PRIVATE
+
+    @irdl_op_definition
+    class PrivateSymbolOp(IRDLOperation):
+        name = "test.private_symbol"
+        sym_name = attr_def(SymbolNameConstraint())
+        traits = traits_def(PrivateSymbol())
+
+    op = PrivateSymbolOp(attributes={"sym_name": StringAttr("f")})
+    assert SymbolTable.get_symbol_visibility(op) is Visibility.PRIVATE
+
+
+def test_symbol_table_get_symbol_visibility_without_interface():
+    op = TestOp(attributes={"sym_visibility": StringAttr("private")})
+    with pytest.raises(ValueError, match="Expected a symbol operation"):
+        SymbolTable.get_symbol_visibility(op)
 
 
 def test_symbol_table_get_symbol_visibility():
