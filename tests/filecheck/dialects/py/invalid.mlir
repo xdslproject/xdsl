@@ -31,14 +31,15 @@ py.func @f(%x : i32) -> !py.object {
 // -----
 
 // CHECK: Expected one Python name per function argument
-py.func @f(%x: !py.object) -> !py.object attributes {arg_names = []} {
+"py.func"() <{func_name = "f", function_type = (!py.object) -> !py.object, arg_names = []}> ({
+^bb0(%x : !py.object):
   py.return %x : !py.object
-}
+}) : () -> ()
 
 // -----
 
 // CHECK: Expected unique Python argument names
-py.func @f(%x: !py.object, %y: !py.object) -> !py.object attributes {arg_names = ["x", "x"]} {
+py.func @f(%x: !py.object, %y: !py.object {name = "x"}) -> !py.object {
   py.return %x : !py.object
 }
 
@@ -59,20 +60,35 @@ py.func @f() -> !py.object<"int"> {
 // -----
 
 // CHECK: should be of base attribute string
-py.func @f(%x: !py.object) -> !py.object attributes {arg_names = [1 : i32]} {
+"py.func"() <{func_name = "f", function_type = (!py.object) -> !py.object, arg_names = [1 : i32]}> ({
+^bb0(%x : !py.object):
   py.return %x : !py.object
-}
+}) : () -> ()
 
 // -----
 
-// CHECK: py.func does not take argument or result attributes
+// CHECK: Expected {name = "..."} on py.func argument 0
 py.func @f(%x : !py.object {test = "a"}) -> !py.object {
   py.return %x : !py.object
 }
 
 // -----
 
-// CHECK: py.func does not take argument or result attributes
+// CHECK: Expected {name = "..."} on py.func argument 0
+py.func @f(%x: !py.object {name = 1 : i32}) -> !py.object {
+  py.return %x : !py.object
+}
+
+// -----
+
+// CHECK: Attribute dictionary entry 'arg_names' is already passed through the operation custom assembly format
+py.func @f(%x: !py.object) -> !py.object attributes {arg_names = ["y"]} {
+  py.return %x : !py.object
+}
+
+// -----
+
+// CHECK: py.func does not take result attributes
 py.func @f(%x: !py.object) -> (!py.object {test = "a"}) {
   py.return %x : !py.object
 }

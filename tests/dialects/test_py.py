@@ -81,8 +81,9 @@ def test_func_arg_names_from_ssa():
     ).parse_operation()
     assert isinstance(func, py.PyFuncOp)
     func.verify()
+    func.body.block.args[0].name_hint = "renamed"
     assert func.arg_names == ArrayAttr([StringAttr("x"), StringAttr("x_1")])
-    assert "arg_names" not in func.properties
+    assert func.properties["arg_names"] == func.arg_names
     assert "arg_names" not in func.attributes
 
 
@@ -92,8 +93,7 @@ def test_func_unnamed_arg():
     body.block.add_op(py.PyReturnOp(body.block.args[0]))
     func = py.PyFuncOp("f", FunctionType.from_lists([typ], [typ]), body)
     func.verify()
-    with pytest.raises(ValueError, match="Provide arg_names"):
-        _ = func.arg_names
+    assert func.arg_names is None
 
 
 def test_cast_fold():
