@@ -736,7 +736,11 @@ def _(add_op):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Since it may be ambiguous, it is not possible to simply define two variadic operands, or two variadic results. To do so, the operation definition requires the `AttrSizedOperandSegments` or `AttrSizedResultSegments` IRDL option, which require the operation to contain a `operandSegmentSizes` or `resultSegmentSizes` attribute, containing the size of the variadic operands, and variadic results.
+    When an operation has multiple variadic operand groups, IRDL needs to know where each group ends.
+    With `AttrSizedOperandSegments()`, the builder stores each group's size in the `operandSegmentSizes` property.
+    In the example below, the first group has two operands and the second has one.
+
+    For variadic results, `AttrSizedResultSegments()` stores the sizes in the `resultSegmentSizes` property.
     """)
     return
 
@@ -751,7 +755,6 @@ def _(
     result_def,
     var_operand_def,
 ):
-    from xdsl.dialects.builtin import VectorType
     from xdsl.irdl import AttrSizedOperandSegments
 
 
@@ -769,7 +772,6 @@ def _(
     add_op2 = AddVariadic2Op.build(
         operands=[[i32_ssa_var_c] * 2, [i32_ssa_var_c]],
         result_types=[i32],
-        attributes={"operandSegmentSizes": VectorType(i32, [2, 1])},
     )
     print("Length of add_op2.ops1:", len(add_op2.ops1))
     print("Length of add_op2.ops2:", len(add_op2.ops2))

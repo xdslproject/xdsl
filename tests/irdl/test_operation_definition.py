@@ -613,10 +613,10 @@ def test_op_segmented_accessor_assignment():
         successors2 = var_successor_def()
 
         irdl_options = (
-            AttrSizedOperandSegments(as_property=True),
-            AttrSizedResultSegments(as_property=True),
-            AttrSizedRegionSegments(as_property=True),
-            AttrSizedSuccessorSegments(as_property=True),
+            AttrSizedOperandSegments(),
+            AttrSizedResultSegments(),
+            AttrSizedRegionSegments(),
+            AttrSizedSuccessorSegments(),
         )
 
     val1, val2 = create_ssa_value(i32), create_ssa_value(i32)
@@ -1342,7 +1342,8 @@ def test_irdl_segment_sizes(as_property: bool, var_ir_construct: VarIRConstruct)
             key = "successorSegmentSizes"
             successors = (Block(), Block(), Block())
 
-    option = option_type(as_property=as_property)
+    with pytest.deprecated_call(match="as_property"):
+        option = option_type(as_property=as_property)  # pyright: ignore[reportDeprecated]
 
     @irdl_op_definition
     class TestOp(IRDLOperation):

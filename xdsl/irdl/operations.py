@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -203,18 +204,44 @@ class IRDLOption(ABC):
 @dataclass
 class AttrSizedSegments(IRDLOption, ABC):
     """
-    Expect an attribute on the operation that contains the segment sizes of the
-    operand, result, region, or successor lists.
+    Store the segment sizes of the operand, result, region, or successor lists
+    in a property on the operation.
     For instance, the list `[a, b, c, d]` with segment sizes `[1, 3]` will result
     in the `[a], [b, c, d]` lists.
-    The attribute must be a dense array of `i32`, its lenght must be equal to the
-    number of segments (e.g. the number of operand definitions), and its sum must
-    be equal to the number of elements in the list (e.g. the number of operands).
+    The property is a `DenseArraybase[I32]` with one entry per segment (e.g. per
+    operand definition).
+    Its sum must equal the number of elements in the list.
     """
 
     attribute_name: ClassVar[str]
-    as_property: bool = False
-    """Name of the attribute containing the segment sizes."""
+    """Name of the property containing the segment sizes."""
+
+    as_property: bool
+    """Deprecated. False stores segment sizes in the attribute dictionary."""
+
+    _DEPRECATION_MESSAGE = (
+        "The 'as_property' argument is deprecated. "
+        "Omit it to store segment sizes as properties."
+    )
+
+    @overload
+    def __init__(self) -> None: ...
+
+    @overload
+    @deprecated(_DEPRECATION_MESSAGE)
+    def __init__(self, as_property: bool) -> None: ...
+
+    def __init__(self, as_property: bool | None = None):
+        if as_property is None:
+            self.as_property = True
+            return
+        warnings.warn(self._DEPRECATION_MESSAGE, DeprecationWarning, stacklevel=2)
+        self.as_property = as_property
+
+    def __repr__(self) -> str:
+        # Omit the default value as the argument itself is deprecated
+        args = "" if self.as_property else "as_property=False"
+        return f"{type(self).__name__}({args})"
 
     @deprecated("Please compute container directly.")
     def container(self, op: ir.Operation) -> dict[str, ir.Attribute]:
@@ -253,52 +280,40 @@ class AttrSizedSegments(IRDLOption, ABC):
         return cast("DenseArrayBase[I32]", self.sizes_attr(op)).get_values()
 
 
-@dataclass
 class AttrSizedOperandSegments(AttrSizedSegments):
     """
-    Expect an attribute on the operation that contains the sizes of the operand
-    definitions.
+    Store the operand segment sizes in the `operandSegmentSizes` property.
     See `AttrSizedSegments` for more information.
     """
 
     attribute_name = "operandSegmentSizes"
-    """Name of the attribute containing the variadic operand sizes."""
 
 
-@dataclass
 class AttrSizedResultSegments(AttrSizedSegments):
     """
-    Expect an attribute on the operation that contains the sizes of the result
-    definitions.
+    Store the result segment sizes in the `resultSegmentSizes` property.
     See `AttrSizedSegments` for more information.
     """
 
     attribute_name = "resultSegmentSizes"
-    """Name of the attribute containing the variadic result sizes."""
 
 
-@dataclass
 class AttrSizedRegionSegments(AttrSizedSegments):
     """
-    Expect an attribute on the operation that contains the sizes of the region
-    definitions.
+    Store the region segment sizes in the `regionSegmentSizes` property.
     See `AttrSizedSegments` for more information.
     """
 
     attribute_name = "regionSegmentSizes"
-    """Name of the attribute containing the variadic region sizes."""
 
 
-@dataclass
 class AttrSizedSuccessorSegments(AttrSizedSegments):
     """
-    Expect an attribute on the operation that contains the sizes of the successor
-    definitions.
+    Store the successor segment sizes in the `successorSegmentSizes` property.
     See `AttrSizedSegments` for more information.
     """
 
     attribute_name = "successorSegmentSizes"
-    """Name of the attribute containing the variadic successor sizes."""
 
 
 class SameVariadicSize(IRDLOption):
@@ -1691,7 +1706,7 @@ def irdl_op_init(
             continue
         built_attributes[attr_name] = attr
 
-    # Take care of variadic operand and result segment sizes.
+    # Record or check segment sizes.
     for option in op_def.options:
         match option:
             case AttrSizedSegments():
@@ -1890,9 +1905,7 @@ class SameVariadicSingleAccessor(SameVariadicBaseAccessor):
 
 @dataclass(frozen=True)
 class BaseAttrAccessor(ABC):
-    """
-    Base class for accessors in the case where there is a "segment size" attribute.
-    """
+    """Base class for accessors that use stored segment sizes."""
 
     construct: VarIRConstruct
     """The construct type we are accessing."""
@@ -1902,15 +1915,13 @@ class BaseAttrAccessor(ABC):
     i.e. the number of accessors of this construct type appearing before this one.
     """
     option: AttrSizedSegments
-    """
-    The option used to declare variadic sizes are obtained from an attribute.
-    """
+    """The option that specifies where the segment sizes are stored."""
 
     @abstractmethod
     def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         """
         Index the sequence of all operands/results/etc., returning the correct elements/slice.
-        The `values` argument contains the integer values of the "segment size" attribute.
+        The `values` argument contains one size per segment.
         """
         ...
 
@@ -1929,9 +1940,7 @@ class BaseAttrAccessor(ABC):
 
 @dataclass(frozen=True)
 class SingleAttrAccessor(BaseAttrAccessor):
-    """
-    Access a non-variadic construct when there is a "segment size" attribute.
-    """
+    """Access a non-variadic construct using stored segment sizes."""
 
     def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         return args[sum(values[: self.idx])]
@@ -1939,9 +1948,7 @@ class SingleAttrAccessor(BaseAttrAccessor):
 
 @dataclass(frozen=True)
 class VariadicAttrAccessor(BaseAttrAccessor):
-    """
-    Access a variadic construct when there is a "segment size" attribute.
-    """
+    """Access a variadic construct using stored segment sizes."""
 
     def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         start = sum(values[: self.idx])
@@ -1950,9 +1957,7 @@ class VariadicAttrAccessor(BaseAttrAccessor):
 
 @dataclass(frozen=True)
 class OptionalAttrAccessor(BaseAttrAccessor):
-    """
-    Access an optional construct when there is a "segment size" attribute.
-    """
+    """Access an optional construct using stored segment sizes."""
 
     def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
         if values[self.idx]:

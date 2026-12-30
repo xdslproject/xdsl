@@ -541,7 +541,11 @@ def test_irdl_segment_sizes_builder(
             option_type = AttrSizedSuccessorSegments
             key = "successorSegmentSizes"
 
-    option = option_type(as_property=as_property)
+    if as_property:
+        option = option_type()
+    else:
+        with pytest.deprecated_call(match="as_property"):
+            option = option_type(as_property=False)  # pyright: ignore[reportDeprecated]
 
     @irdl_op_definition
     class TestOp(IRDLOperation):

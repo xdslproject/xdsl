@@ -2656,7 +2656,7 @@ class CallIntrinsicOp(IRDLOperation):
     )
 
     irdl_options = (
-        AttrSizedOperandSegments(as_property=True),
+        AttrSizedOperandSegments(),
         ParsePropInAttrDict(),
     )
 
@@ -2735,7 +2735,7 @@ class CallOp(IRDLOperation):
 
     traits = traits_def(CallOpSymbolUserOpInterface())
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     def __init__(
         self,
@@ -3621,7 +3621,7 @@ class CondBrOp(IRDLOperation):
     then_arguments = var_operand_def()
     else_arguments = var_operand_def()
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     then_block = successor_def()
     else_block = successor_def()

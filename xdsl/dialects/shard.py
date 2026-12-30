@@ -902,7 +902,7 @@ class ShardingOp(IRDLOperation):
 
     result = result_def(ShardingType)
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     traits = traits_def(
         Pure(),
@@ -953,7 +953,7 @@ class ShardShapeOp(IRDLOperation):
 
     result = var_result_def(IndexType)
 
-    irdl_options = (AttrSizedOperandSegments(as_property=True),)
+    irdl_options = (AttrSizedOperandSegments(),)
 
     traits = traits_def(Pure())
 

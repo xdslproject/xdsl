@@ -468,7 +468,7 @@ def test_prop_dict_ignores_segment_sizes_property():
         prop = opt_prop_def(BoolAttr)
         lhs = var_operand_def()
         rhs = var_operand_def()
-        irdl_options = (AttrSizedOperandSegments(as_property=True),)
+        irdl_options = (AttrSizedOperandSegments(),)
         assembly_format = (
             "prop-dict `lhs` $lhs `rhs` $rhs attr-dict "
             "`:` `lhs` type($lhs) `rhs` type($rhs)"
@@ -1179,7 +1179,7 @@ def test_variadic_segment_size_elision(
         name = "test.variadic"
         lhs = variadic_def()
         rhs = variadic_def()
-        irdl_options = (option_type(as_property=True),)
+        irdl_options = (option_type(),)
         assembly_format = format
 
     ctx = Context()
@@ -1399,7 +1399,11 @@ def test_multiple_variadic_operands(
     program: str, generic_program: str, as_property: bool
 ):
     """Test the parsing of variadic operands"""
-    option = AttrSizedOperandSegments(as_property=as_property)
+    if as_property:
+        option = AttrSizedOperandSegments()
+    else:
+        with pytest.deprecated_call(match="as_property"):
+            option = AttrSizedOperandSegments(as_property=False)  # pyright: ignore[reportDeprecated]
 
     @irdl_op_definition
     class VariadicOperandsOp(IRDLOperation):

@@ -397,7 +397,7 @@ class NamedOperation(LinalgStructuredOperation, ABC):
     """
 
     irdl_options = (
-        AttrSizedOperandSegments(as_property=True),
+        AttrSizedOperandSegments(),
         ParsePropInAttrDict(),
     )
 

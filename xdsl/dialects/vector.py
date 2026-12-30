@@ -1012,7 +1012,7 @@ class TransferReadOp(VectorTransferOperation):
     result = result_def(VectorType)
 
     irdl_options = (
-        AttrSizedOperandSegments(as_property=True),
+        AttrSizedOperandSegments(),
         ParsePropInAttrDict(),
     )
 
@@ -1165,7 +1165,7 @@ class TransferWriteOp(VectorTransferOperation):
     result = opt_result_def(TensorType)
 
     irdl_options = (
-        AttrSizedOperandSegments(as_property=True),
+        AttrSizedOperandSegments(),
         ParsePropInAttrDict(),
     )
 
