@@ -1310,8 +1310,8 @@ def get_same_variadic_size_option(
 
 def get_multiple_variadic_options(
     construct: VarIRConstruct,
-) -> list[type[IRDLOption]]:
-    return [get_same_variadic_size_option(construct), get_attr_size_option(construct)]
+) -> tuple[type[SameVariadicSize], type[AttrSizedSegments]]:
+    return get_same_variadic_size_option(construct), get_attr_size_option(construct)
 
 
 @cache
@@ -1980,10 +1980,10 @@ def irdl_op_arg_definition(
     defs = get_construct_defs(op_def, construct)
 
     if op_def.options:
-        option_types = tuple(get_multiple_variadic_options(construct))
-        options = [o for o in op_def.options if isinstance(o, option_types)]
+        option_types = get_multiple_variadic_options(construct)
+        options = tuple(o for o in op_def.options if isinstance(o, option_types))
     else:
-        options = []
+        options = ()
 
     if not defs and not options:
         return

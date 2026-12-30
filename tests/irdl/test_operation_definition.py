@@ -1212,6 +1212,7 @@ def test_multiple_variadic_fields_require_one_size_option(
         (operand_def, SameVariadicOperandSize(), "operand", 0),
         (opt_operand_def, SameVariadicOperandSize(), "operand", 1),
         (var_operand_def, SameVariadicOperandSize(), "operand", 1),
+        (operand_def, SameVariadicResultSize(), "result", 0),
         (var_result_def, SameVariadicResultSize(), "result", 1),
         (var_region_def, SameVariadicRegionSize(), "region", 1),
         (var_successor_def, SameVariadicSuccessorSize(), "successor", 1),
