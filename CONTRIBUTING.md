@@ -50,6 +50,10 @@ are opt-in and require explicit paths to upstream tools:
 - `XDSL_LLVM_DIFF` — path to `llvm-diff`
 - `XDSL_LLI` - path to `lli`
 
+The tests in `tests/filecheck/backend/llvm/` also use `mlir-translate` and
+`llvm-diff`: `COMPARE_MLIR_TRANSLATE` compares the LLVM IR from xDSL with the one
+from MLIR when both paths are set, and does nothing otherwise.
+
 If you use **Nix**, `nix develop` sets these automatically via the flake
 `shellHook` — no extra configuration is needed.
 
