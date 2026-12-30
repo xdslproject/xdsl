@@ -1583,11 +1583,11 @@ def test_operands_directive_fails_with_two_var():
 @pytest.mark.parametrize(
     "variadic_def, program",
     [
-        (var_operand_def, "test.op :"),
-        (var_operand_def, "test.op %0, %1 : i32, i32"),
-        (var_operand_def, "test.op %0, %1, %2, %3 : i32, i32, i32, i32"),
-        (opt_operand_def, "test.op :"),
-        (opt_operand_def, "test.op %0, %1 : i32, i32"),
+        (var_operand_def, "test.two_var_op :"),
+        (var_operand_def, "test.two_var_op %0, %1 : i32, i32"),
+        (var_operand_def, "test.two_var_op %0, %1, %2, %3 : i32, i32, i32, i32"),
+        (opt_operand_def, "test.two_var_op :"),
+        (opt_operand_def, "test.two_var_op %0, %1 : i32, i32"),
     ],
 )
 def test_operands_directive_with_same_variadic_size(
@@ -1597,8 +1597,8 @@ def test_operands_directive_with_same_variadic_size(
     """Round-trip two equally sized groups of variadic or optional operands."""
 
     @irdl_op_definition
-    class TestOp(IRDLOperation):
-        name = "test.op"
+    class TwoVarOp(IRDLOperation):
+        name = "test.two_var_op"
 
         lhs = variadic_def()
         rhs = variadic_def()
@@ -1607,7 +1607,7 @@ def test_operands_directive_with_same_variadic_size(
         assembly_format = "operands attr-dict `:` type(operands)"
 
     ctx = Context()
-    ctx.load_op(TestOp)
+    ctx.load_op(TwoVarOp)
 
     check_roundtrip(program, ctx)
 
@@ -2084,11 +2084,11 @@ def test_results_directive_fails_with_two_var():
 @pytest.mark.parametrize(
     "variadic_def, program",
     [
-        (var_result_def, "test.op :"),
-        (var_result_def, "%0, %1 = test.op : i32, i32"),
-        (var_result_def, "%0, %1, %2, %3 = test.op : i32, i32, i32, i32"),
-        (opt_result_def, "test.op :"),
-        (opt_result_def, "%0, %1 = test.op : i32, i32"),
+        (var_result_def, "test.two_var_op :"),
+        (var_result_def, "%0, %1 = test.two_var_op : i32, i32"),
+        (var_result_def, "%0, %1, %2, %3 = test.two_var_op : i32, i32, i32, i32"),
+        (opt_result_def, "test.two_var_op :"),
+        (opt_result_def, "%0, %1 = test.two_var_op : i32, i32"),
     ],
 )
 def test_results_directive_with_same_variadic_size(
@@ -2098,8 +2098,8 @@ def test_results_directive_with_same_variadic_size(
     """Round-trip two equally sized groups of variadic or optional results."""
 
     @irdl_op_definition
-    class TestOp(IRDLOperation):
-        name = "test.op"
+    class TwoVarOp(IRDLOperation):
+        name = "test.two_var_op"
 
         lhs = variadic_def()
         rhs = variadic_def()
@@ -2108,7 +2108,7 @@ def test_results_directive_with_same_variadic_size(
         assembly_format = "attr-dict `:` type(results)"
 
     ctx = Context()
-    ctx.load_op(TestOp)
+    ctx.load_op(TwoVarOp)
 
     check_roundtrip(program, ctx)
 
