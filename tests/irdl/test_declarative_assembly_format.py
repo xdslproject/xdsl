@@ -54,6 +54,8 @@ from xdsl.irdl import (
     EqAttrConstraint,
     IntVarConstraint,
     IRDLOperation,
+    OptOperand,
+    OptOpResult,
     OptRegion,
     ParamAttrConstraint,
     ParsePropInAttrDict,
@@ -1984,8 +1986,6 @@ def test_variadic_result_failure():
 
             res = var_result_def(IndexType())
 
-            irdl_options = (AttrSizedResultSegments(),)
-
             assembly_format = "attr-dict"
 
 
@@ -3319,33 +3319,33 @@ def test_variadic_comma_safeguard(
 
 
 @pytest.mark.parametrize(
-    "variadic_def_one, variadic_def_two, format",
+    "variadic_def, option, format",
     [
         (
             var_operand_def,
-            var_operand_def,
+            AttrSizedOperandSegments(),
             "$variadic_one `and` $variadic_two `:` type($variadic_one) type($variadic_two) attr-dict",
         ),
         (
             var_result_def,
-            var_result_def,
+            AttrSizedResultSegments(),
             "type($variadic_one) type($variadic_two) attr-dict",
         ),
         (
             opt_operand_def,
-            opt_operand_def,
+            AttrSizedOperandSegments(),
             "$variadic_one `and` $variadic_two `:` type($variadic_one) type($variadic_two) attr-dict",
         ),
         (
             opt_result_def,
-            opt_result_def,
+            AttrSizedResultSegments(),
             "type($variadic_one) type($variadic_two) attr-dict",
         ),
     ],
 )
 def test_chained_variadic_types_safeguard(
-    variadic_def_one: Callable[[], VarOperand | VarOpResult],
-    variadic_def_two: Callable[[], VarOperand | VarOpResult],
+    variadic_def: Callable[[], VarOperand | VarOpResult | OptOperand | OptOpResult],
+    option: AttrSizedSegments,
     format: str,
 ):
     with pytest.raises(
@@ -3359,14 +3359,11 @@ def test_chained_variadic_types_safeguard(
         class VarTypeGuardOp(IRDLOperation):
             name = "test.variadic_type_safeguard"
 
-            variadic_one = variadic_def_one()
-            variadic_two = variadic_def_two()
+            variadic_one = variadic_def()
+            variadic_two = variadic_def()
             assembly_format = format
 
-            irdl_options = (
-                AttrSizedOperandSegments(),
-                AttrSizedResultSegments(),
-            )
+            irdl_options = (option,)
 
 
 @pytest.mark.parametrize("variadic_def_one", [var_operand_def, opt_operand_def])
@@ -3394,16 +3391,17 @@ def test_chained_variadic_operands_safeguard(
 
 
 @pytest.mark.parametrize(
-    "successor_def_one, successor_def_two",
+    "successor_def_one, successor_def_two, options",
     [
-        (var_successor_def, var_successor_def),
-        (opt_successor_def, successor_def),
+        (var_successor_def, var_successor_def, (AttrSizedSuccessorSegments(),)),
+        (opt_successor_def, successor_def, ()),
     ],
 )
 @pytest.mark.parametrize("separator", ["", "` `"])
 def test_chained_variadic_successors_safeguard(
     successor_def_one: Callable[[], Successor | VarSuccessor | None],
     successor_def_two: Callable[[], Successor | VarSuccessor],
+    options: tuple[AttrSizedSuccessorSegments, ...],
     separator: str,
 ):
     with pytest.raises(
@@ -3422,7 +3420,7 @@ def test_chained_variadic_successors_safeguard(
             successor_two = successor_def_two()
             assembly_format = f"$successor_one {separator} $successor_two attr-dict"
 
-            irdl_options = (AttrSizedSuccessorSegments(),)
+            irdl_options = options
 
 
 @pytest.mark.parametrize(

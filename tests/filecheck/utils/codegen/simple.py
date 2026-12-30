@@ -16,7 +16,7 @@ from xdsl.irdl import (
     AnyAttr,
     AnyOf,
     AttributeDef,
-    AttrSizedOperandSegments,
+    AttrSizedResultSegments,
     BaseAttr,
     EqAttrConstraint,
     OpDef,
@@ -29,6 +29,7 @@ from xdsl.irdl import (
     ResultDef,
     SameVariadicOperandSize,
     VarOperandDef,
+    VarResultDef,
     traits_def,
 )
 from xdsl.traits import (
@@ -195,7 +196,11 @@ ops = [
                     OperandDef(RangeOf(BaseAttr(SingletonCType)).of_length(1)),
                 ),
             ],
-            options=[SameVariadicOperandSize(), AttrSizedOperandSegments()],
+            results=[
+                ("first", VarResultDef(RangeOf(BaseAttr(SingletonAType)))),
+                ("second", VarResultDef(RangeOf(BaseAttr(SingletonCType)))),
+            ],
+            options=[SameVariadicOperandSize(), AttrSizedResultSegments()],
         ),
     ),
     (
@@ -325,10 +330,12 @@ dump_dialect_pyfile(
 # CHECK-NEXT:      opt = opt_operand_def(BaseAttr(Test_SingletonAType))
 # CHECK-NEXT:      variadic = var_operand_def(BaseAttr(Test_SingletonAType))
 # CHECK-NEXT:      required = operand_def(BaseAttr(Test_SingletonCType))
+# CHECK-NEXT:      first = var_result_def(BaseAttr(Test_SingletonAType))
+# CHECK-NEXT:      second = var_result_def(BaseAttr(Test_SingletonCType))
 # CHECK-EMPTY:
 # CHECK-NEXT:      irdl_options = (
 # CHECK-NEXT:          SameVariadicOperandSize(),
-# CHECK-NEXT:          AttrSizedOperandSegments(),
+# CHECK-NEXT:          AttrSizedResultSegments(),
 # CHECK-NEXT:      )
 
 # CHECK:       @irdl_op_definition
