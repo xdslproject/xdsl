@@ -123,6 +123,9 @@ def _declare_func(op: llvm.FuncOp, llvm_module: ir.Module):
         ret_type, arg_types, var_arg=op.function_type.is_variadic
     )
     fn = ir.Function(llvm_module, func_type, name=op.sym_name.data)
+    # External is the default linkage in LLVM IR, and is not printed.
+    if (linkage := op.linkage.linkage.data) != "external":
+        fn.linkage = linkage
 
     if op.arg_attrs is None:
         return
