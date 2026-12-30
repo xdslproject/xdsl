@@ -423,6 +423,8 @@ class PyFuncOp(PyOperation):
         *,
         arg_names: ArrayAttr[StringAttr] | None = None,
     ):
+        if arg_names is None:
+            arg_names = self._infer_arg_names(body)
         super().__init__(
             properties={
                 "func_name": StringAttr.get(name),
@@ -432,18 +434,27 @@ class PyFuncOp(PyOperation):
             regions=[body],
         )
 
-    def __post_init__(self) -> None:
-        if (
-            self.arg_names is None
-            and self.regions
-            and (block := self.body.first_block) is not None
-            and all(arg.name_hint for arg in block.args)
-        ):
-            names = SSANameState()
-            self.arg_names = ArrayAttr(
-                StringAttr(names.get_ssa_value_name_spelling(arg)) for arg in block.args
-            )
-        super().__post_init__()
+    @staticmethod
+    def _infer_arg_names(
+        body: Region, arg_attrs: ArrayAttr[DictionaryAttr] | None = None
+    ) -> ArrayAttr[StringAttr] | None:
+        """Fill in missing Python names from the block arguments' SSA spellings."""
+        if (block := body.first_block) is None:
+            return None
+        names: list[StringAttr] = []
+        ssa_names = SSANameState()
+        for i, arg in enumerate(block.args):
+            spelling = ssa_names.get_ssa_value_name_spelling(arg)
+            attrs = arg_attrs[i].data if arg_attrs is not None else None
+            if not attrs and arg.name_hint:
+                names.append(StringAttr(spelling))
+            elif attrs is None:
+                return None
+            elif len(attrs) == 1 and isinstance(name := attrs.get("name"), StringAttr):
+                names.append(name)
+            else:
+                raise ValueError(f'Expected {{name = "..."}} on py.func argument {i}')
+        return ArrayAttr(names)
 
     @classmethod
     def parse(cls, parser: Parser) -> "PyFuncOp":
@@ -458,25 +469,10 @@ class PyFuncOp(PyOperation):
             parser.raise_error(
                 "py.func does not take result attributes", pos, parser.pos
             )
-        arg_names = None
-        # Reconstruct Python parameter names if not supplied as inline attributes.
-        if arg_attrs is not None and (block := body.first_block) is not None:
-            names: list[StringAttr] = []
-            ssa_names = SSANameState()
-            for i, (arg, attrs) in enumerate(zip(block.args, arg_attrs, strict=True)):
-                spelling = ssa_names.get_ssa_value_name_spelling(arg)
-                arg_name = attrs.data.get("name")
-                if not attrs.data and arg.name_hint:
-                    names.append(StringAttr(spelling))
-                elif len(attrs.data) == 1 and isinstance(arg_name, StringAttr):
-                    names.append(arg_name)
-                else:
-                    parser.raise_error(
-                        f'Expected {{name = "..."}} on py.func argument {i}',
-                        pos,
-                        parser.pos,
-                    )
-            arg_names = ArrayAttr(names)
+        try:
+            arg_names = cls._infer_arg_names(body, arg_attrs)
+        except ValueError as error:
+            parser.raise_error(str(error), pos, parser.pos)
         return cls.build(
             properties={
                 "func_name": StringAttr(name),

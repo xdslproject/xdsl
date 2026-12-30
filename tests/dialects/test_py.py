@@ -87,13 +87,17 @@ def test_func_arg_names_from_ssa():
     assert "arg_names" not in func.attributes
 
 
-def test_func_unnamed_arg():
+@pytest.mark.parametrize(
+    ("hint", "expected"), [("x", ArrayAttr([StringAttr("x")])), ("", None)]
+)
+def test_func_init_infers_arg_names(hint: str, expected: ArrayAttr[StringAttr] | None):
     typ = py.PyObjectType()
     body = Region(Block(arg_types=[typ]))
+    body.block.args[0].name_hint = hint
     body.block.add_op(py.PyReturnOp(body.block.args[0]))
     func = py.PyFuncOp("f", FunctionType.from_lists([typ], [typ]), body)
     func.verify()
-    assert func.arg_names is None
+    assert func.arg_names == expected
 
 
 def test_cast_fold():
