@@ -494,6 +494,12 @@ class SymbolOpInterface(OpTrait):
 
         return self.get_visibility(op) is Visibility.NESTED
 
+    def can_discard_on_use_empty(self, op: Operation) -> bool:
+        """Return whether this symbol can be discarded if it has no remaining symbol uses."""
+        from xdsl.utils.symbol_table import Visibility
+
+        return self.get_visibility(op) is not Visibility.PUBLIC
+
     def verify(self, op: Operation) -> None:
         # This helper has the same behaviour, so we reuse it as a verifier.That is, it
         # raises a VerifyException iff this operation is a non-optional symbol *and*
