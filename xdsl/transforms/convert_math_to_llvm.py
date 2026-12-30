@@ -99,6 +99,7 @@ _FLOAT_INTRINSICS: dict[type[_FloatMathOp], type[IRDLOperation]] = {
     math.FloorOp: llvm.FFloorOp,
     math.FmaOp: llvm.FMAOp,
     math.Log2Op: llvm.FLog2Op,
+    math.Log10Op: llvm.FLog10Op,
     math.LogOp: llvm.FLogOp,
     math.PowFOp: llvm.FPowOp,
     math.SinOp: llvm.FSinOp,
