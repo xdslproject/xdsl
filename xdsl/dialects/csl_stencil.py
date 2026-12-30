@@ -245,6 +245,7 @@ class ApplyOp(IRDLOperation):
         offsets = tuple((d - s) // 2 for d, s in zip(column, core, strict=True))
         if self.core_offset is None or column[-1] == core[-1]:
             return offsets
+        # Padded destinations are assumed to share the exchanged field's z origin.
         offset = self.core_offset.value.data
         if not 0 <= offset <= column[-1] - core[-1]:
             raise VerifyException("Stencil core does not fit in the column")

@@ -196,7 +196,7 @@ class ConvertSwapToPrefetchPattern(RewritePattern):
             ),
         )
 
-        if isinstance(lb := op.attributes.get("stencil.z_lb"), IntegerAttr):
+        if (lb := op.z_lb) is not None:
             offsets = {
                 swap.source_area().offset[2] - lb.value.data for swap in op.swaps
             }
