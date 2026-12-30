@@ -406,6 +406,14 @@ def test_opt_sbregion_one_block():
     with pytest.raises(VerifyException, match="expected a single block, but got 0"):
         OptSBRegionOp.build(regions=[[Region()]]).verify()
 
+    with pytest.raises(
+        VerifyException,
+        match=re.escape(
+            "Region 'region' at position 0 expected a single block, but got 2 blocks"
+        ),
+    ):
+        OptSBRegionOp.build(regions=[[Region([Block(), Block()])]]).verify()
+
 
 @irdl_op_definition
 class VarRegionOp(IRDLOperation):
@@ -438,6 +446,17 @@ def test_var_sbregion_one_block():
     assert len(op2.regs[1].blocks) == 2
     with pytest.raises(VerifyException, match="expected a single block, but got 0"):
         op2.verify()
+
+    op3 = VarSBRegionOp.build(
+        regions=[[[Block([TestTermOp.create()])], [Block(), Block()]]]
+    )
+    with pytest.raises(
+        VerifyException,
+        match=re.escape(
+            "Region 'regs[1]' at position 1 expected a single block, but got 2 blocks"
+        ),
+    ):
+        op3.verify()
 
 
 ################################################################################
