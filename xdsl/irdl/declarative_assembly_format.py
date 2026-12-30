@@ -36,7 +36,8 @@ from xdsl.irdl import (
     IRDLOperation,
     IRDLOperationInvT,
     OpDef,
-    OptionalDef,
+    OptAttributeDef,
+    OptPropertyDef,
     ParamAttrDef,
     Successor,
     VarIRConstruct,
@@ -199,7 +200,7 @@ class FormatProgram:
             result_def.constr.verify(result_type, ctx)
 
         for prop_name, prop_def in op_def.properties.items():
-            if isinstance(prop_def, OptionalDef) and prop_def.default_value is None:
+            if isinstance(prop_def, OptPropertyDef) and prop_def.default_value is None:
                 continue
             attr = state.properties.get(prop_name, prop_def.default_value)
             if attr is None:
@@ -207,7 +208,7 @@ class FormatProgram:
             prop_def.constr.verify(attr, ctx)
 
         for attr_name, attr_def in op_def.attributes.items():
-            if isinstance(attr_def, OptionalDef) and attr_def.default_value is None:
+            if isinstance(attr_def, OptAttributeDef) and attr_def.default_value is None:
                 continue
             attr = state.attributes.get(attr_name, attr_def.default_value)
             if attr is None:

@@ -23,8 +23,10 @@ from xdsl.irdl import (
     AttrSizedOperandSegments,
     AttrSizedSegments,
     OpDef,
+    OptAttributeDef,
     OptionalDef,
     OptOperandDef,
+    OptPropertyDef,
     OptRegionDef,
     OptResultDef,
     OptSuccessorDef,
@@ -255,11 +257,11 @@ class FormatParser(BaseParser):
             if self.seen_result_types[i]:
                 vars |= result_def.constr.variables()
         for prop_def in self.op_def.properties.values():
-            if isinstance(prop_def, OptionalDef) and prop_def.default_value is None:
+            if isinstance(prop_def, OptPropertyDef) and prop_def.default_value is None:
                 continue
             vars |= prop_def.constr.variables()
         for attr_def in self.op_def.attributes.values():
-            if isinstance(attr_def, OptionalDef) and attr_def.default_value is None:
+            if isinstance(attr_def, OptAttributeDef) and attr_def.default_value is None:
                 continue
             vars |= attr_def.constr.variables()
 
@@ -643,7 +645,7 @@ class FormatParser(BaseParser):
                     self.seen_attributes.add(attr_name)
                 attr_def = self.op_def.attributes[attr_name]
 
-            is_optional = isinstance(attr_def, OptionalDef)
+            is_optional = isinstance(attr_def, OptAttributeDef | OptPropertyDef)
 
             bases = attr_def.constr.get_bases()
             unique_base = bases.pop() if bases is not None and len(bases) == 1 else None
