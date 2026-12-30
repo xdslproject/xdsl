@@ -9,6 +9,7 @@
 %tensor_lhs, %tensor_rhs = "test.op"() : () -> (tensor<3x4xi32>, tensor<3x4xi32>)
 %lvalue_i32 = "test.op"() : () -> !emitc.lvalue<i32>
 %lvalue_ptr = "test.op"() : () -> !emitc.lvalue<!emitc.ptr<!emitc.opaque<"int32_t">>>
+%lvalue_opaque_uint = "test.op"() : () -> !emitc.lvalue<!emitc.opaque<"unsigned int">>
 %array_i32 = "test.op"() : () -> !emitc.array<3xi32>
 
 //===----------------------------------------------------------------------===//
@@ -184,6 +185,14 @@ emitc.assign %assign_value : i32 to %assign_var : !emitc.lvalue<i32>
 // CHECK-GENERIC: %dereference = "emitc.dereference"(%ptr_f32) : (!emitc.ptr<f32>) -> !emitc.lvalue<f32>
 
 //===----------------------------------------------------------------------===//
+// DivAssignOp
+//===----------------------------------------------------------------------===//
+
+emitc.div_assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: emitc.div_assign %i32_lhs : i32 to %lvalue_i32 : <i32>
+// CHECK-GENERIC: "emitc.div_assign"(%lvalue_i32, %i32_lhs) : (!emitc.lvalue<i32>, i32) -> ()
+
+//===----------------------------------------------------------------------===//
 // DivOp
 //===----------------------------------------------------------------------===//
 
@@ -260,6 +269,14 @@ emitc.include "test.h"
 // CHECK-GENERIC: %logical_or = "emitc.logical_or"(%i32_lhs, %i32_rhs) : (i32, i32) -> i1
 
 //===----------------------------------------------------------------------===//
+// MulAssignOp
+//===----------------------------------------------------------------------===//
+
+emitc.mul_assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: emitc.mul_assign %i32_lhs : i32 to %lvalue_i32 : <i32>
+// CHECK-GENERIC: "emitc.mul_assign"(%lvalue_i32, %i32_lhs) : (!emitc.lvalue<i32>, i32) -> ()
+
+//===----------------------------------------------------------------------===//
 // MulOp
 //===----------------------------------------------------------------------===//
 
@@ -276,6 +293,14 @@ emitc.include "test.h"
 // CHECK-GENERIC: %mul_size = "emitc.mul"(%size_lhs, %size_rhs) : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 
 //===----------------------------------------------------------------------===//
+// RemAssignOp
+//===----------------------------------------------------------------------===//
+
+emitc.rem_assign %opaque_uint : !emitc.opaque<"unsigned int"> to %lvalue_opaque_uint : !emitc.lvalue<!emitc.opaque<"unsigned int">>
+// CHECK: emitc.rem_assign %opaque_uint : !emitc.opaque<"unsigned int"> to %lvalue_opaque_uint : <!emitc.opaque<"unsigned int">>
+// CHECK-GENERIC: "emitc.rem_assign"(%lvalue_opaque_uint, %opaque_uint) : (!emitc.lvalue<!emitc.opaque<"unsigned int">>, !emitc.opaque<"unsigned int">) -> ()
+
+//===----------------------------------------------------------------------===//
 // RemOp
 //===----------------------------------------------------------------------===//
 
@@ -286,6 +311,14 @@ emitc.include "test.h"
 %rem_size = emitc.rem %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 // CHECK: %rem_size = emitc.rem %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 // CHECK-GENERIC: %rem_size = "emitc.rem"(%size_lhs, %size_rhs) : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
+
+//===----------------------------------------------------------------------===//
+// SubAssignOp
+//===----------------------------------------------------------------------===//
+
+emitc.sub_assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: emitc.sub_assign %i32_lhs : i32 to %lvalue_i32 : <i32>
+// CHECK-GENERIC: "emitc.sub_assign"(%lvalue_i32, %i32_lhs) : (!emitc.lvalue<i32>, i32) -> ()
 
 //===----------------------------------------------------------------------===//
 // SubOp
