@@ -475,6 +475,12 @@ def test_undef_op():
     assert op.res.type == builtin.i32
 
 
+def test_poison_op():
+    # verify poison produces value of specified type
+    op = llvm.PoisonOp(builtin.i32)
+    assert op.res.type == builtin.i32
+
+
 def test_bitcast_op():
     # verify bitcast reinterprets bits to target type
     val = create_ssa_value(builtin.i32)

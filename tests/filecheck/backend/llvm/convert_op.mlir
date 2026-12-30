@@ -1131,6 +1131,32 @@ builtin.module attributes {llvm.target_triple = "test-test-test"} {
   // CHECK-NEXT:   ret i32 undef
   // CHECK-NEXT: }
 
+  llvm.func @poison_vector() -> vector<4xf32> {
+    %0 = llvm.mlir.poison : vector<4xf32>
+    llvm.return %0 : vector<4xf32>
+  }
+
+  // CHECK: define <4 x float> @"poison_vector"()
+  // CHECK-NEXT: {
+  // CHECK-NEXT: {{.[0-9]+}}:
+  // CHECK-NEXT:   ret <4 x float> poison
+  // CHECK-NEXT: }
+
+  llvm.func @poison_struct(%arg0: i32, %arg1: f32) -> !llvm.struct<(i32, f32)> {
+    %0 = llvm.mlir.poison : !llvm.struct<(i32, f32)>
+    %1 = llvm.insertvalue %arg0, %0[0] : !llvm.struct<(i32, f32)>
+    %2 = llvm.insertvalue %arg1, %1[1] : !llvm.struct<(i32, f32)>
+    llvm.return %2 : !llvm.struct<(i32, f32)>
+  }
+
+  // CHECK: define {i32, float} @"poison_struct"(i32 %".1", float %".2")
+  // CHECK-NEXT: {
+  // CHECK-NEXT: {{.[0-9]+}}:
+  // CHECK-NEXT:   %".5" = insertvalue {i32, float} poison, i32 %".1", 0
+  // CHECK-NEXT:   %".6" = insertvalue {i32, float} %".5", float %".2", 1
+  // CHECK-NEXT:   ret {i32, float} %".6"
+  // CHECK-NEXT: }
+
   llvm.func @fma_op_scalar_f32(%arg0: f32, %arg1: f32, %arg2: f32) -> f32 {
     %0 = llvm.intr.fma(%arg0, %arg1, %arg2) : (f32, f32, f32) -> f32
     llvm.return %0 : f32
