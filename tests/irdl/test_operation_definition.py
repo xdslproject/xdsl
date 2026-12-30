@@ -1189,7 +1189,7 @@ def test_multiple_entry_args_op():
 def test_multiple_variadic_fields_require_one_size_option(
     options: tuple[IRDLOption, ...],
 ):
-    class TestOp(IRDLOperation):
+    class TestMultipleVariadicOp(IRDLOperation):
         name = "test.multiple_var_op"
 
         optional = opt_operand_def()
@@ -1203,7 +1203,7 @@ def test_multiple_variadic_fields_require_one_size_option(
             "specify exactly one of SameVariadicOperandSize or AttrSizedOperandSegments."
         ),
     ):
-        irdl_op_definition(TestOp)
+        irdl_op_definition(TestMultipleVariadicOp)
 
 
 @pytest.mark.parametrize(
@@ -1230,7 +1230,7 @@ def test_size_option_requires_multiple_variadic_fields(
     construct_name: str,
     count: int,
 ):
-    class TestOp(IRDLOperation):
+    class TestSizeOp(IRDLOperation):
         name = "test.size_option"
 
         required = operand_def()
@@ -1244,7 +1244,7 @@ def test_size_option_requires_multiple_variadic_fields(
             f"{construct_name}s, but operation test.size_option defines {count}."
         ),
     ):
-        irdl_op_definition(TestOp)
+        irdl_op_definition(TestSizeOp)
 
 
 @irdl_op_definition
