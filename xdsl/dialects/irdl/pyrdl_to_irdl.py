@@ -17,9 +17,8 @@ from xdsl.ir import Block, Dialect, ParametrizedAttribute, Region, SSAValue
 from xdsl.irdl import (
     AttrConstraint,
     IRDLOperation,
-    OptionalDef,
     RangeConstraint,
-    VariadicDef,
+    Variadicity,
 )
 from xdsl.rewriter import InsertPoint
 
@@ -61,9 +60,9 @@ def op_def_to_irdl(op: type[IRDLOperation]) -> OperationOp:
     operand_names: list[StringAttr] = []
     for operand in op_def.operands:
         operand_values.append(range_to_irdl(builder, operand[1].constr))
-        if isinstance(operand[1], OptionalDef):
+        if operand[1].variadicity is Variadicity.OPTIONAL:
             operand_variadicities.append(VariadicityAttr.OPTIONAL)
-        elif isinstance(operand[1], VariadicDef):
+        elif operand[1].variadicity is Variadicity.VARIADIC:
             operand_variadicities.append(VariadicityAttr.VARIADIC)
         else:
             operand_variadicities.append(VariadicityAttr.SINGLE)
@@ -83,9 +82,9 @@ def op_def_to_irdl(op: type[IRDLOperation]) -> OperationOp:
     result_names: list[StringAttr] = []
     for result in op_def.results:
         result_values.append(range_to_irdl(builder, result[1].constr))
-        if isinstance(result[1], OptionalDef):
+        if result[1].variadicity is Variadicity.OPTIONAL:
             result_variadicities.append(VariadicityAttr.OPTIONAL)
-        elif isinstance(result[1], VariadicDef):
+        elif result[1].variadicity is Variadicity.VARIADIC:
             result_variadicities.append(VariadicityAttr.VARIADIC)
         else:
             result_variadicities.append(VariadicityAttr.SINGLE)

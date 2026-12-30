@@ -13,14 +13,11 @@ from xdsl.irdl import (
     AnyRange,
     OpDef,
     OperandDef,
-    OptOperandDef,
-    OptResultDef,
     ParamAttrDef,
     RangeLengthConstraint,
     RangeOf,
     ResultDef,
-    VarOperandDef,
-    VarResultDef,
+    Variadicity,
 )
 from xdsl.utils.runtime_final import runtime_final
 
@@ -62,15 +59,15 @@ def get_str_from_operand_or_result(
             )
 
     match operand_or_result:
-        case OptOperandDef():
+        case OperandDef(variadicity=Variadicity.OPTIONAL):
             def_str = "opt_operand_def"
-        case VarOperandDef():
+        case OperandDef(variadicity=Variadicity.VARIADIC):
             def_str = "var_operand_def"
         case OperandDef():
             def_str = "operand_def"
-        case OptResultDef():
+        case ResultDef(variadicity=Variadicity.OPTIONAL):
             def_str = "opt_result_def"
-        case VarResultDef():
+        case ResultDef(variadicity=Variadicity.VARIADIC):
             def_str = "var_result_def"
         case ResultDef():
             def_str = "result_def"
