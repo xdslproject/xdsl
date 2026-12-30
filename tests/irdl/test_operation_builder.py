@@ -149,7 +149,7 @@ def test_operand_builder_exception():
 class OptOperandOp(IRDLOperation):
     name = "test.opt_operand_op"
 
-    res = opt_operand_def(StringAttr)
+    operand = opt_operand_def(StringAttr)
 
 
 def test_opt_operand_builder():
@@ -160,8 +160,8 @@ def test_opt_operand_builder():
     op2.verify()
     assert [operand for operand in op1.operands] == [op.res]
     assert len(op2.operands) == 0
-    assert op1.res is op.res
-    assert op2.res is None
+    assert op1.operand is op.res
+    assert op2.operand is None
 
 
 def test_opt_operand_builder_two_args():
@@ -171,7 +171,7 @@ def test_opt_operand_builder_two_args():
         match=(
             re.escape(
                 "Error in test.opt_operand_op builder: optional VarIRConstruct.OPERAND 0 "
-                "'res' expects a list of size at most 1 or None, but got a list of size 2"
+                "'operand' expects a list of size at most 1 or None, but got a list of size 2"
             )
         ),
     ):
@@ -524,7 +524,7 @@ def test_same_size_optional_and_variadic():
     """Optional fields count towards the same-size requirement for each kind."""
 
     @irdl_op_definition
-    class TestOp(IRDLOperation):
+    class SameVariadicOp(IRDLOperation):
         name = "test.same_size"
         opt_operand = opt_operand_def()
         var_operand = var_operand_def()
@@ -542,7 +542,7 @@ def test_same_size_optional_and_variadic():
         )
         traits = traits_def(IsTerminator())
 
-    empty = TestOp.create()
+    empty = SameVariadicOp.create()
     empty.verify()
     assert empty.opt_operand is None
     assert empty.opt_result is None
@@ -556,7 +556,7 @@ def test_same_size_optional_and_variadic():
     operands = (create_ssa_value(i32), create_ssa_value(i32))
     regions = (Region(), Region())
     successors = (Block(), Block())
-    op = TestOp.build(
+    op = SameVariadicOp.build(
         operands=operands,
         result_types=[i32, i32],
         regions=regions,
