@@ -96,3 +96,36 @@ func.func @internal() attributes {llvm.linkage = #llvm.linkage<internal>, test.a
 func.func private @extern_weak(i32) attributes {llvm.linkage = #llvm.linkage<extern_weak>}
 
 // CHECK-NEXT:  llvm.func extern_weak @extern_weak(i32) attributes {sym_visibility = "private"}
+
+// Several results are packed into a struct, and their attributes are dropped.
+func.func @two_results(%a : i32, %b : f32) -> (i32 {llvm.noundef}, f32) {
+  func.return {test.attr} %a, %b : i32, f32
+}
+
+// CHECK-NEXT:  llvm.func @two_results(%a: i32, %b: f32) -> !llvm.struct<(i32, f32)> {
+// CHECK-NEXT:    %0 = llvm.mlir.poison : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %1 = llvm.insertvalue %a, %0[0] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %2 = llvm.insertvalue %b, %1[1] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    llvm.return %2 : !llvm.struct<(i32, f32)> {test.attr}
+// CHECK-NEXT:  }
+
+func.func private @three_results() -> (i32, i32, !llvm.struct<(i8, ptr)>)
+
+// CHECK-NEXT:  llvm.func @three_results() -> !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)> attributes {sym_visibility = "private"}
+
+func.func @call_results(%a : i32, %b : f32) -> f32 {
+  %x, %y = func.call @two_results(%a, %b) {test.attr} : (i32, f32) -> (i32, f32)
+  %z:3 = func.call @three_results() : () -> (i32, i32, !llvm.struct<(i8, ptr)>)
+  func.return %y : f32
+}
+
+// CHECK-NEXT:  llvm.func @call_results(%a: i32, %b: f32) -> f32 {
+// CHECK-NEXT:    %0 = llvm.call @two_results(%a, %b) {test.attr} : (i32, f32) -> !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %x = llvm.extractvalue %0[0] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %y = llvm.extractvalue %0[1] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %1 = llvm.call @three_results() : () -> !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    %z = llvm.extractvalue %1[0] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    %z_1 = llvm.extractvalue %1[1] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    %z_2 = llvm.extractvalue %1[2] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    llvm.return %y : f32
+// CHECK-NEXT:  }

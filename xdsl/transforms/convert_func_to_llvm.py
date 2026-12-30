@@ -4,9 +4,11 @@ Lowers `func` operations to the `llvm` dialect.
 This is a minimal port of the upstream MLIR conversion found at
 https://github.com/llvm/llvm-project/blob/main/mlir/lib/Conversion/FuncToLLVM/FuncToLLVM.cpp
 
-The pass fails on functions that have more than one result, or that have argument or
-result types that are not LLVM-compatible, such as `index` or `memref`. Upstream packs
-multiple results into an `llvm.struct`, and converts the types.
+As upstream does, multiple results are packed into an `llvm.struct`, and the attributes of
+the individual results are dropped in that case.
+
+The pass fails on functions that have argument or result types that are not
+LLVM-compatible, such as `index` or `memref`. Upstream converts these types.
 
 As upstream does, the `func.varargs` attribute makes the `llvm.func` variadic, and the
 `llvm.linkage` attribute sets its linkage, which is external by default. Other function
@@ -16,9 +18,10 @@ attributes with a special meaning in the upstream conversion, such as
 
 from collections.abc import Sequence
 
+from xdsl.builder import Builder
 from xdsl.context import Context
 from xdsl.dialects import builtin, func, llvm
-from xdsl.ir import Attribute, Operation
+from xdsl.ir import Attribute, Operation, SSAValue
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
     GreedyRewritePatternApplier,
@@ -27,6 +30,7 @@ from xdsl.pattern_rewriter import (
     RewritePattern,
     op_type_rewrite_pattern,
 )
+from xdsl.rewriter import InsertPoint
 from xdsl.traits import SymbolTable
 from xdsl.utils.exceptions import PassFailedException
 
@@ -39,20 +43,17 @@ def _convert_result_type(
 ) -> Attribute | None:
     """
     Returns the result type of the `llvm.func` for a function with these argument and
-    result types, or None if it has no results.
+    result types: None if it has no results, and a struct if it has more than one.
     Raises a `PassFailedException` if the function cannot be converted.
     """
-    if len(outputs) > 1:
-        raise PassFailedException(
-            f"convert-func-to-llvm does not support multiple results, but @{name} has "
-            f"{len(outputs)}"
-        )
     for type in (*inputs, *outputs):
         if not llvm.is_compatible_type(type):
             raise PassFailedException(
                 f"convert-func-to-llvm requires LLVM-compatible types, but the "
                 f"signature of @{name} contains {type}"
             )
+    if len(outputs) > 1:
+        return llvm.LLVMStructType.from_type_list(outputs)
     return outputs[0] if outputs else None
 
 
@@ -81,6 +82,35 @@ def _get_linkage(op: func.FuncOp) -> llvm.LinkageAttr:
     return linkage
 
 
+def _pack_results(
+    values: Sequence[SSAValue], struct_type: Attribute, builder: Builder
+) -> SSAValue:
+    """
+    Builds a struct from these values, and returns it.
+    """
+    struct = builder.insert(llvm.PoisonOp(struct_type)).results[0]
+    for i, value in enumerate(values):
+        position = builtin.DenseArrayBase.from_list(builtin.i64, [i])
+        struct = builder.insert(llvm.InsertValueOp(position, struct, value)).results[0]
+    return struct
+
+
+def _unpack_results(
+    struct: SSAValue, types: Sequence[Attribute], builder: Builder
+) -> Sequence[SSAValue]:
+    """
+    Extracts the fields of a struct, which have these types, and returns them.
+    """
+    return [
+        builder.insert(
+            llvm.ExtractValueOp(
+                builtin.DenseArrayBase.from_list(builtin.i64, [i]), struct, type
+            )
+        ).res
+        for i, type in enumerate(types)
+    ]
+
+
 class ConvertFuncOp(RewritePattern):
     """Converts `func.func` to `llvm.func`, along with its `func.return` terminators."""
 
@@ -93,7 +123,11 @@ class ConvertFuncOp(RewritePattern):
 
         for block in op.body.blocks:
             if isinstance(return_op := block.last_op, func.ReturnOp):
-                llvm_return = llvm.ReturnOp(*return_op.arguments)
+                returned: Sequence[SSAValue] = return_op.arguments
+                if output is not None and len(outputs) > 1:
+                    rewriter.insertion_point = InsertPoint.before(return_op)
+                    returned = (_pack_results(returned, output, rewriter),)
+                llvm_return = llvm.ReturnOp(*returned)
                 llvm_return.attributes.update(return_op.attributes)
                 rewriter.replace(return_op, llvm_return)
 
@@ -105,7 +139,10 @@ class ConvertFuncOp(RewritePattern):
                 linkage=linkage,
                 sym_visibility=op.sym_visibility,
                 body=rewriter.move_region_contents_to_new_regions(op.body),
-                other_props={"arg_attrs": op.arg_attrs, "res_attrs": op.res_attrs},
+                other_props={
+                    "arg_attrs": op.arg_attrs,
+                    "res_attrs": op.res_attrs if len(outputs) == 1 else None,
+                },
                 extra_attrs={
                     name: attr
                     for name, attr in op.attributes.items()
@@ -136,14 +173,19 @@ class ConvertCallOp(RewritePattern):
             var_callee_type=var_callee_type,
         )
         call.attributes.update(op.attributes)
-        rewriter.replace(op, call)
+        if len(op.results) > 1:
+            rewriter.insert(call)
+            results = _unpack_results(call.results[0], op.result_types, rewriter)
+            rewriter.replace(op, (), results)
+        else:
+            rewriter.replace(op, call)
 
 
 class ConvertFuncToLLVMPass(ModulePass):
     """
     Converts `func` operations to the `llvm` dialect.
 
-    Functions must have LLVM-compatible argument and result types, and at most one result.
+    Functions must have LLVM-compatible argument and result types.
     """
 
     name = "convert-func-to-llvm"
