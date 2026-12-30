@@ -44,6 +44,18 @@ emitc.call_opaque "array_result"() : () -> !emitc.array<4xi32>
 // -----
 
 //===----------------------------------------------------------------------===//
+// AddAssignOp
+//===----------------------------------------------------------------------===//
+
+func.func @add_assign_to_block_argument(%arg0: i32, %arg1: !emitc.lvalue<i32>) {
+  // CHECK: cannot assign to block argument
+  emitc.add_assign %arg0 : i32 to %arg1 : !emitc.lvalue<i32>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // AddOp
 //===----------------------------------------------------------------------===//
 
@@ -275,6 +287,16 @@ emitc.assign %value : f32 to %var : !emitc.lvalue<i32>
 %lhs, %rhs = "test.op"() : () -> (f32, f32)
 // CHECK: Unexpected attribute f32
 %rem_float = "emitc.rem"(%lhs, %rhs) : (f32, f32) -> f32
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// SubAssignOp
+//===----------------------------------------------------------------------===//
+
+%var, %value = "test.op"() : () -> (!emitc.lvalue<i32>, f32)
+// CHECK: requires value's type (f32) to match variable's type (i32)
+emitc.sub_assign %value : f32 to %var : !emitc.lvalue<i32>
 
 // -----
 

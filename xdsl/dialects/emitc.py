@@ -82,6 +82,7 @@ from xdsl.traits import (
     EffectInstance,
     MemoryEffect,
     MemoryEffectKind,
+    MemoryReadEffect,
     MemoryWriteEffect,
     Pure,
 )
@@ -481,6 +482,26 @@ class EmitC_AddressOfOp(IRDLOperation):
         super().__init__(operands=[reference], result_types=[result_type])
 
 
+def verify_assignment_op(var: SSAValue, value: SSAValue) -> str | None:
+    """
+    Check an assignment of `value` to the variable `var`.
+
+    Returns the error message if the assignment is invalid, and `None` otherwise.
+    """
+    if isinstance(var, BlockArgument):
+        return "cannot assign to block argument"
+
+    assert isinstance(var.type, EmitC_LValueType)
+    variable_type = var.type.value_type
+    if variable_type != value.type:
+        return (
+            f"requires value's type ({value.type}) to match "
+            f"variable's type ({variable_type})"
+        )
+
+    return None
+
+
 @irdl_op_definition
 class EmitC_AssignOp(IRDLOperation):
     """
@@ -516,16 +537,116 @@ class EmitC_AssignOp(IRDLOperation):
         super().__init__(operands=[var, value])
 
     def verify_(self) -> None:
-        if isinstance(self.var, BlockArgument):
-            raise VerifyException("cannot assign to block argument")
+        if (error := verify_assignment_op(self.var, self.value)) is not None:
+            raise VerifyException(error)
 
-        assert isinstance(self.var.type, EmitC_LValueType)
-        variable_type = self.var.type.value_type
-        if variable_type != self.value.type:
-            raise VerifyException(
-                f"requires value's type ({self.value.type}) to match "
-                f"variable's type ({variable_type})"
-            )
+
+class EmitC_CompoundAssignOperation(IRDLOperation, abc.ABC):
+    """Base class for compound assignment operations."""
+
+    var = operand_def(EmitC_LValueType)
+    value = operand_def(EmitCTypeConstr)
+
+    traits = traits_def(MemoryReadEffect(), MemoryWriteEffect())
+
+    assembly_format = "$value `:` type($value) `to` $var `:` type($var) attr-dict"
+
+    def __init__(self, var: SSAValue | Operation, value: SSAValue | Operation):
+        super().__init__(operands=[var, value])
+
+    def verify_(self) -> None:
+        if (error := verify_assignment_op(self.var, self.value)) is not None:
+            raise VerifyException(error)
+
+
+@irdl_op_definition
+class EmitC_AddAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Addition assignment operation.
+
+    The `emitc.add_assign` operation applies the C/C++ `+=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.add_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.add_assign"
+
+
+@irdl_op_definition
+class EmitC_SubAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Subtraction assignment operation.
+
+    The `emitc.sub_assign` operation applies the C/C++ `-=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.sub_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.sub_assign"
+
+
+@irdl_op_definition
+class EmitC_MulAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Multiplication assignment operation.
+
+    The `emitc.mul_assign` operation applies the C/C++ `*=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.mul_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.mul_assign"
+
+
+@irdl_op_definition
+class EmitC_DivAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Division assignment operation.
+
+    The `emitc.div_assign` operation applies the C/C++ `/=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.div_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.div_assign"
+
+
+@irdl_op_definition
+class EmitC_RemAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Remainder assignment operation.
+
+    The `emitc.rem_assign` operation applies the C/C++ `%=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.rem_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.rem_assign"
 
 
 @irdl_op_definition
@@ -1622,6 +1743,7 @@ class EmitC_VerbatimOp(IRDLOperation):
 EmitC = Dialect(
     "emitc",
     [
+        EmitC_AddAssignOp,
         EmitC_AddOp,
         EmitC_AddressOfOp,
         EmitC_AssignOp,
@@ -1636,6 +1758,7 @@ EmitC = Dialect(
         EmitC_CmpOp,
         EmitC_ConstantOp,
         EmitC_DereferenceOp,
+        EmitC_DivAssignOp,
         EmitC_DivOp,
         EmitC_IncludeOp,
         EmitC_LiteralOp,
@@ -1643,8 +1766,11 @@ EmitC = Dialect(
         EmitC_LogicalAndOp,
         EmitC_LogicalNotOp,
         EmitC_LogicalOrOp,
+        EmitC_MulAssignOp,
         EmitC_MulOp,
+        EmitC_RemAssignOp,
         EmitC_RemOp,
+        EmitC_SubAssignOp,
         EmitC_SubOp,
         EmitC_UnaryMinusOp,
         EmitC_UnaryPlusOp,
