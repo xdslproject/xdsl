@@ -15,6 +15,7 @@ from typing import ClassVar, Generic, Literal, Self, cast
 from typing_extensions import TypeVar
 
 from xdsl.dialects.builtin import (
+    I64,
     ArrayAttr,
     BFloat16Type,
     ContainerType,
@@ -33,6 +34,7 @@ from xdsl.dialects.builtin import (
     TupleType,
     UnitAttr,
     i1,
+    i64,
 )
 from xdsl.interfaces import ConditionallySpeculatableInterface, HasFolderInterface
 from xdsl.ir import (
@@ -48,6 +50,7 @@ from xdsl.ir import (
 from xdsl.irdl import (
     AttrConstraint,
     IntConstraint,
+    IntSetConstraint,
     IRDLOperation,
     ParamAttrConstraint,
     ParsePropInAttrDict,
@@ -65,6 +68,13 @@ from xdsl.irdl import (
     var_operand_def,
     var_result_def,
 )
+from xdsl.irdl.declarative_assembly_format import (
+    AttributeVariable,
+    CustomDirective,
+    ParsingState,
+    PrintingState,
+    irdl_custom_directive,
+)
 from xdsl.parser import AttrParser, Parser
 from xdsl.printer import Printer
 from xdsl.traits import (
@@ -77,6 +87,7 @@ from xdsl.traits import (
 )
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
+from xdsl.utils.str_enum import StrEnum
 
 
 @irdl_attr_definition
@@ -838,6 +849,114 @@ class EmitC_CastOp(IRDLOperation, ConditionallySpeculatableInterface):
             )
 
 
+class CmpPredicate(StrEnum):
+    """
+    The comparison operators of `emitc.cmp`.
+
+    The position of each case is the integer value that MLIR stores in the
+    `predicate` property.
+    """
+
+    EQ = "eq"
+    NE = "ne"
+    LT = "lt"
+    LE = "le"
+    GT = "gt"
+    GE = "ge"
+    THREE_WAY = "three_way"
+
+
+_CMP_PREDICATES = tuple(CmpPredicate)
+
+
+@irdl_custom_directive
+class CmpPredicateDirective(CustomDirective):
+    """
+    Parses and prints the `predicate` property of `emitc.cmp` as its mnemonic
+    (e.g. `eq`) rather than as the `i64` it is stored as.
+    """
+
+    predicate: AttributeVariable
+
+    def parse(self, parser: Parser, state: ParsingState):
+        predicate = parser.parse_str_enum(CmpPredicate)
+        self.predicate.set(state, IntegerAttr(_CMP_PREDICATES.index(predicate), i64))
+
+    def print(self, printer: Printer, state: PrintingState, op: IRDLOperation) -> None:
+        attr = self.predicate.get(op)
+        # The op verifier guarantees the value indexes _CMP_PREDICATES.
+        assert isa(attr, IntegerAttr[I64])
+        printer.print_string(" ")
+        printer.print_string(_CMP_PREDICATES[attr.value.data].value)
+
+
+@irdl_op_definition
+class EmitC_CmpOp(EmitC_BinaryOperation):
+    """
+    Comparison operation.
+
+    With the `emitc.cmp` operation the comparison operators ==, !=, <, <=, >, >=, <=>
+    can be applied.
+
+    Its first argument is an attribute that defines the comparison operator:
+
+    - equal to (mnemonic: `"eq"`; integer value: `0`)
+    - not equal to (mnemonic: `"ne"`; integer value: `1`)
+    - less than (mnemonic: `"lt"`; integer value: `2`)
+    - less than or equal to (mnemonic: `"le"`; integer value: `3`)
+    - greater than (mnemonic: `"gt"`; integer value: `4`)
+    - greater than or equal to (mnemonic: `"ge"`; integer value: `5`)
+    - three-way-comparison (mnemonic: `"three_way"`; integer value: `6`)
+
+    Example:
+    ```mlir
+    // Custom form of the cmp operation.
+    %0 = emitc.cmp eq, %arg0, %arg1 : (i32, i32) -> i1
+    %1 = emitc.cmp lt, %arg2, %arg3 :
+        (
+          !emitc.opaque<"std::valarray<float>">,
+          !emitc.opaque<"std::valarray<float>">
+        ) -> !emitc.opaque<"std::valarray<bool>">
+    ```
+    ```c++
+    // Code emitted for the operations above.
+    bool v5 = v1 == v2;
+    std::valarray<bool> v6 = v3 < v4;
+    ```
+    """
+
+    name = "emitc.cmp"
+
+    predicate = prop_def(
+        IntegerAttr.constr(
+            value=IntSetConstraint(frozenset(range(len(_CMP_PREDICATES)))), type=i64
+        )
+    )
+
+    assembly_format = (
+        "custom<CmpPredicateDirective>($predicate) `,` operands attr-dict `:` "
+        "functional-type(operands, results)"
+    )
+
+    custom_directives = (CmpPredicateDirective,)
+
+    def __init__(
+        self,
+        predicate: CmpPredicate,
+        lhs: SSAValue,
+        rhs: SSAValue,
+        result_type: Attribute,
+    ):
+        IRDLOperation.__init__(
+            self,
+            operands=[lhs, rhs],
+            result_types=[result_type],
+            properties={
+                "predicate": IntegerAttr(_CMP_PREDICATES.index(predicate), i64)
+            },
+        )
+
+
 def verify_initialization_attribute(
     result_type: Attribute, value: EmitC_OpaqueOrTypedAttr
 ) -> None:
@@ -1514,6 +1633,7 @@ EmitC = Dialect(
         EmitC_BitwiseXorOp,
         EmitC_CallOpaqueOp,
         EmitC_CastOp,
+        EmitC_CmpOp,
         EmitC_ConstantOp,
         EmitC_DereferenceOp,
         EmitC_DivOp,

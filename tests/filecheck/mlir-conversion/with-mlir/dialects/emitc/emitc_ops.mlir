@@ -107,6 +107,31 @@ emitc.assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 // CHECK: {{%.*}} = emitc.cast {{%.*}} : !emitc.array<3xi32> to !emitc.ptr<i32>
 
 //===----------------------------------------------------------------------===//
+// CmpOp
+//===----------------------------------------------------------------------===//
+
+%cmp_eq = emitc.cmp eq, %i32_lhs, %i32_rhs : (i32, i32) -> i1
+// CHECK: {{%.*}} = emitc.cmp eq, {{%.*}}, {{%.*}} : (i32, i32) -> i1
+
+%cmp_ne = emitc.cmp ne, %f32_lhs, %f32_rhs : (f32, f32) -> i1
+// CHECK: {{%.*}} = emitc.cmp ne, {{%.*}}, {{%.*}} : (f32, f32) -> i1
+
+%cmp_lt = emitc.cmp lt, %size_lhs, %size_rhs : (!emitc.size_t, !emitc.size_t) -> i1
+// CHECK: {{%.*}} = emitc.cmp lt, {{%.*}}, {{%.*}} : (!emitc.size_t, !emitc.size_t) -> i1
+
+%cmp_le = emitc.cmp le, %f32_lhs, %f32_rhs : (f32, f32) -> i1
+// CHECK: {{%.*}} = emitc.cmp le, {{%.*}}, {{%.*}} : (f32, f32) -> i1
+
+%cmp_gt = emitc.cmp gt, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> i1
+// CHECK: {{%.*}} = emitc.cmp gt, {{%.*}}, {{%.*}} : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> i1
+
+%cmp_ge = emitc.cmp ge, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"std::valarray<bool>">
+// CHECK: {{%.*}} = emitc.cmp ge, {{%.*}}, {{%.*}} : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"std::valarray<bool>">
+
+%cmp_three_way = emitc.cmp three_way, %opaque_uint, %opaque_uint : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"custom">
+// CHECK: {{%.*}} = emitc.cmp three_way, {{%.*}}, {{%.*}} : (!emitc.opaque<"unsigned int">, !emitc.opaque<"unsigned int">) -> !emitc.opaque<"custom">
+
+//===----------------------------------------------------------------------===//
 // ConstantOp
 //===----------------------------------------------------------------------===//
 
