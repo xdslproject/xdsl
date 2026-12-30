@@ -459,7 +459,7 @@ class SuccessorDef:
 
 Successor: TypeAlias = ir.Block
 OptSuccessor: TypeAlias = ir.Block | None
-VarSuccessor: TypeAlias = list[ir.Block]
+VarSuccessor: TypeAlias = tuple[ir.Block, ...]
 
 
 def result_def(
