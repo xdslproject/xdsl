@@ -5,6 +5,8 @@ from typing import Any, cast
 
 from xdsl.backend.riscv.lowering.utils import (
     cast_operands_to_regs,
+    int_load_op_for_type,
+    int_store_op_for_type,
     register_type_for_type,
 )
 from xdsl.builder import ImplicitBuilder
@@ -183,7 +185,8 @@ class ConvertMemRefStoreOp(RewritePattern):
         rewriter.insert(ops)
         match value.type:
             case riscv.registers.IntRegisterType():
-                new_op = riscv.ops.SwOp(
+                store_op = int_store_op_for_type(memref_type.element_type)
+                new_op = store_op(
                     ptr, value, 0, comment=f"store int value to memref of shape {shape}"
                 )
             case riscv.registers.FloatRegisterType():
@@ -229,8 +232,10 @@ class ConvertMemRefLoadOp(RewritePattern):
 
         match result_register_type:
             case riscv.registers.IntRegisterType:
-                lw_op = riscv.ops.LwOp(
-                    ptr, 0, comment=f"load word from memref of shape {shape}"
+                load_op = int_load_op_for_type(memref_type.element_type)
+                kind = "word" if load_op is riscv.ops.LwOp else "int value"
+                lw_op = load_op(
+                    ptr, 0, comment=f"load {kind} from memref of shape {shape}"
                 )
             case riscv.registers.FloatRegisterType:
                 float_type = cast(AnyFloat, memref_type.element_type)

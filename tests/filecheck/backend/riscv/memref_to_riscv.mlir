@@ -165,8 +165,14 @@ memref.dealloc %m : memref<1x1xf32>
 // CHECK-NEXT:    %bytes_per_element = rv32.li 1 : !riscv.reg
 // CHECK-NEXT:    %scaled_pointer_offset = riscv.mul %d0_1, %bytes_per_element {comment = "multiply by element size"} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:    %offset_pointer = rv32.add %m_1, %scaled_pointer_offset : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:    riscv.sw %offset_pointer, %v_1, 0 {comment = "store int value to memref of shape (1,)"} : (!riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:    riscv.sb %offset_pointer, %v_1, 0 {comment = "store int value to memref of shape (1,)"} : (!riscv.reg, !riscv.reg) -> ()
 memref.store %v, %m[%d0] {"nontemporal" = false} : memref<1xi8>
+
+// CHECK:         %x = riscv.lb %offset_pointer_1, 0 {comment = "load int value from memref of shape (1,)"} : (!riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %x_1 = builtin.unrealized_conversion_cast %x : !riscv.reg to i8
+// CHECK-NEXT:    "test.op"(%x_1) : (i8) -> ()
+%x = memref.load %m[%d0] : memref<1xi8>
+"test.op"(%x) : (i8) -> ()
 
 // CHECK-NEXT:  }
 
@@ -183,8 +189,14 @@ memref.store %v, %m[%d0] {"nontemporal" = false} : memref<1xi8>
 // CHECK-NEXT:    %bytes_per_element = rv32.li 2 : !riscv.reg
 // CHECK-NEXT:    %scaled_pointer_offset = riscv.mul %d0_1, %bytes_per_element {comment = "multiply by element size"} : (!riscv.reg, !riscv.reg) -> !riscv.reg
 // CHECK-NEXT:    %offset_pointer = rv32.add %m_1, %scaled_pointer_offset : (!riscv.reg, !riscv.reg) -> !riscv.reg
-// CHECK-NEXT:    riscv.sw %offset_pointer, %v_1, 0 {comment = "store int value to memref of shape (1,)"} : (!riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:    riscv.sh %offset_pointer, %v_1, 0 {comment = "store int value to memref of shape (1,)"} : (!riscv.reg, !riscv.reg) -> ()
 memref.store %v, %m[%d0] {"nontemporal" = false} : memref<1xi16>
+
+// CHECK:         %x = riscv.lh %offset_pointer_1, 0 {comment = "load int value from memref of shape (1,)"} : (!riscv.reg) -> !riscv.reg
+// CHECK-NEXT:    %x_1 = builtin.unrealized_conversion_cast %x : !riscv.reg to i16
+// CHECK-NEXT:    "test.op"(%x_1) : (i16) -> ()
+%x = memref.load %m[%d0] : memref<1xi16>
+"test.op"(%x) : (i16) -> ()
 
 // CHECK-NEXT:  }
 
