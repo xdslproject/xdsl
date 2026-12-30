@@ -567,6 +567,78 @@ class EmitC_AddAssignOp(EmitC_CompoundAssignOperation):
 
 
 @irdl_op_definition
+class EmitC_SubAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Subtraction assignment operation.
+
+    The `emitc.sub_assign` operation applies the C/C++ `-=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.sub_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.sub_assign"
+
+
+@irdl_op_definition
+class EmitC_MulAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Multiplication assignment operation.
+
+    The `emitc.mul_assign` operation applies the C/C++ `*=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.mul_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.mul_assign"
+
+
+@irdl_op_definition
+class EmitC_DivAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Division assignment operation.
+
+    The `emitc.div_assign` operation applies the C/C++ `/=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.div_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.div_assign"
+
+
+@irdl_op_definition
+class EmitC_RemAssignOp(EmitC_CompoundAssignOperation):
+    """
+    Remainder assignment operation.
+
+    The `emitc.rem_assign` operation applies the C/C++ `%=` operator to an
+    lvalue.
+
+    Example:
+
+    ```mlir
+    emitc.rem_assign %value : i32 to %var : !emitc.lvalue<i32>
+    ```
+    """
+
+    name = "emitc.rem_assign"
+
+
+@irdl_op_definition
 class EmitC_BitwiseAndOp(EmitC_BinaryOperation):
     """
     Bitwise and operation.
@@ -1566,6 +1638,7 @@ EmitC = Dialect(
         EmitC_CastOp,
         EmitC_ConstantOp,
         EmitC_DereferenceOp,
+        EmitC_DivAssignOp,
         EmitC_DivOp,
         EmitC_IncludeOp,
         EmitC_LiteralOp,
@@ -1573,8 +1646,11 @@ EmitC = Dialect(
         EmitC_LogicalAndOp,
         EmitC_LogicalNotOp,
         EmitC_LogicalOrOp,
+        EmitC_MulAssignOp,
         EmitC_MulOp,
+        EmitC_RemAssignOp,
         EmitC_RemOp,
+        EmitC_SubAssignOp,
         EmitC_SubOp,
         EmitC_UnaryMinusOp,
         EmitC_UnaryPlusOp,
