@@ -16,10 +16,14 @@ from xdsl.irdl import (
     AttrSizedResultSegments,
     AttrSizedSuccessorSegments,
     IRDLOperation,
+    OperandDef,
+    RegionDef,
+    ResultDef,
     SameVariadicOperandSize,
     SameVariadicRegionSize,
     SameVariadicResultSize,
     SameVariadicSuccessorSize,
+    SuccessorDef,
     VarIRConstruct,
     attr_def,
     irdl_op_definition,
@@ -91,7 +95,7 @@ def test_opt_result_builder_two_args():
         ValueError,
         match=(
             re.escape(
-                "Error in test.opt_result_op builder: optional VarIRConstruct.RESULT 0 "
+                "Error in test.opt_result_op builder: optional result 0 "
                 "'res' expects a list of size at most 1 or None, but got a list of size 2"
             )
         ),
@@ -171,7 +175,7 @@ def test_opt_operand_builder_two_args():
         ValueError,
         match=(
             re.escape(
-                "Error in test.opt_operand_op builder: optional VarIRConstruct.OPERAND 0 "
+                "Error in test.opt_operand_op builder: optional operand 0 "
                 "'operand' expects a list of size at most 1 or None, but got a list of size 2"
             )
         ),
@@ -380,7 +384,7 @@ def test_opt_region_builder_two_args():
         ValueError,
         match=(
             re.escape(
-                "Error in test.opt_region_op builder: optional VarIRConstruct.REGION 0 "
+                "Error in test.opt_region_op builder: optional region 0 "
                 "'reg' expects a list of size at most 1 or None, but got a list of size 2"
             )
         ),
@@ -577,42 +581,39 @@ def test_same_size_optional_and_variadic():
 
 
 @pytest.mark.parametrize("as_property", [True, False])
-@pytest.mark.parametrize("var_ir_construct", VarIRConstruct)
-def test_irdl_segment_sizes_builder(
-    as_property: bool, var_ir_construct: VarIRConstruct
-):
+@pytest.mark.parametrize("construct", [OperandDef, ResultDef, RegionDef, SuccessorDef])
+def test_irdl_segment_sizes_builder(as_property: bool, construct: VarIRConstruct):
     """Check that the builder preserves order and records each segment size."""
-    match var_ir_construct:
-        case VarIRConstruct.OPERAND:
-            required_def = operand_def()
-            optional_def = opt_operand_def()
-            variadic_def = var_operand_def()
-            option_type = AttrSizedOperandSegments
-            key = "operandSegmentSizes"
-        case VarIRConstruct.RESULT:
-            required_def = result_def()
-            optional_def = opt_result_def()
-            variadic_def = var_result_def()
-            option_type = AttrSizedResultSegments
-            key = "resultSegmentSizes"
-        case VarIRConstruct.REGION:
-            required_def = region_def()
-            optional_def = opt_region_def()
-            variadic_def = var_region_def()
-            option_type = AttrSizedRegionSegments
-            key = "regionSegmentSizes"
-        case VarIRConstruct.SUCCESSOR:
-            required_def = successor_def()
-            optional_def = opt_successor_def()
-            variadic_def = var_successor_def()
-            option_type = AttrSizedSuccessorSegments
-            key = "successorSegmentSizes"
+    option_type = construct.attr_size_option
 
     if as_property:
         option = option_type()
     else:
         with pytest.deprecated_call(match="as_property"):
             option = option_type(as_property=False)  # pyright: ignore[reportDeprecated]
+    match option:
+        case AttrSizedOperandSegments():
+            required_def = operand_def()
+            optional_def = opt_operand_def()
+            variadic_def = var_operand_def()
+            key = "operandSegmentSizes"
+        case AttrSizedResultSegments():
+            required_def = result_def()
+            optional_def = opt_result_def()
+            variadic_def = var_result_def()
+            key = "resultSegmentSizes"
+        case AttrSizedRegionSegments():
+            required_def = region_def()
+            optional_def = opt_region_def()
+            variadic_def = var_region_def()
+            key = "regionSegmentSizes"
+        case AttrSizedSuccessorSegments():
+            required_def = successor_def()
+            optional_def = opt_successor_def()
+            variadic_def = var_successor_def()
+            key = "successorSegmentSizes"
+        case _:
+            pytest.fail(f"Unexpected segment option {option}")
 
     @irdl_op_definition
     class TestOp(IRDLOperation):
@@ -656,21 +657,21 @@ def test_irdl_segment_sizes_builder(
     ):
         count = sum(sizes)
         slices = [slice(a, b) for a, b in pairwise(accumulate(sizes, initial=0))]
-        match var_ir_construct:
-            case VarIRConstruct.OPERAND:
+        match option:
+            case AttrSizedOperandSegments():
                 operands = tuple(create_ssa_value(i32) for _ in range(count))
                 producers = tuple(value.op for value in operands)
                 built = op_type.build(operands=[producers[s] for s in slices])
                 assert tuple(built.operands) == operands
-            case VarIRConstruct.RESULT:
+            case AttrSizedResultSegments():
                 result_types = tuple(StringAttr(str(i)) for i in range(count))
                 built = op_type.build(result_types=[result_types[s] for s in slices])
                 assert built.result_types == result_types
-            case VarIRConstruct.REGION:
+            case AttrSizedRegionSegments():
                 regions = tuple(Region() for _ in range(count))
                 built = op_type.build(regions=[regions[s] for s in slices])
                 assert built.regions == regions
-            case VarIRConstruct.SUCCESSOR:
+            case AttrSizedSuccessorSegments():
                 successors = tuple(Block() for _ in range(count))
                 built = op_type.build(successors=[successors[s] for s in slices])
                 _ = Region([Block([built]), *successors])
