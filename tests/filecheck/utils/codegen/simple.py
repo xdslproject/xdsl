@@ -21,15 +21,13 @@ from xdsl.irdl import (
     EqAttrConstraint,
     OpDef,
     OperandDef,
-    OptOperandDef,
     ParamAttrConstraint,
     ParamAttrDef,
     PropertyDef,
     RangeOf,
     ResultDef,
     SameVariadicOperandSize,
-    VarOperandDef,
-    VarResultDef,
+    Variadicity,
     traits_def,
 )
 from xdsl.traits import (
@@ -189,16 +187,34 @@ ops = [
         OpDef(
             name="test.variadic",
             operands=[
-                ("opt", OptOperandDef(RangeOf(BaseAttr(SingletonAType)))),
-                ("variadic", VarOperandDef(RangeOf(BaseAttr(SingletonAType)))),
+                (
+                    "opt",
+                    OperandDef(RangeOf(BaseAttr(SingletonAType)), Variadicity.OPTIONAL),
+                ),
+                (
+                    "variadic",
+                    OperandDef(RangeOf(BaseAttr(SingletonAType)), Variadicity.VARIADIC),
+                ),
                 (
                     "required",
                     OperandDef(RangeOf(BaseAttr(SingletonCType)).of_length(1)),
                 ),
             ],
             results=[
-                ("first", VarResultDef(RangeOf(BaseAttr(SingletonAType)))),
-                ("second", VarResultDef(RangeOf(BaseAttr(SingletonCType)))),
+                (
+                    "first",
+                    ResultDef(
+                        RangeOf(BaseAttr(SingletonAType)),
+                        variadicity=Variadicity.VARIADIC,
+                    ),
+                ),
+                (
+                    "second",
+                    ResultDef(
+                        RangeOf(BaseAttr(SingletonCType)),
+                        variadicity=Variadicity.VARIADIC,
+                    ),
+                ),
             ],
             options=[SameVariadicOperandSize(), AttrSizedResultSegments()],
         ),

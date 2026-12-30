@@ -5,7 +5,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from enum import Enum
+from enum import Enum, auto
 from functools import cache
 from types import FunctionType
 from typing import (
@@ -365,69 +365,40 @@ class ParsePropInAttrDict(IRDLOption):
     """
 
 
-@dataclass(frozen=True)
-class OperandOrResultDef(ABC):
-    """An operand or a result definition. Should not be used directly."""
+class Variadicity(Enum):
+    """The number of elements a field can hold."""
+
+    SINGLE = auto()
+    OPTIONAL = auto()
+    VARIADIC = auto()
 
 
 @dataclass(frozen=True)
-class VariadicDef(OperandOrResultDef):
-    """A variadic operand or result definition. Should not be used directly."""
-
-
-@dataclass(frozen=True)
-class OptionalDef(VariadicDef):
-    """An optional operand or result definition. Should not be used directly."""
-
-
-@dataclass(frozen=True)
-class OperandDef(OperandOrResultDef):
+class OperandDef:
     """An IRDL operand definition."""
 
     constr: RangeConstraint
     """The operand constraint."""
 
+    variadicity: Variadicity = Variadicity.SINGLE
+
 
 Operand: TypeAlias = ir.SSAValue
-
-
-@dataclass(frozen=True)
-class VarOperandDef(OperandDef, VariadicDef):
-    """An IRDL variadic operand definition."""
-
-
 VarOperand = ir.SSAValues[ir.SSAValue[ir.AttributeCovT]]
-
-
-@dataclass(frozen=True)
-class OptOperandDef(VarOperandDef, OptionalDef):
-    """An IRDL optional operand definition."""
-
-
 OptOperand: TypeAlias = ir.SSAValue | None
 
 
 @dataclass(frozen=True)
-class ResultDef(OperandOrResultDef):
+class ResultDef:
     """An IRDL result definition."""
 
     constr: RangeConstraint
     """The result constraint."""
 
-
-@dataclass(frozen=True)
-class VarResultDef(ResultDef, VariadicDef):
-    """An IRDL variadic result definition."""
+    variadicity: Variadicity = Variadicity.SINGLE
 
 
 VarOpResult = ir.SSAValues[ir.OpResult[ir.AttributeCovT]]
-
-
-@dataclass(frozen=True)
-class OptResultDef(VarResultDef, OptionalDef):
-    """An IRDL optional result definition."""
-
-
 OptOpResult: TypeAlias = ir.OpResult[ir.AttributeInvT] | None
 
 
@@ -439,16 +410,7 @@ class RegionDef:
 
     entry_args: RangeConstraint = field(default_factory=AnyRange)
     single_block: bool = False
-
-
-@dataclass(frozen=True)
-class VarRegionDef(RegionDef, VariadicDef):
-    """An IRDL variadic region definition."""
-
-
-@dataclass(frozen=True)
-class OptRegionDef(RegionDef, OptionalDef):
-    """An IRDL optional region definition."""
+    variadicity: Variadicity = Variadicity.SINGLE
 
 
 VarRegion: TypeAlias = tuple[ir.Region, ...]
@@ -492,15 +454,7 @@ class OptPropertyDef(PropertyDef):
 class SuccessorDef:
     """An IRDL successor definition."""
 
-
-@dataclass(frozen=True)
-class VarSuccessorDef(SuccessorDef, VariadicDef):
-    """An IRDL variadic successor definition."""
-
-
-@dataclass(frozen=True)
-class OptSuccessorDef(SuccessorDef, OptionalDef):
-    """An IRDL optional successor definition."""
+    variadicity: Variadicity = Variadicity.SINGLE
 
 
 Successor: TypeAlias = ir.Block
@@ -538,7 +492,7 @@ def var_result_def(
     """
     return cast(
         VarOpResult[ir.AttributeInvT],
-        VarResultDef(range_constr_coercion(constraint)),
+        ResultDef(range_constr_coercion(constraint), Variadicity.VARIADIC),
     )
 
 
@@ -555,7 +509,8 @@ def opt_result_def(
     Defines an optional result of an operation.
     """
     return cast(
-        OptOpResult[ir.AttributeInvT], OptResultDef(range_constr_coercion(constraint))
+        OptOpResult[ir.AttributeInvT],
+        ResultDef(range_constr_coercion(constraint), Variadicity.OPTIONAL),
     )
 
 
@@ -717,7 +672,9 @@ def var_operand_def(
     """
     Defines a variadic operand of an operation.
     """
-    return cast(VarOperand, VarOperandDef(range_constr_coercion(constraint)))
+    return cast(
+        VarOperand, OperandDef(range_constr_coercion(constraint), Variadicity.VARIADIC)
+    )
 
 
 def opt_operand_def(
@@ -730,7 +687,9 @@ def opt_operand_def(
     """
     Defines an optional operand of an operation.
     """
-    return cast(OptOperand, OptOperandDef(range_constr_coercion(constraint)))
+    return cast(
+        OptOperand, OperandDef(range_constr_coercion(constraint), Variadicity.OPTIONAL)
+    )
 
 
 def region_def(
@@ -765,8 +724,10 @@ def var_region_def(
     """
     return cast(
         VarRegion,
-        VarRegionDef(
-            range_constr_coercion(entry_args), single_block=single_block is not None
+        RegionDef(
+            range_constr_coercion(entry_args),
+            single_block=single_block is not None,
+            variadicity=Variadicity.VARIADIC,
         ),
     )
 
@@ -784,8 +745,10 @@ def opt_region_def(
     """
     return cast(
         OptRegion,
-        OptRegionDef(
-            range_constr_coercion(entry_args), single_block=single_block is not None
+        RegionDef(
+            range_constr_coercion(entry_args),
+            single_block=single_block is not None,
+            variadicity=Variadicity.OPTIONAL,
         ),
     )
 
@@ -811,7 +774,7 @@ def var_successor_def(
     """
     Defines a variadic successor of an operation.
     """
-    return cast(VarSuccessor, VarSuccessorDef())
+    return cast(VarSuccessor, SuccessorDef(Variadicity.VARIADIC))
 
 
 def opt_successor_def(
@@ -823,7 +786,7 @@ def opt_successor_def(
     """
     Defines an optional successor of an operation.
     """
-    return cast(OptSuccessor, OptSuccessorDef())
+    return cast(OptSuccessor, SuccessorDef(Variadicity.OPTIONAL))
 
 
 # traits
@@ -1344,9 +1307,9 @@ def verify_variadic_attr_size(
                 f"expected a non-negative size for {name} in {container_name} "
                 f"'{option.attribute_name}', but got {l}"
             )
-        if isinstance(d, OptionalDef) and l not in (0, 1):
+        if d.variadicity is Variadicity.OPTIONAL and l not in (0, 1):
             raise VerifyException(f"expected 0 or 1 values for {name}, but got {l}")
-        if not isinstance(d, VariadicDef) and l != 1:
+        if d.variadicity is Variadicity.SINGLE and l != 1:
             raise VerifyException(f"expected 1 value for {name}, but got {l}")
         segment_size += l
 
@@ -1368,8 +1331,8 @@ def verify_variadic_same_size(
     Verify the number of 'construct' is valid, assuming all variadics have the same size.
     """
     defs = get_construct_defs(op_def, construct)
-    variadic_defs = tuple(d for _, d in defs if isinstance(d, VariadicDef))
-    has_optional = any(isinstance(d, OptionalDef) for d in variadic_defs)
+    variadic_defs = tuple(d for _, d in defs if d.variadicity is not Variadicity.SINGLE)
+    has_optional = any(d.variadicity is Variadicity.OPTIONAL for d in variadic_defs)
 
     # If there are no variadics arguments,
     # we just check that we have the right number of arguments
@@ -1556,7 +1519,7 @@ def irdl_build_arg_list(
 
     for arg_idx, ((arg_name, arg_def), arg) in enumerate(zip(arg_defs, args)):
         if arg is None:
-            if not isinstance(arg_def, OptionalDef):
+            if arg_def.variadicity is not Variadicity.OPTIONAL:
                 raise ValueError(
                     error_prefix
                     + f"passed None to a non-optional {construct} {arg_idx} '{arg_name}'"
@@ -1565,14 +1528,14 @@ def irdl_build_arg_list(
         elif isinstance(arg, Sequence):
             arg = cast(Sequence[_T], arg)
 
-            if not isinstance(arg_def, VariadicDef) and len(arg) != 1:
+            if arg_def.variadicity is Variadicity.SINGLE and len(arg) != 1:
                 raise ValueError(
                     error_prefix
                     + f"passed Sequence to non-variadic {construct} {arg_idx} '{arg_name}'"
                 )
 
             # Check we have at most one argument for optional defintions.
-            if isinstance(arg_def, OptionalDef) and len(arg) > 1:
+            if arg_def.variadicity is Variadicity.OPTIONAL and len(arg) > 1:
                 raise ValueError(
                     error_prefix + f"optional {construct} {arg_idx} '{arg_name}' "
                     "expects a list of size at most 1 or None, but "
@@ -1752,7 +1715,7 @@ def irdl_op_init(
                     for (size, def_) in zip(
                         sizes, get_construct_defs(op_def, construct)
                     )
-                    if isinstance(def_[1], VariadicDef)
+                    if def_[1].variadicity is not Variadicity.SINGLE
                 ]
                 if any(size != variadic_sizes[0] for size in variadic_sizes[1:]):
                     raise ValueError(
@@ -1973,7 +1936,7 @@ def irdl_op_arg_definition(
     if not defs and not options:
         return
 
-    num_variadics = sum(isinstance(d, VariadicDef) for _, d in defs)
+    num_variadics = sum(d.variadicity is not Variadicity.SINGLE for _, d in defs)
 
     if num_variadics < 2 and options:
         raise PyRDLOpDefinitionError(
@@ -1995,8 +1958,8 @@ def irdl_op_arg_definition(
         num_defs = len(defs)
 
         for arg_idx, (arg_name, arg_def) in enumerate(defs):
-            if isinstance(arg_def, VariadicDef):
-                if isinstance(arg_def, OptionalDef):
+            if arg_def.variadicity is not Variadicity.SINGLE:
+                if arg_def.variadicity is Variadicity.OPTIONAL:
                     new_attrs[arg_name] = SameOptionalAccessor(
                         construct, arg_idx, num_defs
                     )
@@ -2016,9 +1979,9 @@ def irdl_op_arg_definition(
         return
     if isinstance(option, AttrSizedSegments):
         for arg_idx, (arg_name, arg_def) in enumerate(defs):
-            if isinstance(arg_def, OptionalDef):
+            if arg_def.variadicity is Variadicity.OPTIONAL:
                 new_attrs[arg_name] = OptionalAttrAccessor(construct, arg_idx, option)
-            elif isinstance(arg_def, VariadicDef):
+            elif arg_def.variadicity is Variadicity.VARIADIC:
                 new_attrs[arg_name] = VariadicAttrAccessor(construct, arg_idx, option)
             else:
                 new_attrs[arg_name] = SingleAttrAccessor(construct, arg_idx, option)
@@ -2029,9 +1992,9 @@ def irdl_op_arg_definition(
 
     for arg_idx, (arg_name, arg_def) in enumerate(defs):
         if before_variadic:
-            if isinstance(arg_def, VariadicDef):
+            if arg_def.variadicity is not Variadicity.SINGLE:
                 before_variadic = False
-                if isinstance(arg_def, OptionalDef):
+                if arg_def.variadicity is Variadicity.OPTIONAL:
                     new_attrs[arg_name] = SameOptionalAccessor(
                         construct, arg_idx, num_defs
                     )

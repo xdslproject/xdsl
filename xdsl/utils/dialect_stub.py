@@ -17,23 +17,12 @@ from xdsl.irdl import (
     BaseAttr,
     EqAttrConstraint,
     IRDLOperation,
-    OperandDef,
     OptAttributeDef,
-    OptOperandDef,
     OptPropertyDef,
-    OptRegionDef,
-    OptResultDef,
-    OptSuccessorDef,
     ParamAttrConstraint,
     PropertyDef,
     RangeOf,
-    RegionDef,
-    ResultDef,
-    SuccessorDef,
-    VarOperandDef,
-    VarRegionDef,
-    VarResultDef,
-    VarSuccessorDef,
+    Variadicity,
 )
 
 
@@ -160,26 +149,26 @@ class DialectStubGenerator:
         op_def = op.get_irdl_definition()
         for name, o in op_def.operands:
             had_body = True
-            match o:
-                case OptOperandDef(_):
+            match o.variadicity:
+                case Variadicity.OPTIONAL:
                     self._import(xdsl.irdl, "OptOperand")
                     yield f"    {name} : OptOperand"
-                case VarOperandDef(_):
+                case Variadicity.VARIADIC:
                     self._import(xdsl.irdl, "VarOperand")
                     yield f"    {name} : VarOperand"
-                case OperandDef(_):
+                case Variadicity.SINGLE:
                     self._import(xdsl.irdl, "Operand")
                     yield f"    {name} : Operand"
         for name, o in op_def.results:
             had_body = True
-            match o:
-                case OptResultDef():
+            match o.variadicity:
+                case Variadicity.OPTIONAL:
                     self._import(xdsl.irdl, "OptOpResult")
                     yield f"    {name} : OptOpResult"
-                case VarResultDef():
+                case Variadicity.VARIADIC:
                     self._import(xdsl.irdl, "VarOpResult")
                     yield f"    {name} : VarOpResult"
-                case ResultDef():
+                case Variadicity.SINGLE:
                     self._import(xdsl.ir, OpResult)
                     yield f"    {name} : OpResult"
         for name, o in op_def.attributes.items():
@@ -199,27 +188,27 @@ class DialectStubGenerator:
 
         for name, r in op_def.regions:
             had_body = True
-            match r:
-                case OptRegionDef():
+            match r.variadicity:
+                case Variadicity.OPTIONAL:
                     self._import(xdsl.irdl, "OptRegion")
                     yield f"    {name} : OptRegion"
-                case VarRegionDef():
+                case Variadicity.VARIADIC:
                     self._import(xdsl.irdl, "VarRegion")
                     yield f"    {name} : VarRegion"
-                case RegionDef():
+                case Variadicity.SINGLE:
                     self._import(xdsl.ir, Region)
                     yield f"    {name} : Region"
 
         for name, r in op_def.successors:
             had_body = True
-            match r:
-                case OptSuccessorDef():
+            match r.variadicity:
+                case Variadicity.OPTIONAL:
                     self._import(xdsl.irdl, "OptSuccessor")
                     yield f"    {name} : OptSuccessor"
-                case VarSuccessorDef():
+                case Variadicity.VARIADIC:
                     self._import(xdsl.irdl, "VarSuccessor")
                     yield f"    {name} : VarSuccessor"
-                case SuccessorDef():
+                case Variadicity.SINGLE:
                     self._import(xdsl.irdl, "Successor")
                     yield f"    {name} : Successor"
         # Generate a pass if the operation had no body.

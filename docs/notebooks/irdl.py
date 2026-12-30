@@ -781,7 +781,8 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    In addition to variadic operands and results, IRDL also allows the definition of optional operands and results. Optional operands and results are essentially variadic operands and regions that are constrained to have either 0 or 1 elements. They are defined using `OptOperand` and `OptResultDef`, and define accessors returning optional SSA variables.
+    Use `opt_operand_def()` and `opt_result_def()` to define optional operands and results.
+    Each accessor returns the SSA value if present, or `None` if absent.
     """)
     return
 
