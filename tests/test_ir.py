@@ -867,6 +867,20 @@ def test_split_block_args():
     assert arg_types == (i32, i64)
 
 
+def test_region_clone_into_nonempty_destination():
+    producer = test.TestOp(result_types=[i32])
+    user = test.TestOp(operands=[producer])
+    source = Region(Block([user, producer]))
+    existing = test.TestOp()
+    dest = Region(Block([existing]))
+
+    source.clone_into(dest)
+
+    assert not existing.operands
+    cloned_user, cloned_producer = dest.blocks[1].ops
+    assert cloned_user.operands[0] is cloned_producer.results[0]
+
+
 def test_region_clone_into_circular_blocks():
     """
     Test that cloning a region with circular block dependency works.

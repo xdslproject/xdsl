@@ -2734,7 +2734,8 @@ class Region(_IRNode):
         # Handle cases where results may be created after their first use when walking
         # in lexicographic order.
         if clone_operands:
-            for old, new in zip(self.walk(), dest.walk()):
+            cloned_ops = chain.from_iterable(block.walk() for block in new_blocks)
+            for old, new in zip(self.walk(), cloned_ops, strict=True):
                 new.set_operands(
                     tuple(
                         value_mapper.get(operand, operand) for operand in old.operands
