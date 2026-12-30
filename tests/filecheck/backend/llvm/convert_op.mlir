@@ -1,5 +1,4 @@
-// RUN: xdsl-opt -t llvm %s | filecheck %s
-// RUN: xdsl-opt -t llvm %s | COMPARE_MLIR_TRANSLATE %s
+// RUN: XDSL_CHECK_LLVM
 
 builtin.module attributes {llvm.target_triple = "test-test-test"} {
   //      CHECK:  ; ModuleID = ""
