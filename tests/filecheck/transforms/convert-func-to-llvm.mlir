@@ -102,10 +102,10 @@ func.func @two_results(%a : i32, %b : f32) -> (i32 {llvm.noundef}, f32) {
   func.return {test.attr} %a, %b : i32, f32
 }
 
-// CHECK-NEXT:  llvm.func @two_results(%a_1: i32, %b_1: f32) -> !llvm.struct<(i32, f32)> {
+// CHECK-NEXT:  llvm.func @two_results(%a: i32, %b: f32) -> !llvm.struct<(i32, f32)> {
 // CHECK-NEXT:    %0 = llvm.mlir.poison : !llvm.struct<(i32, f32)>
-// CHECK-NEXT:    %1 = llvm.insertvalue %a_1, %0[0] : !llvm.struct<(i32, f32)>
-// CHECK-NEXT:    %2 = llvm.insertvalue %b_1, %1[1] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %1 = llvm.insertvalue %a, %0[0] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %2 = llvm.insertvalue %b, %1[1] : !llvm.struct<(i32, f32)>
 // CHECK-NEXT:    llvm.return %2 : !llvm.struct<(i32, f32)> {test.attr}
 // CHECK-NEXT:  }
 
@@ -119,13 +119,13 @@ func.func @call_results(%a : i32, %b : f32) -> f32 {
   func.return %y : f32
 }
 
-// CHECK-NEXT:  llvm.func @call_results(%a_2: i32, %b_2: f32) -> f32 {
-// CHECK-NEXT:    %3 = llvm.call @two_results(%a_2, %b_2) {test.attr} : (i32, f32) -> !llvm.struct<(i32, f32)>
-// CHECK-NEXT:    %x_1 = llvm.extractvalue %3[0] : !llvm.struct<(i32, f32)>
-// CHECK-NEXT:    %y_1 = llvm.extractvalue %3[1] : !llvm.struct<(i32, f32)>
-// CHECK-NEXT:    %4 = llvm.call @three_results() : () -> !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
-// CHECK-NEXT:    %z = llvm.extractvalue %4[0] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
-// CHECK-NEXT:    %z_1 = llvm.extractvalue %4[1] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
-// CHECK-NEXT:    %z_2 = llvm.extractvalue %4[2] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
-// CHECK-NEXT:    llvm.return %y_1 : f32
+// CHECK-NEXT:  llvm.func @call_results(%a: i32, %b: f32) -> f32 {
+// CHECK-NEXT:    %0 = llvm.call @two_results(%a, %b) {test.attr} : (i32, f32) -> !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %x = llvm.extractvalue %0[0] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %y = llvm.extractvalue %0[1] : !llvm.struct<(i32, f32)>
+// CHECK-NEXT:    %1 = llvm.call @three_results() : () -> !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    %z = llvm.extractvalue %1[0] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    %z_1 = llvm.extractvalue %1[1] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    %z_2 = llvm.extractvalue %1[2] : !llvm.struct<(i32, i32, !llvm.struct<(i8, !llvm.ptr)>)>
+// CHECK-NEXT:    llvm.return %y : f32
 // CHECK-NEXT:  }
