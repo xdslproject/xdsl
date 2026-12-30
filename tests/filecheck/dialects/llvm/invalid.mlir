@@ -215,3 +215,15 @@ builtin.module {
 }
 
 // CHECK: LLVM function argument #0 has incompatible type '!llvm.void'
+
+// -----
+
+builtin.module {
+  %0 = "test.op"() : () -> i32
+  llvm.func @uses_outer_value() {
+    "test.op"(%0) : (i32) -> ()
+    llvm.return
+  }
+}
+
+// CHECK: Operation using value defined out of its IsolatedFromAbove parent

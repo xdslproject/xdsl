@@ -398,17 +398,9 @@ def test_symbol_op_interface_get_visibility_invalid(
         interface.get_visibility(op)
 
 
-@pytest.mark.parametrize(
-    "visibility, expected",
-    [
-        (Visibility.PUBLIC, (True, False, False)),
-        (Visibility.PRIVATE, (False, True, False)),
-        (Visibility.NESTED, (False, False, True)),
-    ],
-)
-def test_symbol_op_interface_visibility_predicates(
-    visibility: Visibility, expected: tuple[bool, bool, bool]
-):
+def _make_symbol_with_visibility(
+    visibility: Visibility,
+) -> tuple[Operation, SymbolOpInterface]:
     class CustomSymbol(SymbolOpInterface):
         def get_visibility(self, op: Operation) -> Visibility:
             return visibility
@@ -422,11 +414,42 @@ def test_symbol_op_interface_visibility_predicates(
     op = CustomSymbolOp(attributes={"sym_name": StringAttr("f")})
     interface = op.get_trait(SymbolOpInterface)
     assert interface is not None
+    return op, interface
+
+
+@pytest.mark.parametrize(
+    "visibility, expected",
+    [
+        (Visibility.PUBLIC, (True, False, False)),
+        (Visibility.PRIVATE, (False, True, False)),
+        (Visibility.NESTED, (False, False, True)),
+    ],
+)
+def test_symbol_op_interface_visibility_predicates(
+    visibility: Visibility, expected: tuple[bool, bool, bool]
+):
+
+    op, interface = _make_symbol_with_visibility(visibility)
     assert (
         interface.is_public(op),
         interface.is_private(op),
         interface.is_nested(op),
     ) == expected
+
+
+@pytest.mark.parametrize(
+    "visibility, expected",
+    [
+        (Visibility.PUBLIC, False),
+        (Visibility.PRIVATE, True),
+        (Visibility.NESTED, True),
+    ],
+)
+def test_symbol_op_interface_can_discard_on_use_empty(
+    visibility: Visibility, expected: bool
+):
+    op, interface = _make_symbol_with_visibility(visibility)
+    assert interface.can_discard_on_use_empty(op) is expected
 
 
 def test_optional_symbol_op_interface():

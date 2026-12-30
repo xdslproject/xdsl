@@ -8,10 +8,17 @@ from xdsl.dialects.builtin import (
     SymbolRefAttr,
     UnregisteredOp,
 )
-from xdsl.dialects.test import TestOp, TestSymbolOp
+from xdsl.dialects.test import TestOp, TestSymbolOp, TestTermOp
 from xdsl.ir import Block, Operation, Region
-from xdsl.irdl import IRDLOperation, attr_def, irdl_op_definition, traits_def
+from xdsl.irdl import (
+    IRDLOperation,
+    attr_def,
+    irdl_op_definition,
+    region_def,
+    traits_def,
+)
 from xdsl.traits import SymbolOpInterface
+from xdsl.traits import SymbolTable as SymbolTableTrait
 from xdsl.utils.symbol_table import (
     SymbolTable,
     SymbolTableCollection,
@@ -416,13 +423,75 @@ def test_symbol_table_get_nearest_symbol_table():
     assert SymbolTable.get_nearest_symbol_table(nested_test_op) is inner_module
 
 
-def test_symbol_table_walk_symbol_tables():
-    """Test SymbolTable.walk_symbol_tables static method."""
-    test_op = TestOp()
+@pytest.mark.parametrize("visible", [False, True])
+def test_symbol_table_walk_symbol_tables(visible: bool):
+    d = ModuleOp([], sym_name=StringAttr("D"))
+    b = ModuleOp(
+        [d],
+        attributes={"sym_visibility": StringAttr("private")},
+        sym_name=StringAttr("B"),
+    )
+    c = ModuleOp(
+        [],
+        attributes={"sym_visibility": StringAttr("nested")},
+        sym_name=StringAttr("C"),
+    )
+    a = ModuleOp([b, c], sym_name=StringAttr("A"))
 
-    # This will raise NotImplementedError until implemented
-    with pytest.raises(NotImplementedError):
-        list(SymbolTable.walk_symbol_tables(test_op, True))
+    assert list(SymbolTable.walk_symbol_tables(a, visible)) == [
+        (d, True),
+        (b, True),
+        (c, visible),
+        (a, visible),
+    ]
+
+
+def test_walk_symbol_tables_through_non_symbol_tables():
+    b, c, d, e = [ModuleOp([]) for _ in range(4)]
+
+    x = TestOp(
+        regions=[
+            Region(
+                [
+                    Block([b, TestTermOp()]),
+                    Block([c, TestTermOp()]),
+                ]
+            ),
+            Region(Block([d, TestTermOp()])),
+        ]
+    )
+
+    y = UnregisteredOp.with_name("demo.unknown").create(
+        regions=[Region(Block([e, TestTermOp()]))]
+    )
+
+    a = ModuleOp([x, y])
+    a.verify()
+
+    assert list(SymbolTable.walk_symbol_tables(a, False)) == [
+        (b, True),
+        (c, True),
+        (d, True),
+        (e, True),
+        (a, False),
+    ]
+
+
+def test_walk_symbol_tables_without_symbol_interface():
+    @irdl_op_definition
+    class SymbolTableOp(IRDLOperation):
+        name = "test.symbol_table"
+        body = region_def("single_block")
+        traits = traits_def(SymbolTableTrait())
+
+    inner = ModuleOp([])
+    outer = SymbolTableOp(regions=[Region(Block([inner, TestTermOp()]))])
+    outer.verify()
+
+    assert list(SymbolTable.walk_symbol_tables(outer, False)) == [
+        (inner, True),
+        (outer, True),
+    ]
 
 
 @pytest.mark.parametrize("start_at_unknown", [True, False])

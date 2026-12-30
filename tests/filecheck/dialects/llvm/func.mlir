@@ -136,3 +136,20 @@ llvm.call_intrinsic "llvm.donothing"() : () -> ()
 // CHECK-NEXT: %ci3 = llvm.call_intrinsic "llvm.smax"(%ci0, %ci1) {fastmathFlags = #llvm.fastmath<reassoc,nnan>} : (i64, i64) -> i64
 // CHECK-NEXT: %ci4 = llvm.call_intrinsic "llvm.smax"(%ci0, %ci1) {fastmathFlags = #llvm.fastmath<fast>} : (i64, i64) -> i64
 // CHECK-NEXT: %ci5 = llvm.call_intrinsic "llvm.smax"(%ci0, %ci1) [%ci0, %ci1 : i64, i64] {op_bundle_sizes = array<i32: 2>} : (i64, i64) -> i64
+
+// Functions do not share SSA names.
+
+llvm.func @first(%x: i32) {
+  llvm.return
+}
+
+llvm.func @second(%x: i32) {
+  llvm.return
+}
+
+// CHECK:      llvm.func @first(%x: i32) {
+// CHECK-NEXT:   llvm.return
+// CHECK-NEXT: }
+// CHECK-NEXT: llvm.func @second(%x: i32) {
+// CHECK-NEXT:   llvm.return
+// CHECK-NEXT: }
