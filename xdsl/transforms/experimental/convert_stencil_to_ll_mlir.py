@@ -409,23 +409,11 @@ class AllocOpToMemRef(RewritePattern):
 class ApplyOpFieldSubviews(RewritePattern):
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ApplyOp, rewriter: PatternRewriter, /):
-        if not any(isinstance(arg.type, FieldType) for arg in op.args):
-            return
-
-        args = [
-            rewriter.insert(field_subview(arg)).result
-            if isa(arg, SSAValue[FieldType[Attribute]])
-            else arg
-            for arg in op.args
-        ]
-        new_apply = ApplyOp.create(
-            operands=[*args, *op.dest],
-            result_types=[r.type for r in op.res],
-            regions=[op.detach_region(0)],
-            attributes=op.attributes,
-            properties=op.properties,
-        )
-        rewriter.replace(op, new_apply)
+        # The apply is updated in place, as its return targets are keyed by it.
+        for i, arg in enumerate(op.args):
+            if isa(arg, SSAValue[FieldType[Attribute]]):
+                op.operands[i] = rewriter.insert(field_subview(arg)).result
+                rewriter.notify_op_modified(op)
 
 
 @dataclass
@@ -537,9 +525,45 @@ class AccessOpToMemRef(RewritePattern):
         )
 
 
+def _producing_applies(temp: SSAValue) -> list[ApplyOp]:
+    """
+    Return the applies that compute `temp`, directly or through `stencil.combine`.
+    """
+    match temp.owner:
+        case ApplyOp() as apply:
+            return [apply]
+        case CombineOp() as combine:
+            return [a for arg in combine.operands for a in _producing_applies(arg)]
+        case _:
+            return []
+
+
+def _needs_buffer(store: StoreOp) -> bool:
+    """
+    Whether the field of `store` is used from the first apply computing the stored
+    values up to the store, in which case that apply cannot write to it directly.
+    """
+    applies = _producing_applies(store.temp)
+    block = store.parent_block()
+    assert block is not None
+    if not applies or any(apply.parent_block() is not block for apply in applies):
+        return False
+    ops = list(block.ops)
+    between = ops[min(ops.index(apply) for apply in applies) : ops.index(store)]
+    for use in store.field.uses:
+        # Look for the operation of the store's block that contains the use.
+        user: Operation | None = use.operation
+        while user is not None and user.parent_block() is not block:
+            user = user.parent_op()
+        if user in between:
+            return True
+    return False
+
+
 @dataclass
 class StencilStoreToSubview(RewritePattern):
     return_targets: dict[ApplyOp, list[SSAValue | None]]
+    buffered_stores: set[StoreOp]
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: StoreOp, rewriter: PatternRewriter, /):
@@ -570,6 +594,38 @@ class StencilStoreToSubview(RewritePattern):
 
         assert isa(temp.type, TempType[Attribute])
         assert isa(temp.type.bounds, StencilBoundsAttr)
+
+        # The applies write to a buffer, which is copied into the field here.
+        if op in self.buffered_stores:
+            temp_t = temp.type
+            if not isa(temp_t, TempType[MemRefElementTypeInterface]):
+                raise ValueError(f"invalid memref element type: {temp_t.element_type}")
+            block = op.parent_block()
+            assert block is not None
+            assert block.first_op is not None
+            assert block.last_op is not None
+            alloc = memref.AllocOp.get(
+                temp_t.get_element_type(), shape=temp_t.get_shape()
+            )
+            rewriter.insert(alloc, InsertPoint.before(block.first_op))
+            rewriter.insert(
+                memref.DeallocOp.get(alloc.memref), InsertPoint.before(block.last_op)
+            )
+            lb, ub = op.bounds.lb, op.bounds.ub
+            source = rewriter.insert(
+                memref.SubviewOp.from_static_parameters(
+                    alloc.memref,
+                    StencilToMemRefType(temp_t),
+                    list(lb - temp.type.bounds.lb),
+                    list(ub - lb),
+                    [1] * len(lb),
+                )
+            )
+            dest = rewriter.insert(_field_subview(field, lb, ub))
+            rewriter.replace(op, memref.CopyOp(source.result, dest.result), [])
+            update_return_target(self.return_targets, field, alloc.memref)
+            return
+
         subview = _field_subview(field, temp.type.bounds.lb, temp.type.bounds.ub)
         name = ""
         if subview.source.name_hint:
@@ -731,6 +787,12 @@ class ConvertStencilToLLMLIRPass(ModulePass):
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:
         return_targets, return_origins = return_target_analysis(op)
+        # Found before any rewrite, while the uses of the fields are still in place.
+        buffered_stores = {
+            store
+            for store in op.walk()
+            if isinstance(store, StoreOp) and _needs_buffer(store)
+        }
 
         the_one_pass = PatternRewriteWalker(
             GreedyRewritePatternApplier(
@@ -738,7 +800,7 @@ class ConvertStencilToLLMLIRPass(ModulePass):
                     ApplyOpFieldSubviews(),
                     ApplyOpToParallel(return_targets),
                     BufferOpToMemRef(return_targets),
-                    StencilStoreToSubview(return_targets),
+                    StencilStoreToSubview(return_targets, buffered_stores),
                     CastOpToMemRef(),
                     LoadOpToMemRef(),
                     AccessOpToMemRef(),
