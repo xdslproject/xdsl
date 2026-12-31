@@ -1,6 +1,9 @@
 import pytest
 
+from xdsl.dialects.acc import RoutineInfoAttr
 from xdsl.dialects.builtin import (
+    ArrayAttr,
+    DictionaryAttr,
     IntegerAttr,
     ModuleOp,
     StringAttr,
@@ -24,6 +27,7 @@ from xdsl.utils.symbol_table import (
     SymbolTableCollection,
     Visibility,
     get_name_if_symbol,
+    walk_symbol_refs_in_op,
     walk_symbol_table,
 )
 
@@ -625,6 +629,59 @@ def test_symbol_table_lookup_nearest_symbol_from():
         SymbolTable.lookup_nearest_symbol_from(inner_from_op, "scoped_symbol")
         is inner_symbol
     )
+
+
+def test_walk_symbol_refs_in_op():
+    ref = SymbolRefAttr("outer", ["inner"])
+    op = TestOp(attributes={"refs": ArrayAttr([DictionaryAttr({"target": ref})])})
+
+    assert list(walk_symbol_refs_in_op(op)) == [ref]
+
+
+def test_walk_symbol_refs_in_op_skips_child_operations():
+    ref = SymbolRefAttr("parent")
+    child = TestOp(attributes={"ref": SymbolRefAttr("child")})
+    parent = TestOp(
+        attributes={"ref": ref},
+        regions=[Region(Block([child, TestTermOp()]))],
+    )
+
+    parent.verify()
+    assert list(walk_symbol_refs_in_op(parent)) == [ref]
+
+
+def test_walk_symbol_refs_in_op_parametrized_attribute():
+    ref = SymbolRefAttr("foo")
+    op = TestOp(attributes={"acc.routine_info": RoutineInfoAttr([ref])})
+
+    op.verify()
+    assert list(walk_symbol_refs_in_op(op)) == [ref]
+
+
+def test_walk_symbol_refs_in_op_deduplicates_attributes():
+    ref = SymbolRefAttr("foo")
+    nested = SymbolRefAttr("foo", ["bar"])
+    op = TestOp(
+        attributes={
+            "first": ArrayAttr([ref, nested]),
+            "second": ArrayAttr([SymbolRefAttr("foo"), SymbolRefAttr("baz")]),
+        }
+    )
+
+    op.verify()
+    assert list(walk_symbol_refs_in_op(op)) == [ref, nested, SymbolRefAttr("baz")]
+
+
+def test_walk_symbol_refs_in_op_deduplicates_per_property():
+    ref = SymbolRefAttr("foo")
+    other = SymbolRefAttr("bar")
+    op = TestOp(
+        attributes={"first": ref},
+        properties={"prop1": ArrayAttr([ref, ref]), "prop2": ArrayAttr([ref, other])},
+    )
+
+    op.verify()
+    assert list(walk_symbol_refs_in_op(op)) == [ref, ref, ref, other]
 
 
 def test_symbol_table_get_symbol_uses():

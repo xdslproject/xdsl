@@ -8,9 +8,16 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Literal, NamedTuple, overload
 
 from xdsl import traits
-from xdsl.dialects.builtin import StringAttr, SymbolRefAttr, UnregisteredOp
-from xdsl.ir import Operation, Region
+from xdsl.dialects.builtin import (
+    ArrayAttr,
+    DictionaryAttr,
+    StringAttr,
+    SymbolRefAttr,
+    UnregisteredOp,
+)
+from xdsl.ir import Attribute, Operation, ParametrizedAttribute, Region
 from xdsl.rewriter import InsertPoint
+from xdsl.utils.hints import isa
 from xdsl.utils.str_enum import StrEnum
 
 
@@ -494,3 +501,38 @@ def walk_symbol_table(op: Operation | Region) -> Iterator[Operation]:
 
                 if not op.has_trait(traits.SymbolTable, value_if_unregistered=False):
                     regions.extend(op.regions)
+
+
+def walk_symbol_refs_in_op(op: Operation) -> Iterator[SymbolRefAttr]:
+    """
+    Walk symbol references in the attributes and properties of `op` without
+    visiting child operations.
+
+    References are deduplicated across all attributes and separately within
+    each property.
+    """
+    visited: set[SymbolRefAttr] = set()
+    for attr in op.attributes.values():
+        yield from _walk_symbol_refs(attr, visited)
+    for prop in op.properties.values():
+        yield from _walk_symbol_refs(prop, set())
+
+
+def _walk_symbol_refs(
+    attr: Attribute, visited: set[SymbolRefAttr]
+) -> Iterator[SymbolRefAttr]:
+    if isinstance(attr, SymbolRefAttr):
+        if attr not in visited:
+            visited.add(attr)
+            yield attr
+        return
+
+    if isinstance(attr, ParametrizedAttribute):
+        for param in attr.parameters:
+            yield from _walk_symbol_refs(param, visited)
+    elif isa(attr, ArrayAttr[Attribute]):
+        for element in attr:
+            yield from _walk_symbol_refs(element, visited)
+    elif isinstance(attr, DictionaryAttr):
+        for value in attr.data.values():
+            yield from _walk_symbol_refs(value, visited)
