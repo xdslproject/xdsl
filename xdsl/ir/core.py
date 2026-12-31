@@ -2734,12 +2734,14 @@ class Region(_IRNode):
         # Handle cases where results may be created after their first use when walking
         # in lexicographic order.
         if clone_operands:
-            for old, new in zip(self.walk(), dest.walk()):
-                new.set_operands(
-                    tuple(
-                        value_mapper.get(operand, operand) for operand in old.operands
+            for block, new_block in zip(self.blocks, new_blocks, strict=True):
+                for old, new in zip(block.walk(), new_block.walk(), strict=True):
+                    new.set_operands(
+                        tuple(
+                            value_mapper.get(operand, operand)
+                            for operand in old.operands
+                        )
                     )
-                )
 
     def walk(
         self, *, reverse: bool = False, region_first: bool = False
