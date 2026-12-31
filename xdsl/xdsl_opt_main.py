@@ -15,7 +15,6 @@ from xdsl.ir import Attribute
 from xdsl.passes import ModulePass, PassPipeline
 from xdsl.printer import Printer
 from xdsl.tools.command_line_tool import CommandLineTool
-from xdsl.universe import Universe
 from xdsl.utils.arg_spec import parse_spec
 from xdsl.utils.diagnostic import Diagnostic
 from xdsl.utils.exceptions import DiagnosticException, ParseError, ShrinkException
@@ -269,8 +268,7 @@ class xDSLOptMain(CommandLineTool):
 
         Add other/additional passes by overloading this function.
         """
-        multiverse = Universe.get_multiverse()
-        for pass_name, pass_factory in multiverse.all_passes.items():
+        for pass_name, pass_factory in self.multiverse.all_passes.items():
             self.register_pass(pass_name, pass_factory)
 
     def register_all_targets(self):
@@ -279,8 +277,7 @@ class xDSLOptMain(CommandLineTool):
 
         Add other/additional targets by overloading this function.
         """
-        multiverse = Universe.get_multiverse()
-        for target_name, target_factory in multiverse.all_targets.items():
+        for target_name, target_factory in self.multiverse.all_targets.items():
             if target_name not in self.available_targets:
                 self.available_targets[target_name] = target_factory
 

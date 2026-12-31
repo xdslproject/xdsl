@@ -4,10 +4,12 @@ import inspect
 import os
 import sys
 from collections.abc import Callable
+from functools import cached_property
 from typing import IO, cast
 
 from xdsl.context import Context
 from xdsl.dialects.builtin import ModuleOp
+from xdsl.universe import Universe
 from xdsl.utils.arg_spec import parse_spec
 from xdsl.utils.frontend import Frontend
 
@@ -27,6 +29,11 @@ class CommandLineTool:
     A mapping from file extension to a frontend that can handle this
     file type.
     """
+
+    @cached_property
+    def multiverse(self) -> Universe:
+        """Discover plugins once per tool instance."""
+        return Universe.get_multiverse()
 
     def register_all_arguments(self, arg_parser: argparse.ArgumentParser):
         arg_parser.add_argument(
@@ -81,10 +88,7 @@ class CommandLineTool:
 
         Add other/additional dialects by overloading this function.
         """
-        from xdsl.universe import Universe
-
-        multiverse = Universe.get_multiverse()
-        for dialect_name, dialect_factory in multiverse.all_dialects.items():
+        for dialect_name, dialect_factory in self.multiverse.all_dialects.items():
             self.ctx.register_dialect(dialect_name, dialect_factory)
 
     def register_all_frontends(self):
@@ -93,10 +97,7 @@ class CommandLineTool:
 
         Add other/additional frontends by overloading this function.
         """
-        from xdsl.universe import Universe
-
-        multiverse = Universe.get_multiverse()
-        for frontend_name, frontend_factory in multiverse.all_frontends.items():
+        for frontend_name, frontend_factory in self.multiverse.all_frontends.items():
             if frontend_name not in self.available_frontends:
                 self.available_frontends[frontend_name] = frontend_factory
 
