@@ -50,21 +50,28 @@ def cast_signed(value: SSAValue, to_type: Attribute) -> Operation:
     MLIR's named linalg ops, which treats integers as signed. `value` must have an
     integer or float type different from `to_type`.
     """
-    match value.type, to_type:
-        case IntegerType() as from_int, IntegerType() as to_int:
-            if from_int.bitwidth < to_int.bitwidth:
-                return arith.ExtSIOp(value, to_int)
-            return arith.TruncIOp(value, to_int)
-        case IntegerType(), _ if isa(to_type, AnyFloat):
-            return arith.SIToFPOp(value, to_type)
-        case from_type, IntegerType() if isa(from_type, AnyFloat):
-            return arith.FPToSIOp(value, to_type)
-        case from_type, _ if isa(from_type, AnyFloat) and isa(to_type, AnyFloat):
-            if from_type.bitwidth < to_type.bitwidth:
-                return arith.ExtFOp(value, to_type)
-            return arith.TruncFOp(value, to_type)
-        case from_type, _:
-            raise ValueError(f"cannot cast a value of type {from_type} to {to_type}")
+    from_type = value.type
+    if not isa(from_type, IntegerType | AnyFloat) or not isa(
+        to_type, IntegerType | AnyFloat
+    ):
+        raise ValueError(f"cannot cast a value of type {from_type} to {to_type}")
+    from_int = isinstance(from_type, IntegerType)
+    to_int = isinstance(to_type, IntegerType)
+    ext = from_type.bitwidth < to_type.bitwidth
+    match from_int, to_int, ext:
+        case True, True, True:
+            op_type = arith.ExtSIOp
+        case True, True, False:
+            op_type = arith.TruncIOp
+        case True, False, _:
+            op_type = arith.SIToFPOp
+        case False, True, _:
+            op_type = arith.FPToSIOp
+        case False, False, True:
+            op_type = arith.ExtFOp
+        case False, False, False:
+            op_type = arith.TruncFOp
+    return op_type.build(operands=[value], result_types=[to_type])
 
 
 class LoopBoundSource(NamedTuple):
