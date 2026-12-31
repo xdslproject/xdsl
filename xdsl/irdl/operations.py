@@ -1387,36 +1387,41 @@ def irdl_op_verify_regions(
     idx = 0
     for region_def_name, region_def in op_def.regions:
         regions: ir.Region | tuple[ir.Region, ...] | None = getattr(op, region_def_name)
-        block_counts: list[int] = []
-        entry_arg_types_list: list[Sequence[ir.Attribute] | None] = []
+        if regions is None:
+            continue
+
         if isinstance(regions, tuple):
-            for region in regions:
-                block_counts.append(len(region.blocks))
-                entry_block = region.first_block
-                entry_arg_types_list.append(entry_block and entry_block.arg_types)
-        elif isinstance(regions, ir.Region):
-            block_counts.append(len(regions.blocks))
-            entry_block = regions.first_block
-            entry_arg_types_list.append(entry_block and entry_block.arg_types)
+            region_tuple = regions
+            is_tuple = True
+        else:
+            region_tuple = (regions,)
+            is_tuple = False
 
         if region_def.single_block:
-            for i, block_count in enumerate(block_counts):
-                if block_count != 1:
-                    idx_msg = f"[{i}]" if isinstance(regions, tuple) else ""
+            for i, region in enumerate(region_tuple):
+                if (
+                    region.first_block is None
+                    or region.first_block is not region.last_block
+                ):
+                    idx_msg = f"[{i}]" if is_tuple else ""
                     raise VerifyException(
                         f"Region '{region_def_name}{idx_msg}' at position {idx + i} expected a single block, but got "
-                        f"{block_count} blocks"
+                        f"{len(region.blocks)} blocks"
                     )
-        for i, entry_arg_types in enumerate(entry_arg_types_list):
-            if entry_arg_types is not None:
+
+        for i, region in enumerate(region_tuple):
+            if (entry_block := region.first_block) is not None:
                 try:
-                    region_def.entry_args.verify(entry_arg_types, constraint_context)
+                    region_def.entry_args.verify(
+                        entry_block.arg_types, constraint_context
+                    )
                 except VerifyException as e:
-                    idx_msg = f"[{i}]" if isinstance(regions, tuple) else ""
+                    idx_msg = f"[{i}]" if is_tuple else ""
                     raise VerifyException(
                         f"Region '{region_def_name}{idx_msg}' at position {idx + i} entry arguments do not verify:\n{e}"
                     ) from e
-        idx += len(block_counts)
+
+        idx += len(region_tuple)
 
 
 def irdl_op_verify_arg_list(
