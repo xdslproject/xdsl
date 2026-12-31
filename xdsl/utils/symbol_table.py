@@ -471,18 +471,20 @@ class SymbolTableCollection:
         self._symbol_tables.pop(op, None)
 
 
-def walk_symbol_table(op: Operation) -> Iterator[Operation]:
+def walk_symbol_table(op: Operation | Region) -> Iterator[Operation]:
     """
-    Walk all of the operations nested under, and including, the given operation, without
-    traversing into any nested symbol tables.
+    Walk operations without descending into nested symbol tables.
+    Include the starting operation if given, or start inside the given region.
 
     Unregistered operations are traversed even if they have a single region.
     """
-    yield op
-    if op.has_trait(traits.SymbolTable, value_if_unregistered=False):
-        return
-
-    regions = list(op.regions)
+    if isinstance(op, Region):
+        regions = [op]
+    else:
+        yield op
+        if op.has_trait(traits.SymbolTable, value_if_unregistered=False):
+            return
+        regions = list(op.regions)
 
     while regions:
         region = regions.pop()
