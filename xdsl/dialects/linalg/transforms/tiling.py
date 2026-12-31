@@ -16,6 +16,8 @@ from xdsl.dialects.builtin import (
 from xdsl.dialects.utils import split_dynamic_index_list
 from xdsl.ir import Block, Region, SSAValue
 from xdsl.ir.affine import (
+    AffineBinaryOpExpr,
+    AffineBinaryOpKind,
     AffineConstantExpr,
     AffineDimExpr,
     AffineExpr,
@@ -230,7 +232,80 @@ def _verify_is_tileable(
                 "supported yet"
             )
 
+    _verify_semi_affine_maps(indexing_maps, tile_sizes, tiled_dims, loop_ranges)
+
     return loop_ranges
+
+
+def _verify_semi_affine_maps(
+    indexing_maps: Sequence[AffineMap],
+    tile_sizes: Sequence[SSAValue | int],
+    tiled_dims: Sequence[int],
+    loop_ranges: Sequence[int],
+) -> None:
+    """
+    Check that every floordiv, ceildiv or mod over a tiled dimension can be tiled,
+    following `validateTilingSemiAffineMaps` in MLIR.
+
+    The tiled op applies each indexing map `m` to a slice that starts at
+    `m(iv) - m(0)`, which only gives the original `m(iv + d')` when
+    `m(iv + d') == m(iv) - m(0) + m(d')` for every `d'` in the tile. For `dN op C`
+    with `op` a floordiv or mod, this holds when `C` divides the tile size or the
+    tile size divides `C`. For a ceildiv it only holds when `C` divides the tile
+    size.
+    """
+    # A dimension whose tile covers its whole static range has a single tile at
+    # 0, so the maps are applied as they were before.
+    split_dims = {
+        dim
+        for dim in tiled_dims
+        if not isinstance(tile_size := tile_sizes[dim], int)
+        or loop_ranges[dim] < 0
+        or tile_size < loop_ranges[dim]
+    }
+    semi_affine_kinds = (
+        AffineBinaryOpKind.Mod,
+        AffineBinaryOpKind.FloorDiv,
+        AffineBinaryOpKind.CeilDiv,
+    )
+    for indexing_map in indexing_maps:
+        for result in indexing_map.results:
+            for expr in result.dfs():
+                if (
+                    not isinstance(expr, AffineBinaryOpExpr)
+                    or expr.kind not in semi_affine_kinds
+                    or not (expr.used_dims() & split_dims)
+                ):
+                    continue
+                lhs, rhs = expr.lhs, expr.rhs
+                if (
+                    not isinstance(lhs, AffineDimExpr)
+                    or not isinstance(rhs, AffineConstantExpr)
+                    or rhs.value <= 0
+                ):
+                    raise ValueError(
+                        "tiling is not supported for the semi-affine indexing map: "
+                        "only a single iteration dimension divided by a positive "
+                        "constant step can be tiled over a tiled dimension"
+                    )
+                tile_size = tile_sizes[lhs.position]
+                # A dynamic tile size is assumed to be valid, as in MLIR.
+                if not isinstance(tile_size, int) or tile_size == 1:
+                    continue
+                step = rhs.value
+                if expr.kind == AffineBinaryOpKind.CeilDiv:
+                    if tile_size % step != 0:
+                        raise ValueError(
+                            "tiling is not supported for the semi-affine indexing "
+                            f"map: tile size {tile_size} for dimension "
+                            f"d{lhs.position} must be a multiple of the step {step}"
+                        )
+                elif tile_size % step != 0 and step % tile_size != 0:
+                    raise ValueError(
+                        "tiling is not supported for the semi-affine indexing map: "
+                        f"tile size {tile_size} for dimension d{lhs.position} must "
+                        f"divide or be divisible by the step {step}"
+                    )
 
 
 def _loop_range_sources(

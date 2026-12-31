@@ -33,3 +33,77 @@ builtin.module {
   }
 }
 // CHECK: cannot infer memref.subview result type from non-strided source type
+
+// -----
+
+// A floordiv of a tiled dimension is only tiled when the tile size and the step
+// line up, as in MLIR. A tile of 3 over `i floordiv 2` would read the wrong elements.
+builtin.module {
+  %input = "test.op"() : () -> memref<5xi64>
+  %output = "test.op"() : () -> memref<9xi64>
+  linalg.generic {
+      indexing_maps = [
+          affine_map<(i) -> (i floordiv 2)>,
+          affine_map<(i) -> (i)>
+      ],
+      iterator_types = ["parallel"]
+  } ins(%input : memref<5xi64>) outs(%output : memref<9xi64>) attrs = {test_tile_sizes = array<i32: 3>} {
+  ^bb0(%in: i64, %out: i64):
+      linalg.yield %in : i64
+  }
+}
+// CHECK: tiling is not supported for the semi-affine indexing map: tile size 3 for dimension d0 must divide or be divisible by the step 2
+
+// -----
+
+builtin.module {
+  %input = "test.op"() : () -> memref<5xi64>
+  %output = "test.op"() : () -> memref<9xi64>
+  linalg.generic {
+      indexing_maps = [
+          affine_map<(i) -> (i ceildiv 2)>,
+          affine_map<(i) -> (i)>
+      ],
+      iterator_types = ["parallel"]
+  } ins(%input : memref<5xi64>) outs(%output : memref<9xi64>) attrs = {test_tile_sizes = array<i32: 3>} {
+  ^bb0(%in: i64, %out: i64):
+      linalg.yield %in : i64
+  }
+}
+// CHECK: tiling is not supported for the semi-affine indexing map: tile size 3 for dimension d0 must be a multiple of the step 2
+
+// -----
+
+builtin.module {
+  %input = "test.op"() : () -> memref<3xi64>
+  %output = "test.op"() : () -> memref<9xi64>
+  linalg.generic {
+      indexing_maps = [
+          affine_map<(i) -> (i mod 3)>,
+          affine_map<(i) -> (i)>
+      ],
+      iterator_types = ["parallel"]
+  } ins(%input : memref<3xi64>) outs(%output : memref<9xi64>) attrs = {test_tile_sizes = array<i32: 2>} {
+  ^bb0(%in: i64, %out: i64):
+      linalg.yield %in : i64
+  }
+}
+// CHECK: tiling is not supported for the semi-affine indexing map: tile size 2 for dimension d0 must divide or be divisible by the step 3
+
+// -----
+
+builtin.module {
+  %input = "test.op"() : () -> memref<6xi64>
+  %output = "test.op"() : () -> memref<9xi64>
+  linalg.generic {
+      indexing_maps = [
+          affine_map<(i) -> ((i * 2) floordiv 3)>,
+          affine_map<(i) -> (i)>
+      ],
+      iterator_types = ["parallel"]
+  } ins(%input : memref<6xi64>) outs(%output : memref<9xi64>) attrs = {test_tile_sizes = array<i32: 3>} {
+  ^bb0(%in: i64, %out: i64):
+      linalg.yield %in : i64
+  }
+}
+// CHECK: tiling is not supported for the semi-affine indexing map: only a single iteration dimension divided by a positive constant step can be tiled over a tiled dimension
