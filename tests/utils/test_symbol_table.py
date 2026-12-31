@@ -65,6 +65,24 @@ def test_walk_symbol_table():
     assert len(unique_sym_names) == len(sym_names)
 
 
+def test_walk_symbol_table_from_region():
+    nested = ModuleOp([TestOp()])
+    inner_term = TestTermOp()
+    wrapper = TestOp(regions=[Region(Block([nested, inner_term]))])
+    term = TestTermOp()
+    parent = TestOp(
+        regions=[
+            Region(Block([TestOp(), TestTermOp()])),
+            Region(Block([wrapper, term])),
+        ]
+    )
+
+    parent.verify()
+    visited = list(walk_symbol_table(parent.regions[1]))
+    assert set(visited) == {wrapper, term, nested, inner_term}
+    assert len(visited) == 4
+
+
 @pytest.mark.parametrize("start_at_unknown", [True, False])
 @pytest.mark.parametrize("num_regions", [1, 2])
 def test_walk_symbol_table_unregistered(start_at_unknown: bool, num_regions: int):
