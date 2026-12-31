@@ -1,4 +1,5 @@
 // RUN: xdsl-opt -t llvm %s | filecheck %s
+// RUN: XDSL_DIFF_WITH_MLIR_TRANSLATE
 
 builtin.module {
   llvm.mlir.global external @x() {addr_space = 0 : i32} : i32

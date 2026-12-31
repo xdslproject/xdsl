@@ -1,4 +1,5 @@
 // RUN: xdsl-opt -t llvm %s | filecheck %s
+// RUN: XDSL_DIFF_WITH_MLIR_TRANSLATE
 
 // External is the default linkage in LLVM IR.
 llvm.func @external() {
