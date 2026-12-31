@@ -8,6 +8,7 @@ from contextlib import redirect_stdout
 from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from typing import IO
+from unittest.mock import patch
 
 import pytest
 
@@ -15,6 +16,7 @@ from xdsl.context import Context
 from xdsl.dialects import builtin, get_all_dialects
 from xdsl.passes import ModulePass
 from xdsl.transforms import get_all_passes
+from xdsl.universe import Universe
 from xdsl.utils.exceptions import DiagnosticException, ParseError
 from xdsl.xdsl_opt_main import xDSLOptMain
 
@@ -29,6 +31,17 @@ def test_opt():
     assert opt.available_frontends.keys()
     assert opt.available_targets.keys()
     assert opt.available_passes.keys()
+
+
+def test_multiverse_discovered_once_per_instance():
+    with patch.object(
+        Universe, "get_multiverse", wraps=Universe.get_multiverse
+    ) as discover:
+        xDSLOptMain(args=[])
+        discover.assert_called_once_with()
+
+        xDSLOptMain(args=[])
+        assert discover.call_count == 2
 
 
 @pytest.mark.parametrize("stdin", [False, True])
