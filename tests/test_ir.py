@@ -1,4 +1,5 @@
 import re
+from typing import assert_type
 
 import pytest
 
@@ -25,6 +26,7 @@ from xdsl.ir import (
     Operation,
     Region,
     SSAValue,
+    SSAValues,
 )
 from xdsl.irdl import (
     IRDLOperation,
@@ -484,7 +486,7 @@ def test_op_operands_indexing():
     assert op.operands[0] == val1
     assert op.operands[1] == val2
     assert op.operands[-1] == val2
-    assert op.operands[0:2] == (val1, val2)
+    assert assert_type(op.operands[0:2], SSAValues) == (val1, val2)
 
     op.operands[0] = val2
     op.verify()
