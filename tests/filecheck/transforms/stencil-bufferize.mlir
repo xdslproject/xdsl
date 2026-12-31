@@ -515,4 +515,70 @@ func.func @gauss_seidel_func(%a: !stencil.field<[-1,1023]x[-1,511]xtensor<512xf3
 // CHECK-NEXT:     stencil.return %4 : tensor<510xf32>
 // CHECK-NEXT:   } to <[0, 0], [1, 1]>
 // CHECK-NEXT:   func.return
+
+func.func @load_before_apply_overwrites(%a: !stencil.field<[0,8]xf64>, %b: !stencil.field<[0,8]xf64>) {
+  %t = stencil.load %a : !stencil.field<[0,8]xf64> -> !stencil.temp<[0,8]xf64>
+  %r = stencil.apply(%x = %t : !stencil.temp<[0,8]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+    %v = stencil.access %x[0] : !stencil.temp<[0,8]xf64>
+    %two = arith.constant 2.000000e+00 : f64
+    %w = arith.mulf %v, %two : f64
+    stencil.return %w : f64
+  }
+  %s = stencil.apply(%y = %t : !stencil.temp<[0,8]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+    %v = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+    %one = arith.constant 1.000000e+00 : f64
+    %w = arith.addf %v, %one : f64
+    stencil.return %w : f64
+  }
+  stencil.store %r to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[0,8]xf64>
+  stencil.store %s to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[0,8]xf64>
+  func.return
+}
+
+// CHECK:         func.func @load_before_apply_overwrites(%a: !stencil.field<[0,8]xf64>, %b: !stencil.field<[0,8]xf64>) {
+// CHECK-NEXT:      %t = stencil.load %a : !stencil.field<[0,8]xf64> -> !stencil.temp<[0,8]xf64>
+// CHECK-NEXT:      %s = stencil.buffer %t : !stencil.temp<[0,8]xf64> -> !stencil.field<[0,8]xf64>
+// CHECK-NEXT:      stencil.apply(%x = %a : !stencil.field<[0,8]xf64>) outs (%a : !stencil.field<[0,8]xf64>) {
+// CHECK-NEXT:        %v = stencil.access %x[0] : !stencil.field<[0,8]xf64>
+// CHECK-NEXT:        %two = arith.constant 2.000000e+00 : f64
+// CHECK-NEXT:        %w = arith.mulf %v, %two : f64
+// CHECK-NEXT:        stencil.return %w : f64
+// CHECK-NEXT:      } to <[0], [8]>
+// CHECK-NEXT:      stencil.apply(%y = %s : !stencil.field<[0,8]xf64>) outs (%b : !stencil.field<[0,8]xf64>) {
+// CHECK-NEXT:        %v = stencil.access %y[0] : !stencil.field<[0,8]xf64>
+// CHECK-NEXT:        %one = arith.constant 1.000000e+00 : f64
+// CHECK-NEXT:        %w = arith.addf %v, %one : f64
+// CHECK-NEXT:        stencil.return %w : f64
+// CHECK-NEXT:      } to <[0], [8]>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
+
+func.func @load_before_store_overwrites(%a: !stencil.field<[0,8]xf64>, %b: !stencil.field<[0,8]xf64>) {
+  %t = stencil.load %a : !stencil.field<[0,8]xf64> -> !stencil.temp<[0,8]xf64>
+  %z = stencil.apply() -> (!stencil.temp<[0,8]xf64>) {
+    %k = arith.constant 7.000000e+00 : f64
+    stencil.return %k : f64
+  }
+  stencil.store %z to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[0,8]xf64>
+  %r = stencil.apply(%x = %t : !stencil.temp<[0,8]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+    %v = stencil.access %x[0] : !stencil.temp<[0,8]xf64>
+    stencil.return %v : f64
+  }
+  stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[0,8]xf64>
+  func.return
+}
+
+// CHECK:         func.func @load_before_store_overwrites(%a: !stencil.field<[0,8]xf64>, %b: !stencil.field<[0,8]xf64>) {
+// CHECK-NEXT:      %t = stencil.load %a : !stencil.field<[0,8]xf64> -> !stencil.temp<[0,8]xf64>
+// CHECK-NEXT:      %r = stencil.buffer %t : !stencil.temp<[0,8]xf64> -> !stencil.field<[0,8]xf64>
+// CHECK-NEXT:      stencil.apply() outs (%a : !stencil.field<[0,8]xf64>) {
+// CHECK-NEXT:        %k = arith.constant 7.000000e+00 : f64
+// CHECK-NEXT:        stencil.return %k : f64
+// CHECK-NEXT:      } to <[0], [8]>
+// CHECK-NEXT:      stencil.apply(%x = %r : !stencil.field<[0,8]xf64>) outs (%b : !stencil.field<[0,8]xf64>) {
+// CHECK-NEXT:        %v = stencil.access %x[0] : !stencil.field<[0,8]xf64>
+// CHECK-NEXT:        stencil.return %v : f64
+// CHECK-NEXT:      } to <[0], [8]>
+// CHECK-NEXT:      func.return
+// CHECK-NEXT:    }
 // CHECK-NEXT: }

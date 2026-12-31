@@ -213,17 +213,26 @@ class LoadBufferFoldPattern(RewritePattern):
             if might_effect(o, {MemoryEffectKind.WRITE}, underlying)
         ]
 
-        # If the last effecting op is a stencil, handle the safe inplace case
+        # The apply that is the buffer's last user can write the field in place
         if (
             effecting
-            and isinstance(effecting[-1], ApplyOp)
-            and is_inplace(effecting[-1], op.res)
+            and effecting[-1] is last_user
+            and isinstance(last_user, ApplyOp)
+            and is_inplace(last_user, op.res)
         ):
             effecting.pop()
-        if effecting:
+        if not effecting:
+            rewriter.replace(op, new_ops=[], new_results=[underlying])
             return
 
-        rewriter.replace(op, new_ops=[], new_results=[underlying])
+        # The buffer stays, so fill it before the field is written
+        if any(
+            might_effect(o, {MemoryEffectKind.WRITE}, underlying)
+            for o in walk_from_to(load, op)
+        ):
+            buffer = op.clone()
+            rewriter.insert(buffer, InsertPoint.after(load))
+            rewriter.replace(op, new_ops=[], new_results=[buffer.res])
 
 
 class ApplyStoreFoldPattern(RewritePattern):
