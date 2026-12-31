@@ -44,6 +44,29 @@ from xdsl.utils.hints import isa
 from .attrs import IteratorTypeAttr
 
 
+def cast_signed(value: SSAValue, to_type: AnyFloat | IntegerType) -> SSAValue:
+    """
+    Cast `value` to `to_type` like the default `cast_signed` of MLIR's named linalg
+    ops, treating integers as signed. Returns `value` if it already has that type.
+    """
+    from_type = value.type
+    if from_type == to_type:
+        return value
+    if isinstance(from_type, IntegerType) and isinstance(to_type, IntegerType):
+        if from_type.bitwidth < to_type.bitwidth:
+            return arith.ExtSIOp(value, to_type).result
+        return arith.TruncIOp(value, to_type).result
+    if isinstance(from_type, IntegerType) and isa(to_type, AnyFloat):
+        return arith.SIToFPOp(value, to_type).result
+    if isa(from_type, AnyFloat) and isinstance(to_type, IntegerType):
+        return arith.FPToSIOp(value, to_type).result
+    assert isa(from_type, AnyFloat)
+    assert isa(to_type, AnyFloat)
+    if from_type.bitwidth < to_type.bitwidth:
+        return arith.ExtFOp(value, to_type).result
+    return arith.TruncFOp(value, to_type).result
+
+
 class LoopBoundSource(NamedTuple):
     """Source information for one loop upper bound."""
 
@@ -672,13 +695,8 @@ class ConvOperation(NamedOperation, ABC):
 
         @Builder.implicit_region(arg_types)
         def hidden_region(args: tuple[BlockArgument, ...]) -> None:
-            if arg_types[0] != arg_types[-1]:
-                assert isinstance(arg_types[-1], IntegerType)
-                a = arith.ExtSIOp(args[0], arg_types[-1])
-                b = arith.ExtSIOp(args[1], arg_types[-1])
-            else:
-                a = args[0]
-                b = args[1]
+            a = cast_signed(args[0], arg_types[-1])
+            b = cast_signed(args[1], arg_types[-1])
             result = mul(a, b)
             mac = add(result, args[2])
             YieldOp(mac)
