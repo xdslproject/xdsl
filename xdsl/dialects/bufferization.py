@@ -160,12 +160,12 @@ class AllocTensorOp(IRDLOperation):
     def __init__(
         self,
         result_type: Attribute,
-        dynamic_sizes: Sequence[OperandArg] | None = None,
+        dynamic_sizes: Sequence[OperandArg] = (),
         copy: OperandArg | None = None,
         size_hint: OperandArg | None = None,
     ):
         super().__init__(
-            operands=(dynamic_sizes or (), copy, size_hint),
+            operands=(dynamic_sizes, copy, size_hint),
             result_types=(result_type,),
         )
 

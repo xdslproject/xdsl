@@ -297,11 +297,11 @@ class DeallocOp(IRDLOperation):
     def __init__(
         self,
         buffer: OperandArg,
-        async_dependencies: Sequence[OperandArg] | None = None,
+        async_dependencies: Sequence[OperandArg] = (),
         is_async: bool = False,
     ):
         super().__init__(
-            operands=[async_dependencies or (), buffer],
+            operands=[async_dependencies, buffer],
             result_types=[[AsyncTokenType()] if is_async else []],
         )
 
@@ -320,11 +320,11 @@ class MemcpyOp(IRDLOperation):
         self,
         source: OperandArg,
         destination: OperandArg,
-        async_dependencies: Sequence[OperandArg] | None = None,
+        async_dependencies: Sequence[OperandArg] = (),
         is_async: bool = False,
     ):
         super().__init__(
-            operands=[async_dependencies or (), destination, source],
+            operands=[async_dependencies, destination, source],
             result_types=[[AsyncTokenType()] if is_async else []],
         )
 
@@ -655,9 +655,9 @@ class LaunchFuncOp(IRDLOperation):
         gridSize: Sequence[OperandArg],
         blockSize: Sequence[OperandArg],
         clusterSize: Sequence[OperandArg] | None = None,
-        kernelOperands: Sequence[OperandArg] | None = None,
+        kernelOperands: Sequence[OperandArg] = (),
         async_launch: bool = False,
-        asyncDependencies: Sequence[OperandArg] | None = None,
+        asyncDependencies: Sequence[OperandArg] = (),
         dynamicSharedMemorySize: OperandArg | None = None,
     ):
         if len(gridSize) != 3:
@@ -676,12 +676,12 @@ class LaunchFuncOp(IRDLOperation):
 
         super().__init__(
             operands=[
-                asyncDependencies or (),
+                asyncDependencies,
                 *gridSize,
                 *blockSize,
                 *clusterSizeOperands,
                 dynamicSharedMemorySize,
-                kernelOperands or (),
+                kernelOperands,
                 [],
             ],
             result_types=[[AsyncTokenType()] if async_launch else []],
@@ -767,10 +767,10 @@ class WaitOp(IRDLOperation):
 
     def __init__(
         self,
-        async_dependencies: Sequence[OperandArg] | None = None,
+        async_dependencies: Sequence[OperandArg] = (),
     ):
         super().__init__(
-            operands=[async_dependencies or ()],
+            operands=[async_dependencies],
             result_types=[[AsyncTokenType()]],
         )
 
