@@ -896,9 +896,9 @@ class OpOperands(Sequence[SSAValue]):
     def __getitem__(self, idx: int) -> SSAValue: ...
 
     @overload
-    def __getitem__(self, idx: slice) -> Sequence[SSAValue]: ...
+    def __getitem__(self, idx: slice) -> SSAValues: ...
 
-    def __getitem__(self, idx: int | slice) -> SSAValue | Sequence[SSAValue]:
+    def __getitem__(self, idx: int | slice) -> SSAValue | SSAValues:
         return self._op._operands[idx]  # pyright: ignore[reportPrivateUsage]
 
     def __setitem__(self, idx: int, operand: SSAValue) -> None:
