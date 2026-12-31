@@ -1047,8 +1047,11 @@ class MatmulOp(NamedOperation):
 
         @Builder.implicit_region(arg_types)
         def hidden_region(args: tuple[BlockArgument, ...]) -> None:
-            a = cast_signed(args[0], arg_types[-1])
-            b = cast_signed(args[1], arg_types[-1])
+            out_type = arg_types[-1]
+            a, b = (
+                arg if arg.type == out_type else cast_signed(arg, out_type).results[0]
+                for arg in args[:2]
+            )
             result = mul(a, b)
             mac = add(result, args[2])
             YieldOp(mac)

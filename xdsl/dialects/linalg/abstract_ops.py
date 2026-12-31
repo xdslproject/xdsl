@@ -44,27 +44,27 @@ from xdsl.utils.hints import isa
 from .attrs import IteratorTypeAttr
 
 
-def cast_signed(value: SSAValue, to_type: AnyFloat | IntegerType) -> SSAValue:
+def cast_signed(value: SSAValue, to_type: Attribute) -> Operation:
     """
-    Cast `value` to `to_type` like the default `cast_signed` of MLIR's named linalg
-    ops, treating integers as signed. Returns `value` if it already has that type.
+    Build the op that casts `value` to `to_type`, like the default `cast_signed` of
+    MLIR's named linalg ops, which treats integers as signed. `value` must have an
+    integer or float type different from `to_type`.
     """
-    from_type = value.type
-    if from_type == to_type:
-        return value
-    if isinstance(from_type, IntegerType) and isinstance(to_type, IntegerType):
-        if from_type.bitwidth < to_type.bitwidth:
-            return arith.ExtSIOp(value, to_type).result
-        return arith.TruncIOp(value, to_type).result
-    if isinstance(from_type, IntegerType) and isa(to_type, AnyFloat):
-        return arith.SIToFPOp(value, to_type).result
-    if isa(from_type, AnyFloat) and isinstance(to_type, IntegerType):
-        return arith.FPToSIOp(value, to_type).result
-    assert isa(from_type, AnyFloat)
-    assert isa(to_type, AnyFloat)
-    if from_type.bitwidth < to_type.bitwidth:
-        return arith.ExtFOp(value, to_type).result
-    return arith.TruncFOp(value, to_type).result
+    match value.type, to_type:
+        case IntegerType() as from_int, IntegerType() as to_int:
+            if from_int.bitwidth < to_int.bitwidth:
+                return arith.ExtSIOp(value, to_int)
+            return arith.TruncIOp(value, to_int)
+        case IntegerType(), _ if isa(to_type, AnyFloat):
+            return arith.SIToFPOp(value, to_type)
+        case from_type, IntegerType() if isa(from_type, AnyFloat):
+            return arith.FPToSIOp(value, to_type)
+        case from_type, _ if isa(from_type, AnyFloat) and isa(to_type, AnyFloat):
+            if from_type.bitwidth < to_type.bitwidth:
+                return arith.ExtFOp(value, to_type)
+            return arith.TruncFOp(value, to_type)
+        case from_type, _:
+            raise ValueError(f"cannot cast a value of type {from_type} to {to_type}")
 
 
 class LoopBoundSource(NamedTuple):
@@ -695,8 +695,11 @@ class ConvOperation(NamedOperation, ABC):
 
         @Builder.implicit_region(arg_types)
         def hidden_region(args: tuple[BlockArgument, ...]) -> None:
-            a = cast_signed(args[0], arg_types[-1])
-            b = cast_signed(args[1], arg_types[-1])
+            out_type = arg_types[-1]
+            a, b = (
+                arg if arg.type == out_type else cast_signed(arg, out_type).results[0]
+                for arg in args[:2]
+            )
             result = mul(a, b)
             mac = add(result, args[2])
             YieldOp(mac)

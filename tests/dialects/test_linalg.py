@@ -11,13 +11,21 @@ from xdsl.dialects.builtin import (
     ArrayAttr,
     DenseArrayBase,
     FloatAttr,
+    IndexType,
     MemRefType,
     TensorType,
+    f16,
     f32,
+    i8,
+    i32,
     i64,
 )
-from xdsl.dialects.linalg.abstract_ops import LinalgMemoryEffect, LinalgSpeculatable
-from xdsl.ir import BlockArgument, Operation, SSAValue
+from xdsl.dialects.linalg.abstract_ops import (
+    LinalgMemoryEffect,
+    LinalgSpeculatable,
+    cast_signed,
+)
+from xdsl.ir import Attribute, BlockArgument, Operation, SSAValue
 from xdsl.ir.affine import AffineExpr, AffineMap
 from xdsl.traits import (
     EffectInstance,
@@ -392,3 +400,30 @@ def test_effects_unknown_payload():
 def test_memory_effect_requires_dps_op():
     with pytest.raises(TypeError, match="DestinationStyleOperation"):
         LinalgMemoryEffect.get_effects(test.TestOp())
+
+
+@pytest.mark.parametrize(
+    "from_type, to_type, op_type",
+    [
+        (i8, i32, arith.ExtSIOp),
+        (i32, i8, arith.TruncIOp),
+        (i32, f32, arith.SIToFPOp),
+        (f32, i32, arith.FPToSIOp),
+        (f16, f32, arith.ExtFOp),
+        (f32, f16, arith.TruncFOp),
+    ],
+)
+def test_cast_signed(
+    from_type: Attribute, to_type: Attribute, op_type: type[Operation]
+):
+    value = test.TestOp(result_types=[from_type]).results[0]
+    op = cast_signed(value, to_type)
+    assert isinstance(op, op_type)
+    assert tuple(op.operands) == (value,)
+    assert tuple(op.result_types) == (to_type,)
+
+
+def test_cast_signed_unsupported_type():
+    value = test.TestOp(result_types=[IndexType()]).results[0]
+    with pytest.raises(ValueError, match="cannot cast a value of type index to i32"):
+        cast_signed(value, i32)
