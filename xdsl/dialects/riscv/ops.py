@@ -60,6 +60,7 @@ from .abstract_ops import (
     CsrReadWriteImmOperation,
     CsrReadWriteOperation,
     GetAnyRegisterOperation,
+    LoadIntegerOperation,
     NullaryOperation,
     RdImmIntegerOperation,
     RdImmJumpOperation,
@@ -700,7 +701,7 @@ class BgeuOp(RsRsOffIntegerOperation):
 
 
 @irdl_op_definition
-class LbOp(RdRsImmIntegerOperation):
+class LbOp(LoadIntegerOperation):
     """
     Loads a 8-bit value from memory and sign-extends this to XLEN bits before
     storing it in register rd.
@@ -718,7 +719,7 @@ class LbOp(RdRsImmIntegerOperation):
 
 
 @irdl_op_definition
-class LbuOp(RdRsImmIntegerOperation):
+class LbuOp(LoadIntegerOperation):
     """
     Loads a 8-bit value from memory and zero-extends this to XLEN bits before
     storing it in register rd.
@@ -736,7 +737,7 @@ class LbuOp(RdRsImmIntegerOperation):
 
 
 @irdl_op_definition
-class LhOp(RdRsImmIntegerOperation):
+class LhOp(LoadIntegerOperation):
     """
     Loads a 16-bit value from memory and sign-extends this to XLEN bits before
     storing it in register rd.
@@ -754,7 +755,7 @@ class LhOp(RdRsImmIntegerOperation):
 
 
 @irdl_op_definition
-class LhuOp(RdRsImmIntegerOperation):
+class LhuOp(LoadIntegerOperation):
     """
     Loads a 16-bit value from memory and zero-extends this to XLEN bits before
     storing it in register rd.
@@ -782,7 +783,7 @@ class LwOpHasCanonicalizationPatternTrait(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class LwOp(RdRsImmIntegerOperation):
+class LwOp(LoadIntegerOperation):
     """
     Loads a 32-bit value from memory and sign-extends this to XLEN bits before
     storing it in register rd.
@@ -797,15 +798,6 @@ class LwOp(RdRsImmIntegerOperation):
     name = "riscv.lw"
 
     traits = traits_def(LwOpHasCanonicalizationPatternTrait(), MemoryReadEffect())
-
-    def assembly_line(self) -> str | None:
-        instruction_name = self.assembly_instruction_name()
-        value = assembly_arg_str(self.rd)
-        imm = assembly_arg_str(self.immediate)
-        offset = assembly_arg_str(self.rs1)
-        return AssemblyPrinter.assembly_line(
-            instruction_name, f"{value}, {imm}({offset})", self.comment
-        )
 
 
 @irdl_op_definition
@@ -864,15 +856,6 @@ class SwOp(RsRsImmIntegerOperation):
     name = "riscv.sw"
 
     traits = traits_def(SwOpHasCanonicalizationPatternTrait())
-
-    def assembly_line(self) -> str | None:
-        instruction_name = self.assembly_instruction_name()
-        value = assembly_arg_str(self.rs2)
-        imm = assembly_arg_str(self.immediate)
-        offset = assembly_arg_str(self.rs1)
-        return AssemblyPrinter.assembly_line(
-            instruction_name, f"{value}, {imm}({offset})", self.comment
-        )
 
 
 # endregion

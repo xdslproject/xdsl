@@ -86,20 +86,20 @@
 
     // RV32I/RV64I: Load and Store Instructions (Section 2.6)
     %lb = riscv.lb %1, 1 : (!riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: lb j_2, j_1, 1
+    // CHECK-NEXT: lb j_2, 1(j_1)
     %lbu = riscv.lbu %1, 1 : (!riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: lbu j_2, j_1, 1
+    // CHECK-NEXT: lbu j_2, 1(j_1)
     %lh = riscv.lh %1, 1 : (!riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: lh j_2, j_1, 1
+    // CHECK-NEXT: lh j_2, 1(j_1)
     %lhu = riscv.lhu %1, 1 : (!riscv.reg<j_1>) -> !riscv.reg<j_2>
-    // CHECK-NEXT: lhu j_2, j_1, 1
+    // CHECK-NEXT: lhu j_2, 1(j_1)
     %lw = riscv.lw %1, 1 : (!riscv.reg<j_1>) -> !riscv.reg<j_2>
     // CHECK-NEXT: lw j_2, 1(j_1)
 
     riscv.sb %2, %1, 1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> ()
-    // CHECK-NEXT: sb j_2, j_1, 1
+    // CHECK-NEXT: sb j_1, 1(j_2)
     riscv.sh %2, %1, 1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> ()
-    // CHECK-NEXT: sh j_2, j_1, 1
+    // CHECK-NEXT: sh j_1, 1(j_2)
     riscv.sw %2, %1, 1 : (!riscv.reg<j_2>, !riscv.reg<j_1>) -> ()
     // CHECK-NEXT: sw j_1, 1(j_2)
 
