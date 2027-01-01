@@ -15,6 +15,7 @@ from xdsl.dialects.builtin import (
     Builtin,
     DenseArrayBase,
     IntegerType,
+    IntEnumAttrConstraint,
     SymbolNameConstraint,
     UnitAttr,
 )
@@ -46,6 +47,7 @@ from xdsl.irdl.declarative_assembly_format import (
     FormatDirective,
     FormatProgram,
     FunctionalTypeDirective,
+    IntEnumAttributeVariable,
     KeywordDirective,
     OperandDirective,
     OperandsDirective,
@@ -653,6 +655,15 @@ class FormatParser(BaseParser):
                 if isinstance(attr_def.constr, SymbolNameConstraint):
                     return SymbolNameAttributeVariable(
                         variable_name, is_property, is_optional, attr_def.default_value
+                    )
+
+                if isinstance(attr_def.constr, IntEnumAttrConstraint):
+                    return IntEnumAttributeVariable(
+                        variable_name,
+                        is_property,
+                        is_optional,
+                        attr_def.default_value,
+                        attr_def.constr,
                     )
 
                 constr = attr_def.constr
