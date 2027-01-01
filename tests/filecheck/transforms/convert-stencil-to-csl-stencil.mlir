@@ -1,4 +1,5 @@
 // RUN: xdsl-opt %s -p "convert-stencil-to-csl-stencil{num_chunks=2}" | filecheck %s
+// RUN: xdsl-opt %s -p "convert-stencil-to-csl-stencil{num_chunks=1}" | filecheck %s --check-prefix=ONE-CHUNK
 
 builtin.module {
 // CHECK-NEXT: builtin.module {
@@ -257,6 +258,124 @@ builtin.module {
 // CHECK-NEXT:   func.return
 // CHECK-NEXT: }
 
+// The PE's own data used with neighbour data in `receive_chunk` is read at the chunk
+// offset, both through a slice (z neighbours) and as the whole column.
+
+  func.func @own_column_z_neighbours(%a: !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>, %b: !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>) {
+    "dmp.swap"(%a) <{strategy = #dmp.grid_slice_2d<#dmp.topo<4x4>, false>, swaps = [#dmp.exchange<at [1, 0, 0] size [1, 1, 8] source offset [-1, 0, 0] to [1, 0, 0]>, #dmp.exchange<at [-1, 0, 0] size [1, 1, 8] source offset [1, 0, 0] to [-1, 0, 0]>]}> : (!stencil.field<[-1,2]x[0,1]xtensor<10xf32>>) -> ()
+    stencil.apply(%x = %a : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>) outs (%b : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>) {
+      %0 = stencil.access %x[1, 0] : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>
+      %e = tensor.extract_slice %0[1] [8] [1] : tensor<10xf32> to tensor<8xf32>
+      %1 = stencil.access %x[-1, 0] : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>
+      %w = tensor.extract_slice %1[1] [8] [1] : tensor<10xf32> to tensor<8xf32>
+      %2 = stencil.access %x[0, 0] : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>
+      %dn = tensor.extract_slice %2[0] [8] [1] : tensor<10xf32> to tensor<8xf32>
+      %c = tensor.extract_slice %2[1] [8] [1] : tensor<10xf32> to tensor<8xf32>
+      %up = tensor.extract_slice %2[2] [8] [1] : tensor<10xf32> to tensor<8xf32>
+      %p = arith.mulf %e, %dn : tensor<8xf32>
+      %s1 = arith.addf %p, %w : tensor<8xf32>
+      %s2 = arith.addf %s1, %c : tensor<8xf32>
+      %s3 = arith.addf %s2, %up : tensor<8xf32>
+      stencil.return %s3 : tensor<8xf32>
+    } to <[0, 0], [1, 1]>
+    func.return
+  }
+
+// CHECK-NEXT:   func.func @own_column_z_neighbours(%a: !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>, %b: !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>) {
+// CHECK-NEXT:     %0 = tensor.empty() : tensor<8xf32>
+// CHECK-NEXT:     csl_stencil.apply(%a : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>, %0 : tensor<8xf32>, %a : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>) outs (%b : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>) <{swaps = [#csl_stencil.exchange<to [1, 0]>, #csl_stencil.exchange<to [-1, 0]>], topo = #dmp.topo<4x4>, num_chunks = 2 : i64, bounds = #stencil.bounds<[0, 0], [1, 1]>, operandSegmentSizes = array<i32: 1, 1, 1, 0, 1>}> ({
+// CHECK-NEXT:     ^bb0(%1: tensor<2x4xf32>, %2: index, %3: tensor<8xf32>, %4: !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>):
+// CHECK-NEXT:       %e = csl_stencil.access %1[1, 0] : tensor<2x4xf32>
+// CHECK-NEXT:       %w = csl_stencil.access %1[-1, 0] : tensor<2x4xf32>
+// CHECK-NEXT:       %5 = csl_stencil.access %4[0, 0] : !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>
+// CHECK-NEXT:       %dn = tensor.extract_slice %5[%2] [4] [1] : tensor<10xf32> to tensor<4xf32>
+// CHECK-NEXT:       %6 = arith.constant 1 : index
+// CHECK-NEXT:       %7 = arith.addi %2, %6 : index
+// CHECK-NEXT:       %c = tensor.extract_slice %5[%7] [4] [1] : tensor<10xf32> to tensor<4xf32>
+// CHECK-NEXT:       %8 = arith.constant 2 : index
+// CHECK-NEXT:       %9 = arith.addi %2, %8 : index
+// CHECK-NEXT:       %up = tensor.extract_slice %5[%9] [4] [1] : tensor<10xf32> to tensor<4xf32>
+// CHECK-NEXT:       %p = arith.mulf %e, %dn : tensor<4xf32>
+// CHECK-NEXT:       %s3 = arith.addf %w, %p : tensor<4xf32>
+// CHECK-NEXT:       %s3_1 = arith.addf %s3, %c : tensor<4xf32>
+// CHECK-NEXT:       %s3_2 = arith.addf %s3_1, %up : tensor<4xf32>
+// CHECK-NEXT:       %10 = tensor.insert_slice %s3_2 into %3[%2] [4] [1] : tensor<4xf32> into tensor<8xf32>
+// CHECK-NEXT:       csl_stencil.yield %10 : tensor<8xf32>
+// CHECK-NEXT:     }, {
+// CHECK-NEXT:     ^bb0(%11: !stencil.field<[-1,2]x[0,1]xtensor<10xf32>>, %12: tensor<8xf32>):
+// CHECK-NEXT:       csl_stencil.yield %12 : tensor<8xf32>
+// CHECK-NEXT:     }) to <[0, 0], [1, 1]>
+// CHECK-NEXT:     func.return
+// CHECK-NEXT:   }
+
+  func.func @own_column_without_slice(%a: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %b: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) {
+    "dmp.swap"(%a) <{strategy = #dmp.grid_slice_2d<#dmp.topo<4x4>, false>, swaps = [#dmp.exchange<at [1, 0, 0] size [1, 1, 8] source offset [-1, 0, 0] to [1, 0, 0]>, #dmp.exchange<at [-1, 0, 0] size [1, 1, 8] source offset [1, 0, 0] to [-1, 0, 0]>]}> : (!stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) -> ()
+    stencil.apply(%x = %a : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) outs (%b : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) {
+      %0 = stencil.access %x[1, 0] : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>
+      %e = tensor.extract_slice %0[0] [8] [1] : tensor<8xf32> to tensor<8xf32>
+      %1 = stencil.access %x[-1, 0] : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>
+      %w = tensor.extract_slice %1[0] [8] [1] : tensor<8xf32> to tensor<8xf32>
+      %2 = stencil.access %x[0, 0] : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>
+      %c = tensor.extract_slice %2[0] [8] [1] : tensor<8xf32> to tensor<8xf32>
+      %p = arith.mulf %e, %c : tensor<8xf32>
+      %s = arith.addf %p, %w : tensor<8xf32>
+      stencil.return %s : tensor<8xf32>
+    } to <[0, 0], [1, 1]>
+    func.return
+  }
+
+// With a single chunk, the own column is used whole.
+// ONE-CHUNK-LABEL: func.func @own_column_without_slice(
+// ONE-CHUNK:         %c = csl_stencil.access
+// ONE-CHUNK-NEXT:    %p = arith.mulf %e, %c : tensor<8xf32>
+
+// CHECK-NEXT:   func.func @own_column_without_slice(%a: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %b: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) {
+// CHECK-NEXT:     %0 = tensor.empty() : tensor<8xf32>
+// CHECK-NEXT:     csl_stencil.apply(%a : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %0 : tensor<8xf32>, %a : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) outs (%b : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) <{swaps = [#csl_stencil.exchange<to [1, 0]>, #csl_stencil.exchange<to [-1, 0]>], topo = #dmp.topo<4x4>, num_chunks = 2 : i64, bounds = #stencil.bounds<[0, 0], [1, 1]>, operandSegmentSizes = array<i32: 1, 1, 1, 0, 1>}> ({
+// CHECK-NEXT:     ^bb0(%1: tensor<2x4xf32>, %2: index, %3: tensor<8xf32>, %4: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>):
+// CHECK-NEXT:       %e = csl_stencil.access %1[1, 0] : tensor<2x4xf32>
+// CHECK-NEXT:       %w = csl_stencil.access %1[-1, 0] : tensor<2x4xf32>
+// CHECK-NEXT:       %c = csl_stencil.access %4[0, 0] : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>
+// CHECK-NEXT:       %5 = tensor.extract_slice %c[%2] [4] [1] : tensor<8xf32> to tensor<4xf32>
+// CHECK-NEXT:       %p = arith.mulf %e, %5 : tensor<4xf32>
+// CHECK-NEXT:       %s = arith.addf %p, %w : tensor<4xf32>
+// CHECK-NEXT:       %6 = tensor.insert_slice %s into %3[%2] [4] [1] : tensor<4xf32> into tensor<8xf32>
+// CHECK-NEXT:       csl_stencil.yield %6 : tensor<8xf32>
+// CHECK-NEXT:     }, {
+// CHECK-NEXT:     ^bb0(%7: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %8: tensor<8xf32>):
+// CHECK-NEXT:       csl_stencil.yield %8 : tensor<8xf32>
+// CHECK-NEXT:     }) to <[0, 0], [1, 1]>
+// CHECK-NEXT:     func.return
+// CHECK-NEXT:   }
+
+  func.func @own_column_returned(%a: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %b: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) {
+    "dmp.swap"(%a) <{strategy = #dmp.grid_slice_2d<#dmp.topo<4x4>, false>, swaps = [#dmp.exchange<at [1, 0, 0] size [1, 1, 8] source offset [-1, 0, 0] to [1, 0, 0]>, #dmp.exchange<at [-1, 0, 0] size [1, 1, 8] source offset [1, 0, 0] to [-1, 0, 0]>]}> : (!stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) -> ()
+    stencil.apply(%x = %a : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) outs (%b : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) {
+      %c = stencil.access %x[0, 0] : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>
+      stencil.return %c : tensor<8xf32>
+    } to <[0, 0], [1, 1]>
+    func.return
+  }
+
+// An own column that is returned as it is: the `stencil.return` is one of its users.
+// ONE-CHUNK-LABEL: func.func @own_column_returned(
+// ONE-CHUNK:         %c = csl_stencil.access
+// ONE-CHUNK-NEXT:    %{{.*}} = tensor.insert_slice %c into
+
+// CHECK-NEXT:   func.func @own_column_returned(%a: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %b: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) {
+// CHECK-NEXT:     %0 = tensor.empty() : tensor<8xf32>
+// CHECK-NEXT:     csl_stencil.apply(%a : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %0 : tensor<8xf32>, %a : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) outs (%b : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>) <{swaps = [#csl_stencil.exchange<to [1, 0]>, #csl_stencil.exchange<to [-1, 0]>], topo = #dmp.topo<4x4>, num_chunks = 2 : i64, bounds = #stencil.bounds<[0, 0], [1, 1]>, operandSegmentSizes = array<i32: 1, 1, 1, 0, 1>}> ({
+// CHECK-NEXT:     ^bb0(%1: tensor<2x4xf32>, %2: index, %3: tensor<8xf32>, %4: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>):
+// CHECK-NEXT:       %c = csl_stencil.access %4[0, 0] : !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>
+// CHECK-NEXT:       %5 = tensor.extract_slice %c[%2] [4] [1] : tensor<8xf32> to tensor<4xf32>
+// CHECK-NEXT:       %6 = tensor.insert_slice %5 into %3[%2] [4] [1] : tensor<4xf32> into tensor<8xf32>
+// CHECK-NEXT:       csl_stencil.yield %6 : tensor<8xf32>
+// CHECK-NEXT:     }, {
+// CHECK-NEXT:     ^bb0(%7: !stencil.field<[-1,2]x[0,1]xtensor<8xf32>>, %8: tensor<8xf32>):
+// CHECK-NEXT:       csl_stencil.yield %8 : tensor<8xf32>
+// CHECK-NEXT:     }) to <[0, 0], [1, 1]>
+// CHECK-NEXT:     func.return
+// CHECK-NEXT:   }
 
 }
 // CHECK-NEXT: }

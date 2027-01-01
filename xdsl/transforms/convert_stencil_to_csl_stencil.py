@@ -42,6 +42,7 @@ from xdsl.transforms.varith_transformations import (
     ConvertArithToVarithPass,
     ConvertVarithToArithPass,
 )
+from xdsl.utils.exceptions import PassFailedException
 from xdsl.utils.hints import isa
 
 
@@ -330,6 +331,66 @@ def split_ops(
     return ops[:-1], [ops[-1]]
 
 
+def slice_own_columns(block: Block, column_size: int, rewriter: PatternRewriter):
+    """
+    Makes the `receive_chunk` region in `block` read the current chunk of the data this
+    PE owns.
+
+    A `csl_stencil.access` of a field yields the whole column of `column_size` cells, or
+    more with a z halo, while the region runs once per chunk. Every read of such a column
+    is replaced by a `tensor.extract_slice` of one chunk at the chunk offset.
+
+    Fails if the region reads the neighbour buffer of a second field, which cannot be
+    read one chunk at a time yet.
+    """
+    recv_buf, offset = block.args[0], block.args[1]
+    assert isa(recv_buf.type, TensorType[Attribute])
+    chunk_size = recv_buf.type.get_shape()[1]
+
+    def chunk_of(column: SSAValue, start: int, before: Operation) -> SSAValue:
+        assert isa(column.type, TensorType[Attribute])
+        index = offset
+        if start:
+            constant = arith.ConstantOp(IntegerAttr(start, IndexType()))
+            add = arith.AddiOp(offset, constant.result)
+            rewriter.insert([constant, add], InsertPoint.before(before))
+            index = add.result
+        chunk = tensor.ExtractSliceOp(
+            column,
+            (index,),
+            (chunk_size,),
+            (1,),
+            TensorType(column.type.get_element_type(), (chunk_size,)),
+        )
+        rewriter.insert(chunk, InsertPoint.before(before))
+        return chunk.result
+
+    for access in tuple(block.ops):
+        if not isinstance(access, csl_stencil.AccessOp) or access.op == recv_buf:
+            continue
+        if isa(access.op.type, TensorType[Attribute]):
+            # the neighbour buffer of another field, which is not split into chunks
+            raise PassFailedException(
+                "num_chunks > 1 is not supported here: receive_chunk reads "
+                "the neighbour buffer of a second field, use num_chunks=1"
+            )
+        for use in tuple(access.result.uses):
+            user = use.operation
+            if (
+                isinstance(user, tensor.ExtractSliceOp)
+                and not user.offsets
+                and user.static_sizes.get_values() == (column_size,)
+            ):
+                # a slice of the column, e.g. a z neighbour: move it along the chunk
+                (start,) = user.static_offsets.get_values()
+                assert isinstance(start, int)
+                rewriter.replace(user, [], [chunk_of(access.result, start, user)])
+            elif access.result.type == TensorType(
+                recv_buf.type.get_element_type(), (column_size,)
+            ):
+                user.operands[use.index] = chunk_of(access.result, 0, user)
+
+
 @dataclass(frozen=True)
 class SplitVarithOpPattern(RewritePattern):
     """
@@ -527,6 +588,15 @@ class ConvertApplyOpPattern(RewritePattern):
             rewriter.insert(o, InsertPoint.at_end(done_exchange.block))
             if isinstance(o, stencil.ReturnOp):
                 rewriter.replace(o, csl_stencil.YieldOp(*o.operands))
+
+        # only now: a `stencil.return` of an own column is in no block, and still uses
+        # the column, until the `done_exchange` ops are in place
+        if self.num_chunks > 1:
+            slice_own_columns(
+                receive_chunk.block,
+                prefetch.type.get_shape()[1],
+                rewriter,
+            )
 
         rewriter.replace(
             op,
