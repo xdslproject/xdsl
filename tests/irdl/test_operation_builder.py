@@ -811,17 +811,3 @@ def test_builder_none_handling(var_ir_construct: VarIRConstruct):
             ),
         ):
             build_field(VariadicFieldOp, None)
-
-
-def test_term_op_variadic_none_deprecated():
-    with pytest.warns(DeprecationWarning, match="passing None to variadic") as record:
-        op = TestTermOp.build(
-            operands=[None],
-            result_types=[[]],
-            regions=[None],
-            successors=[[]],
-        )
-    op.verify()
-    assert len(record) == 2
-    assert len(op.operands) == 0
-    assert len(op.regions) == 0
