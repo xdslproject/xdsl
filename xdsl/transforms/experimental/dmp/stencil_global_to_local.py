@@ -2,7 +2,7 @@ from abc import ABC
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from math import prod
-from typing import ClassVar, cast
+from typing import ClassVar, TypeAlias, cast
 
 from xdsl.context import Context
 from xdsl.dialects import arith, builtin, func, memref, mpi, printf, scf, stencil
@@ -65,6 +65,7 @@ class AddHaloExchangeOps(RewritePattern):
 
 @dataclass
 class LowerHaloExchangeToMpi(RewritePattern):
+    transfers: "dict[dmp.SwapOp, list[_Transfer]]"
     init: bool
     debug_prints: bool = False
 
@@ -98,7 +99,7 @@ class LowerHaloExchangeToMpi(RewritePattern):
             list(
                 generate_mpi_calls_for(
                     op.input_stencil,
-                    exchanges,
+                    self.transfers[op],
                     element_type,
                     op.strategy.comm_layout(),
                     emit_init=self.init,
@@ -245,9 +246,164 @@ def _generate_dest_rank_computation(
     return ret_ops, carry, accumulated_cond_val
 
 
+_Transfer: TypeAlias = tuple[
+    tuple[int, ...],
+    dmp.ExchangeDeclarationAttr | None,
+    dmp.ExchangeDeclarationAttr | None,
+]
+"""
+A neighbor offset, the exchange received from the rank at that offset, and the
+region of the local field sent to it.
+"""
+
+
+def _opposite(neighbor: tuple[int, ...]) -> tuple[int, ...]:
+    return tuple(-n for n in neighbor)
+
+
+def _local_domain_shape(op: dmp.SwapOp) -> tuple[int, ...] | None:
+    """
+    The shape of the domain each rank computes, taken from the `stencil.apply`
+    ops around the swap, or None if there are none.
+
+    Fails if their domains differ, in shape or in position: an apply whose result
+    feeds another one can compute more than the local domain, or a shifted one,
+    so there is no telling which shape the ranks are spaced by.
+    """
+    root: Operation = op
+    while (parent := root.parent_op()) and not isinstance(parent, builtin.ModuleOp):
+        root = parent
+
+    domains: set[tuple[tuple[int, ...], tuple[int, ...]]] = set()
+    for nested in root.walk():
+        if not isinstance(nested, stencil.ApplyOp):
+            continue
+        bounds = nested.get_bounds()
+        if isinstance(bounds, stencil.StencilBoundsAttr):
+            domains.add((tuple(bounds.lb), tuple(bounds.ub)))
+    if len(domains) > 1:
+        raise PassFailedException(
+            "dmp-to-mpi cannot lower a swap with one-sided or uneven halos here: "
+            "the stencil.apply ops compute different domains, so the shape of the "
+            "local domain is unknown"
+        )
+    if not domains:
+        return None
+    lb, ub = domains.pop()
+    return tuple(u - l for l, u in zip(lb, ub))
+
+
+def _check_no_corner_reads(op: dmp.SwapOp) -> None:
+    """
+    Fails if a `stencil.apply` around the swap reads a neighbor that is off in two
+    axes whose halos are both exchanged: axes split between ranks, and axes some swap
+    exchanges on the rank itself. Only face halos are exchanged, so the corner cells
+    would keep stale values.
+
+    This is conservative: it does not look for another way the corners get filled.
+    It rejects hand-written IR that splits the two directions into separate swaps
+    and reads a corner, which lowering those swaps as declared computes correctly.
+    """
+    root: Operation = op
+    while (parent := root.parent_op()) and not isinstance(parent, builtin.ModuleOp):
+        root = parent
+
+    grid = op.strategy.comm_layout().as_tuple()
+    exchanged = {axis for axis, ranks in enumerate(grid) if ranks > 1}
+    for nested in root.walk():
+        if isinstance(nested, dmp.SwapOp):
+            for ex in nested.swaps:
+                if not any(ex.neighbor[: len(grid)]):
+                    exchanged.update(axis for axis, n in enumerate(ex.neighbor) if n)
+    for nested in root.walk():
+        if isinstance(nested, stencil.AccessOp):
+            offsets = {nested.get_apply_offset()}
+        elif isinstance(nested, stencil.DynAccessOp):
+            offsets = nested.get_apply_offsets()
+        else:
+            continue
+        if any(
+            sum(o != 0 and axis in exchanged for axis, o in enumerate(offset)) > 1
+            for offset in offsets
+        ):
+            raise PassFailedException(
+                "dmp-to-mpi does not exchange corner halos, so with one-sided or "
+                "uneven halos it conservatively rejects a stencil access that is "
+                "diagonal across two axes whose halos are exchanged"
+            )
+
+
+def _halo_transfers(op: dmp.SwapOp) -> list[_Transfer]:
+    """
+    Gives every receive of a swap a matching send on the other rank.
+
+    All ranks run the same swap, so a rank that receives an exchange from the
+    neighbor at offset `n` owes the same cells to the neighbor at `-n`. If every
+    exchange has a mirror image of the same size, the `source_area` of each is
+    already what that neighbor needs. Otherwise the cells to send are the ones
+    the neighbor receives, moved by one local domain per step between the ranks.
+
+    Messages between two ranks are matched only by the order they are posted in,
+    so a swap with two exchanges that reach the same rank is left as declared.
+    """
+    exchanges = list(op.swaps)
+    received = {ex.neighbor: ex for ex in exchanges}
+    as_declared: list[_Transfer] = [
+        (ex.neighbor, ex, ex.source_area()) for ex in exchanges
+    ]
+
+    grid = op.strategy.comm_layout().as_tuple()
+    # an exchange that points only along axes past the ones the grid slices stays on
+    # its own rank: there is no other rank to derive the send from, so it is lowered
+    # as declared
+    on_rank = {ex.neighbor for ex in exchanges if not any(ex.neighbor[: len(grid)])}
+
+    # an offset as large as the number of ranks along an axis points past the grid
+    # from every rank, so that exchange never happens
+    live = [
+        ex
+        for ex in exchanges
+        if ex.neighbor not in on_rank
+        and all(abs(n) < ranks for n, ranks in zip(ex.neighbor, grid))
+    ]
+    if len({ex.neighbor[: len(grid)] for ex in live}) < len(live) or all(
+        (mirror := received.get(_opposite(ex.neighbor))) is not None
+        and mirror.size == ex.size
+        for ex in live
+    ):
+        return as_declared
+
+    # As declared, a swap like this deadlocks or aborts unless other swaps happen
+    # to pair with it. Finishing must not mean finishing with wrong corner values.
+    # Mirrored swaps do not get here, so diagonal accesses do not stop them.
+    _check_no_corner_reads(op)
+
+    domain = _local_domain_shape(op)
+    if domain is None:
+        return as_declared
+
+    def send_to(neighbor: tuple[int, ...]) -> dmp.ExchangeDeclarationAttr | None:
+        if (theirs := received.get(_opposite(neighbor))) is None:
+            return None
+        return dmp.ExchangeDeclarationAttr(
+            offset=tuple(
+                o + n * size for o, n, size in zip(theirs.offset, neighbor, domain)
+            ),
+            size=theirs.size,
+            source_offset=(0,) * len(neighbor),
+            neighbor=neighbor,
+        )
+
+    remote = [n for n in received if n not in on_rank]
+    send_only = [_opposite(n) for n in remote if _opposite(n) not in received]
+    return [transfer for transfer in as_declared if transfer[0] in on_rank] + [
+        (n, received.get(n), send_to(n)) for n in (*remote, *send_only)
+    ]
+
+
 def generate_mpi_calls_for(
     source: SSAValue,
-    exchanges: list[dmp.ExchangeDeclarationAttr],
+    transfers: list[_Transfer],
     dtype: builtin.MemRefElementTypeInterface,
     grid: dmp.RankTopoAttr,
     emit_init: bool = True,
@@ -257,9 +413,9 @@ def generate_mpi_calls_for(
     if emit_init:
         yield mpi.InitOp()
     # allocate request array
-    # we need two request objects per exchange
+    # we need two request objects per neighbor
     # one for the send, one for the recv
-    req_cnt = arith.ConstantOp.from_int_and_width(len(exchanges) * 2, builtin.i32)
+    req_cnt = arith.ConstantOp.from_int_and_width(len(transfers) * 2, builtin.i32)
     reqs = mpi.AllocateTypeOp(mpi.RequestType, req_cnt)
     # get comm rank
     rank = mpi.CommRankOp()
@@ -272,26 +428,34 @@ def generate_mpi_calls_for(
         tuple[dmp.ExchangeDeclarationAttr, memref.AllocOp, SSAValue]
     ] = []
 
-    for i, ex in enumerate(exchanges):
-        # generate a temp buffer to store the data in
-        reduced_size = [i for i in ex.size if i != 1]
-        alloc_outbound = memref.AllocOp.get(dtype, 64, reduced_size)
-        alloc_outbound.memref.name_hint = f"send_buff_ex{i}"
-        alloc_inbound = memref.AllocOp.get(dtype, 64, reduced_size)
-        alloc_inbound.memref.name_hint = f"recv_buff_ex{i}"
-        yield from (alloc_outbound, alloc_inbound)
+    for i, (neighbor, recv, send) in enumerate(transfers):
+        # generate temp buffers to store the data in
+        outbound: tuple[dmp.ExchangeDeclarationAttr, memref.AllocOp] | None = None
+        if send is not None:
+            reduced_size = [i for i in send.size if i != 1]
+            alloc_outbound = memref.AllocOp.get(dtype, 64, reduced_size)
+            alloc_outbound.memref.name_hint = f"send_buff_ex{i}"
+            outbound = (send, alloc_outbound)
+            yield alloc_outbound
+        inbound: memref.AllocOp | None = None
+        if recv is not None:
+            reduced_size = [i for i in recv.size if i != 1]
+            inbound = memref.AllocOp.get(dtype, 64, reduced_size)
+            inbound.memref.name_hint = f"recv_buff_ex{i}"
+            yield inbound
 
         # calc dest rank and check if it's in-bounds
         ops, dest_rank, is_in_bounds = _generate_dest_rank_computation(
-            rank.rank, ex.neighbor, grid
+            rank.rank, neighbor, grid
         )
         yield from ops
 
-        recv_buffers.append((ex, alloc_inbound, is_in_bounds))
+        if recv is not None and inbound is not None:
+            recv_buffers.append((recv, inbound, is_in_bounds))
 
         # get two unique indices
         cst_i = arith.ConstantOp.from_int_and_width(i, builtin.i32)
-        cst_in = arith.ConstantOp.from_int_and_width(i + len(exchanges), builtin.i32)
+        cst_in = arith.ConstantOp.from_int_and_width(i + len(transfers), builtin.i32)
         yield from (cst_i, cst_in)
         # from these indices, get request objects
         req_send = mpi.VectorGetOp(reqs, cst_i)
@@ -299,41 +463,48 @@ def generate_mpi_calls_for(
         yield from (req_send, req_recv)
 
         def then() -> Iterable[Operation]:
-            # copy source area to outbound buffer
-            yield from generate_memcpy(source, ex.source_area(), alloc_outbound.memref)
-            # get ptr, count, dtype
-            unwrap_out = mpi.UnwrapMemRefOp(alloc_outbound)
-            unwrap_out.ptr.name_hint = f"send_buff_ex{i}_ptr"
-            yield unwrap_out
+            if outbound is None:
+                yield mpi.NullRequestOp(req_send)
+            else:
+                region, buffer = outbound
+                # copy source area to outbound buffer
+                yield from generate_memcpy(source, region, buffer.memref)
+                # get ptr, count, dtype
+                unwrap_out = mpi.UnwrapMemRefOp(buffer)
+                unwrap_out.ptr.name_hint = f"send_buff_ex{i}_ptr"
+                yield unwrap_out
 
-            if emit_debug:
-                yield printf.PrintFormatOp(
-                    f"Rank {{}}: sending {ex.source_area()} -> {{}}\n", rank, dest_rank
+                if emit_debug:
+                    yield printf.PrintFormatOp(
+                        f"Rank {{}}: sending {region} -> {{}}\n", rank, dest_rank
+                    )
+
+                # isend call
+                yield mpi.IsendOp(
+                    unwrap_out.ptr,
+                    unwrap_out.len,
+                    unwrap_out.type,
+                    dest_rank,
+                    tag,
+                    req_send,
                 )
 
-            # isend call
-            yield mpi.IsendOp(
-                unwrap_out.ptr,
-                unwrap_out.len,
-                unwrap_out.type,
-                dest_rank,
-                tag,
-                req_send,
-            )
-
-            # get ptr for receive buffer
-            unwrap_in = mpi.UnwrapMemRefOp(alloc_inbound)
-            unwrap_in.ptr.name_hint = f"recv_buff_ex{i}_ptr"
-            yield unwrap_in
-            # Irecv call
-            yield mpi.IrecvOp(
-                unwrap_in.ptr,
-                unwrap_in.len,
-                unwrap_in.type,
-                dest_rank,
-                tag,
-                req_recv,
-            )
+            if inbound is None:
+                yield mpi.NullRequestOp(req_recv)
+            else:
+                # get ptr for receive buffer
+                unwrap_in = mpi.UnwrapMemRefOp(inbound)
+                unwrap_in.ptr.name_hint = f"recv_buff_ex{i}_ptr"
+                yield unwrap_in
+                # Irecv call
+                yield mpi.IrecvOp(
+                    unwrap_in.ptr,
+                    unwrap_in.len,
+                    unwrap_in.type,
+                    dest_rank,
+                    tag,
+                    req_recv,
+                )
             yield scf.YieldOp()
 
         def else_() -> Iterable[Operation]:
@@ -730,10 +901,19 @@ class DmpToMpiPass(ModulePass):
     generate_debug_prints: bool = False
 
     def apply(self, ctx: Context, op: builtin.ModuleOp) -> None:
+        # Decided for every swap before any is rewritten: the decision looks at the
+        # other swaps of the function, which the rewrite replaces one by one.
+        transfers = {
+            swap: _halo_transfers(swap)
+            for swap in op.walk()
+            if isinstance(swap, dmp.SwapOp)
+            and isa(swap.input_stencil.type, stencil.StencilType)
+        }
         PatternRewriteWalker(
             GreedyRewritePatternApplier(
                 [
                     LowerHaloExchangeToMpi(
+                        transfers,
                         self.mpi_init,
                         self.generate_debug_prints,
                     ),
