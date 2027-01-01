@@ -602,6 +602,21 @@ ShiftImmT = TypeVar("ShiftImmT", bound=UI5 | UI6)
 ShiftImmAttrT = TypeVar("ShiftImmAttrT", bound=I32 | I64)
 
 
+class LoadIntegerOperation(RdRsImmIntegerOperation, ABC):
+    """
+    A base class for RISC-V operations that load an integer from memory.
+    """
+
+    def assembly_line(self) -> str | None:
+        instruction_name = self.assembly_instruction_name()
+        value = assembly_arg_str(self.rd)
+        imm = assembly_arg_str(self.immediate)
+        offset = assembly_arg_str(self.rs1)
+        return AssemblyPrinter.assembly_line(
+            instruction_name, f"{value}, {imm}({offset})", self.comment
+        )
+
+
 class RdRsImmShiftOperation(RISCVInstruction, ABC, Generic[ShiftImmT, ShiftImmAttrT]):
     """
     A base class for RISC-V operations that have one destination register, one source
@@ -942,6 +957,15 @@ class RsRsImmIntegerOperation(RISCVInstruction, ABC):
             attributes={
                 "comment": comment,
             },
+        )
+
+    def assembly_line(self) -> str | None:
+        instruction_name = self.assembly_instruction_name()
+        value = assembly_arg_str(self.rs2)
+        imm = assembly_arg_str(self.immediate)
+        offset = assembly_arg_str(self.rs1)
+        return AssemblyPrinter.assembly_line(
+            instruction_name, f"{value}, {imm}({offset})", self.comment
         )
 
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg, ...]:
