@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from xdsl.builder import Builder
+from xdsl.builder import Builder, ImplicitBuilder
 from xdsl.dialects import arith, func, linalg, memref, test
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
@@ -23,9 +23,9 @@ from xdsl.dialects.builtin import (
 from xdsl.dialects.linalg.abstract_ops import (
     LinalgMemoryEffect,
     LinalgSpeculatable,
-    cast_signed,
+    implicit_build_cast_signed,
 )
-from xdsl.ir import Attribute, BlockArgument, Operation, SSAValue
+from xdsl.ir import Attribute, Block, BlockArgument, Operation, SSAValue
 from xdsl.ir.affine import AffineExpr, AffineMap
 from xdsl.traits import (
     EffectInstance,
@@ -413,17 +413,28 @@ def test_memory_effect_requires_dps_op():
         (f32, f16, arith.TruncFOp),
     ],
 )
-def test_cast_signed(
+def test_implicit_build_cast_signed(
     from_type: Attribute, to_type: Attribute, op_type: type[Operation]
 ):
-    value = test.TestOp(result_types=[from_type]).results[0]
-    op = cast_signed(value, to_type)
+    block = Block(arg_types=[from_type])
+    with ImplicitBuilder(block):
+        result = implicit_build_cast_signed(block.args[0], to_type)
+    (op,) = block.ops
     assert isinstance(op, op_type)
-    assert tuple(op.operands) == (value,)
-    assert tuple(op.result_types) == (to_type,)
+    assert tuple(op.operands) == (block.args[0],)
+    assert tuple(op.results) == (result,)
+    assert result.type == to_type
 
 
-def test_cast_signed_unsupported_type():
-    value = test.TestOp(result_types=[IndexType()]).results[0]
+def test_implicit_build_cast_signed_same_type():
+    block = Block(arg_types=[i32])
+    with ImplicitBuilder(block):
+        result = implicit_build_cast_signed(block.args[0], i32)
+    assert result is block.args[0]
+    assert not block.ops
+
+
+def test_implicit_build_cast_signed_unsupported_type():
+    value = create_ssa_value(IndexType())
     with pytest.raises(ValueError, match="cannot cast a value of type index to i32"):
-        cast_signed(value, i32)
+        implicit_build_cast_signed(value, i32)

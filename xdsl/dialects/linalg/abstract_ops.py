@@ -44,13 +44,16 @@ from xdsl.utils.hints import isa
 from .attrs import IteratorTypeAttr
 
 
-def cast_signed(value: SSAValue, to_type: Attribute) -> Operation:
+def implicit_build_cast_signed(value: SSAValue, to_type: Attribute) -> SSAValue:
     """
-    Build the op that casts `value` to `to_type`, like the default `cast_signed` of
-    MLIR's named linalg ops, which treats integers as signed. `value` must have an
-    integer or float type different from `to_type`.
+    Cast `value` to `to_type` like the default `cast_signed` of MLIR's named linalg
+    ops, which treats integers as signed, and return the result. Returns `value` if
+    it already has that type. The cast op is inserted by the active `ImplicitBuilder`,
+    so this must be called inside one.
     """
     from_type = value.type
+    if from_type == to_type:
+        return value
     if not isa(from_type, IntegerType | AnyFloat) or not isa(
         to_type, IntegerType | AnyFloat
     ):
@@ -71,7 +74,7 @@ def cast_signed(value: SSAValue, to_type: Attribute) -> Operation:
             op_type = arith.ExtFOp
         case False, False, False:
             op_type = arith.TruncFOp
-    return op_type.build(operands=[value], result_types=[to_type])
+    return op_type.build(operands=[value], result_types=[to_type]).results[0]
 
 
 class LoopBoundSource(NamedTuple):
@@ -702,11 +705,8 @@ class ConvOperation(NamedOperation, ABC):
 
         @Builder.implicit_region(arg_types)
         def hidden_region(args: tuple[BlockArgument, ...]) -> None:
-            out_type = arg_types[-1]
-            a, b = (
-                arg if arg.type == out_type else cast_signed(arg, out_type).results[0]
-                for arg in args[:2]
-            )
+            a = implicit_build_cast_signed(args[0], arg_types[-1])
+            b = implicit_build_cast_signed(args[1], arg_types[-1])
             result = mul(a, b)
             mac = add(result, args[2])
             YieldOp(mac)

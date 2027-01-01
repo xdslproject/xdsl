@@ -57,7 +57,7 @@ from .abstract_ops import (
     LinalgStructuredOperation,
     NamedOperation,
     PoolingOperation,
-    cast_signed,
+    implicit_build_cast_signed,
 )
 from .attrs import IteratorType, IteratorTypeAttr
 
@@ -1047,11 +1047,8 @@ class MatmulOp(NamedOperation):
 
         @Builder.implicit_region(arg_types)
         def hidden_region(args: tuple[BlockArgument, ...]) -> None:
-            out_type = arg_types[-1]
-            a, b = (
-                arg if arg.type == out_type else cast_signed(arg, out_type).results[0]
-                for arg in args[:2]
-            )
+            a = implicit_build_cast_signed(args[0], arg_types[-1])
+            b = implicit_build_cast_signed(args[1], arg_types[-1])
             result = mul(a, b)
             mac = add(result, args[2])
             YieldOp(mac)
