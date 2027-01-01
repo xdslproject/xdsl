@@ -15,7 +15,6 @@ from typing import ClassVar, Generic, Literal, Self, cast
 from typing_extensions import TypeVar
 
 from xdsl.dialects.builtin import (
-    I64,
     ArrayAttr,
     BFloat16Type,
     ContainerType,
@@ -27,6 +26,7 @@ from xdsl.dialects.builtin import (
     IntAttr,
     IntegerAttr,
     IntegerType,
+    IntEnumAttrConstraint,
     ShapedType,
     StaticShapeArrayConstr,
     StringAttr,
@@ -50,7 +50,6 @@ from xdsl.ir import (
 from xdsl.irdl import (
     AttrConstraint,
     IntConstraint,
-    IntSetConstraint,
     IRDLOperation,
     ParamAttrConstraint,
     ParsePropInAttrDict,
@@ -67,13 +66,6 @@ from xdsl.irdl import (
     traits_def,
     var_operand_def,
     var_result_def,
-)
-from xdsl.irdl.declarative_assembly_format import (
-    AttributeVariable,
-    CustomDirective,
-    ParsingState,
-    PrintingState,
-    irdl_custom_directive,
 )
 from xdsl.parser import AttrParser, Parser
 from xdsl.printer import Printer
@@ -987,28 +979,8 @@ class CmpPredicate(StrEnum):
     THREE_WAY = "three_way"
 
 
-_CMP_PREDICATES = tuple(CmpPredicate)
-
-
-@irdl_custom_directive
-class CmpPredicateDirective(CustomDirective):
-    """
-    Parses and prints the `predicate` property of `emitc.cmp` as its mnemonic
-    (e.g. `eq`) rather than as the `i64` it is stored as.
-    """
-
-    predicate: AttributeVariable
-
-    def parse(self, parser: Parser, state: ParsingState):
-        predicate = parser.parse_str_enum(CmpPredicate)
-        self.predicate.set(state, IntegerAttr(_CMP_PREDICATES.index(predicate), i64))
-
-    def print(self, printer: Printer, state: PrintingState, op: IRDLOperation) -> None:
-        attr = self.predicate.get(op)
-        # The op verifier guarantees the value indexes _CMP_PREDICATES.
-        assert isa(attr, IntegerAttr[I64])
-        printer.print_string(" ")
-        printer.print_string(_CMP_PREDICATES[attr.value.data].value)
+EmitC_CmpPredicateAttr = IntEnumAttrConstraint(CmpPredicate, i64)
+"""The `predicate` of `emitc.cmp`: an `i64` that is printed as its mnemonic."""
 
 
 @irdl_op_definition
@@ -1048,18 +1020,11 @@ class EmitC_CmpOp(EmitC_BinaryOperation):
 
     name = "emitc.cmp"
 
-    predicate = prop_def(
-        IntegerAttr.constr(
-            value=IntSetConstraint(frozenset(range(len(_CMP_PREDICATES)))), type=i64
-        )
-    )
+    predicate = prop_def(EmitC_CmpPredicateAttr)
 
     assembly_format = (
-        "custom<CmpPredicateDirective>($predicate) `,` operands attr-dict `:` "
-        "functional-type(operands, results)"
+        "$predicate `,` operands attr-dict `:` functional-type(operands, results)"
     )
-
-    custom_directives = (CmpPredicateDirective,)
 
     def __init__(
         self,
@@ -1072,9 +1037,7 @@ class EmitC_CmpOp(EmitC_BinaryOperation):
             self,
             operands=[lhs, rhs],
             result_types=[result_type],
-            properties={
-                "predicate": IntegerAttr(_CMP_PREDICATES.index(predicate), i64)
-            },
+            properties={"predicate": EmitC_CmpPredicateAttr.attr(predicate)},
         )
 
 
