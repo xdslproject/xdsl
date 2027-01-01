@@ -6,7 +6,7 @@ from warnings import warn
 from typing_extensions import TypeVar
 
 from xdsl.context import Context
-from xdsl.dialects import arith, builtin, memref, scf
+from xdsl.dialects import arith, builtin, func, memref, scf
 from xdsl.dialects.builtin import (
     MemRefElementTypeInterface,
     MemRefType,
@@ -55,6 +55,7 @@ from xdsl.pattern_rewriter import (
     op_type_rewrite_pattern,
 )
 from xdsl.rewriter import InsertPoint
+from xdsl.traits import IsTerminator
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.hints import isa
 
@@ -525,39 +526,169 @@ class AccessOpToMemRef(RewritePattern):
         )
 
 
-def _producing_applies(temp: SSAValue) -> list[ApplyOp]:
+def _stored_temps(temp: SSAValue) -> list[SSAValue]:
     """
-    Return the applies that compute `temp`, directly or through `stencil.combine`.
+    Return `temp` and, through `stencil.combine`, the temps it is made of.
     """
-    match temp.owner:
-        case ApplyOp() as apply:
-            return [apply]
-        case CombineOp() as combine:
-            return [a for arg in combine.operands for a in _producing_applies(arg)]
-        case _:
-            return []
+    if isinstance(combine := temp.owner, CombineOp):
+        return [temp, *(t for arg in combine.operands for t in _stored_temps(arg))]
+    return [temp]
+
+
+def _inputs(applies: list[ApplyOp]) -> list[SSAValue]:
+    """
+    Return the values `applies` read, directly or through the results of other applies.
+    """
+    applies, seen = list(applies), set(applies)
+    inputs = list[SSAValue]()
+    for consumer in applies:
+        for arg in consumer.args:
+            for value in _stored_temps(arg):
+                inputs.append(value)
+                if (
+                    isinstance(producer := value.owner, ApplyOp)
+                    and producer not in seen
+                ):
+                    seen.add(producer)
+                    applies.append(producer)
+    return inputs
+
+
+def _memory(field: SSAValue) -> SSAValue:
+    """
+    Return the value that `field` is a cast or an external load of.
+    """
+    while isinstance(view := field.owner, CastOp | ExternalLoadOp):
+        field = view.field
+    return field
+
+
+def _memory_users(field: SSAValue) -> tuple[list[Operation], bool]:
+    """
+    Return the operations using the memory of `field`, through the casts
+    and external loads that give it more than one value, and whether these values are all
+    its names.
+
+    Memory that is not a function argument or an alloc, and memory that is passed on by
+    an operation, can also go by names that are not found here.
+    """
+    field = _memory(field)
+    owner = field.owner
+    all_names = isinstance(owner, AllocOp) or (
+        isinstance(owner, Block)
+        and isinstance(function := owner.parent_op(), func.FuncOp)
+        and owner is function.body.first_block
+    )
+    values, users = [field], list[Operation]()
+    for value in values:
+        for use in value.uses:
+            user = use.operation
+            if isinstance(user, CastOp | ExternalLoadOp):
+                values.append(user.results[0])
+                continue
+            users.append(user)
+            if user.has_trait(IsTerminator) or any(
+                isinstance(result.type, FieldType | MemRefType)
+                for result in user.results
+            ):
+                all_names = False
+    return users, all_names
+
+
+def _may_be_written(field: SSAValue) -> bool:
+    """
+    Whether anything but loads and the inputs of applies uses the memory of `field`.
+    """
+    users, all_names = _memory_users(field)
+    return not all_names or any(
+        not isinstance(user, LoadOp)
+        and not (
+            isinstance(user, ApplyOp)
+            and not any(_memory(dest) is _memory(field) for dest in user.dest)
+        )
+        for user in users
+    )
+
+
+def _enclosing_op(op: Operation, block: Block) -> Operation | None:
+    """
+    Return the operation of `block` that is or contains `op`.
+    """
+    user: Operation | None = op
+    while user is not None and user.parent_block() is not block:
+        user = user.parent_op()
+    return user
 
 
 def _needs_buffer(store: StoreOp) -> bool:
     """
-    Whether the field of `store` is used from the first apply computing the stored
-    values up to the store, in which case that apply cannot write to it directly.
+    Whether the applies computing the stored values have to write to a buffer, which is
+    copied into the field where the store is. Writing to the field directly moves the
+    store up to the applies, and reads the stored values back from the field.
+
+    For applies reading a field, raise on the programs that neither way gets right.
     """
-    applies = _producing_applies(store.temp)
+    temps = _stored_temps(store.temp)
+    applies = [apply for temp in temps if isinstance(apply := temp.owner, ApplyOp)]
+    if not applies:
+        return False
     block = store.parent_block()
     assert block is not None
-    if not applies or any(apply.parent_block() is not block for apply in applies):
-        return False
+    same_block = all(apply.parent_block() is block for apply in applies)
+    users, all_names = _memory_users(store.field)
     ops = list(block.ops)
-    between = ops[min(ops.index(apply) for apply in applies) : ops.index(store)]
-    for use in store.field.uses:
-        # Look for the operation of the store's block that contains the use.
-        user: Operation | None = use.operation
-        while user is not None and user.parent_block() is not block:
-            user = user.parent_op()
-        if user in between:
+    position = ops.index(store)
+
+    inputs = _inputs(applies)
+    if any(isinstance(value.type, FieldType) for value in inputs):
+        if not same_block:
+            raise VerifyException(
+                "Cannot lower a stencil.store that is not in the block of the "
+                "stencil.apply computing its value."
+            )
+        read_after_store = False
+        for temp in temps:
+            for use in temp.uses:
+                reader = use.operation
+                if reader is store or isinstance(reader, CombineOp):
+                    continue
+                enclosing = _enclosing_op(reader, block)
+                if not isinstance(reader, ApplyOp) or enclosing is None:
+                    raise VerifyException(
+                        "Cannot lower if a stored stencil.temp is used by anything "
+                        "but a stencil.apply in or below the block of the store."
+                    )
+                if temp is not store.temp:
+                    raise VerifyException(
+                        "Cannot lower if an operand of a stored stencil.combine is "
+                        "used elsewhere."
+                    )
+                read_after_store |= ops.index(enclosing) > position
+        if any(isinstance(user, LoadOp) for user in users):
+            raise VerifyException(
+                "Cannot lower directly if loading and storing the same field! "
+                "Try running `stencil-bufferize` before."
+            )
+        # A loaded temp is read from its field where it is used, not where it is loaded
+        for value in (*inputs, *temps):
+            if isinstance(load := value.owner, LoadOp) and _may_be_written(load.field):
+                raise VerifyException(
+                    "Cannot lower if a field that is loaded for the stencil.apply may "
+                    "also be written. Try running `stencil-bufferize` before."
+                )
+        # Writing directly would write all cells of the temp, not only the stored ones
+        stored = cast(TempType[Attribute], store.temp.type).bounds
+        if read_after_store or not all_names or store.bounds != stored:
             return True
-    return False
+    elif not same_block:
+        return False
+
+    first = min(ops.index(apply) for apply in applies)
+    return any(
+        (enclosing := _enclosing_op(user, block)) is not None
+        and first <= ops.index(enclosing) < position
+        for user in users
+    )
 
 
 @dataclass

@@ -55,6 +55,122 @@ builtin.module {
     func.return
   }
 
+  // b[i] = a[i+1], written to %b again before %r is read.
+  func.func @read_after_write(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    stencil.apply() outs (%b : !stencil.field<[-1,9]xf64>) {
+      %k = arith.constant 7.0 : f64
+      stencil.return %k : f64
+    } to <[0], [8]>
+    stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>) outs (%b : !stencil.field<[-1,9]xf64>) {
+      %w = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+      stencil.return %w : f64
+    } to <[0], [8]>
+    func.return
+  }
+
+  // a[i] = a[i+1] and b[i] = 7: the second turn reads %r after %b was written.
+  func.func @read_in_loop(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    scf.for %i = %c0 to %c2 step %c1 {
+      stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>) outs (%a : !stencil.field<[-1,9]xf64>) {
+        %w = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+        stencil.return %w : f64
+      } to <[0], [8]>
+      stencil.apply() outs (%b : !stencil.field<[-1,9]xf64>) {
+        %k = arith.constant 7.0 : f64
+        stencil.return %k : f64
+      } to <[0], [8]>
+    }
+    func.return
+  }
+
+  // b[i] = a[i+1] for i < 4 only.
+  func.func @store_part(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [4]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+  // b[i] = a[i] for i > 0: writing through the cast happens at the apply reading %r.
+  func.func @reader_stored_to_cast(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %c = stencil.cast %b : !stencil.field<[-1,9]xf64> -> !stencil.field<[-1,9]xf64>
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    %s = stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>) -> (!stencil.temp<[1,8]xf64>) {
+      %w = stencil.access %y[-1] : !stencil.temp<[0,8]xf64>
+      stencil.return %w : f64
+    }
+    stencil.store %s to %c(<[1], [8]>) : !stencil.temp<[1,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+  // a[i] = old a[i-1], read through a cast.
+  func.func @read_through_cast(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %c = stencil.cast %a : !stencil.field<[-1,9]xf64> -> !stencil.field<[-1,9]xf64>
+    %r = stencil.apply(%x = %c : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+  // The second apply reads the field through %r. b[i] = a[i+1], then a[i] = b[i] for i < 4 only.
+  func.func @store_part_of_second_apply(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    %s = stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %w = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+      stencil.return %w : f64
+    }
+    stencil.store %s to %a(<[0], [4]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+  // %s is read after its field %b was written again: a[i] = old a[i+1].
+  func.func @read_second_apply_after_write(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    %s = stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %w = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+      stencil.return %w : f64
+    }
+    stencil.store %r to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    stencil.store %s to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    stencil.apply() outs (%b : !stencil.field<[-1,9]xf64>) {
+      %k = arith.constant 7.0 : f64
+      stencil.return %k : f64
+    } to <[0], [8]>
+    stencil.apply(%z = %s : !stencil.temp<[0,8]xf64>) outs (%a : !stencil.field<[-1,9]xf64>) {
+      %w = stencil.access %z[0] : !stencil.temp<[0,8]xf64>
+      stencil.return %w : f64
+    } to <[0], [8]>
+    func.return
+  }
+
   func.func private @init(%a: memref<10xf64>, %b: memref<10xf64>) {
     %c0 = arith.constant 0 : index
     %c1 = arith.constant 1 : index
@@ -113,6 +229,37 @@ builtin.module {
     func.call @store_combined_after_read(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
     func.call @print(%a) : (memref<10xf64>) -> ()
     func.call @print(%b) : (memref<10xf64>) -> ()
+
+    func.call @init(%a, %b) : (memref<10xf64>, memref<10xf64>) -> ()
+    func.call @read_after_write(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
+    func.call @print(%b) : (memref<10xf64>) -> ()
+
+    func.call @init(%a, %b) : (memref<10xf64>, memref<10xf64>) -> ()
+    func.call @read_in_loop(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
+    func.call @print(%a) : (memref<10xf64>) -> ()
+    func.call @print(%b) : (memref<10xf64>) -> ()
+
+    func.call @init(%a, %b) : (memref<10xf64>, memref<10xf64>) -> ()
+    func.call @store_part(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
+    func.call @print(%b) : (memref<10xf64>) -> ()
+
+    func.call @init(%a, %b) : (memref<10xf64>, memref<10xf64>) -> ()
+    func.call @reader_stored_to_cast(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
+    func.call @print(%b) : (memref<10xf64>) -> ()
+
+    func.call @init(%a, %b) : (memref<10xf64>, memref<10xf64>) -> ()
+    func.call @read_through_cast(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
+    func.call @print(%a) : (memref<10xf64>) -> ()
+
+    func.call @init(%a, %b) : (memref<10xf64>, memref<10xf64>) -> ()
+    func.call @store_part_of_second_apply(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
+    func.call @print(%a) : (memref<10xf64>) -> ()
+    func.call @print(%b) : (memref<10xf64>) -> ()
+
+    func.call @init(%a, %b) : (memref<10xf64>, memref<10xf64>) -> ()
+    func.call @read_second_apply_after_write(%fa, %fb) : (!stencil.field<[-1,9]xf64>, !stencil.field<[-1,9]xf64>) -> ()
+    func.call @print(%a) : (memref<10xf64>) -> ()
+    func.call @print(%b) : (memref<10xf64>) -> ()
     func.return
   }
 }
@@ -124,3 +271,13 @@ builtin.module {
 // CHECK-NEXT: -1 0 1 2 3 4 5 6
 // CHECK-NEXT: 1 2 3 4 5 6 7 8
 // CHECK-NEXT: 0 1 2 3 4 5 6 7
+// CHECK-NEXT: 1 2 3 4 5 6 7 8
+// CHECK-NEXT: 1 2 3 4 5 6 7 8
+// CHECK-NEXT: 7 7 7 7 7 7 7 7
+// CHECK-NEXT: 1 2 3 4 -9 -9 -9 -9
+// CHECK-NEXT: 1 1 2 3 4 5 6 7
+// CHECK-NEXT: -1 0 1 2 3 4 5 6
+// CHECK-NEXT: 1 2 3 4 4 5 6 7
+// CHECK-NEXT: 1 2 3 4 5 6 7 8
+// CHECK-NEXT: 1 2 3 4 5 6 7 8
+// CHECK-NEXT: 7 7 7 7 7 7 7 7

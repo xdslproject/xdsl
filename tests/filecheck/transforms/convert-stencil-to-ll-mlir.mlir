@@ -1170,3 +1170,287 @@ func.func @buffered_combine(%115: !stencil.field<?x?xf64>) {
 // CHECK-NEXT:      memref.dealloc %r : memref<8xf64>
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
+
+// -----
+
+  // %r is read again after the store, from a buffer.
+  func.func @stored_result_read_again(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>, %c: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>, %z = %b : !stencil.field<[-1,9]xf64>) outs (%c : !stencil.field<[-1,9]xf64>) {
+      %v = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+      stencil.return %v : f64
+    } to <[0], [8]>
+    func.return
+  }
+
+// CHECK-LABEL: func.func @stored_result_read_again
+// CHECK:         memref.alloc()
+// CHECK:         "memref.copy"
+
+// -----
+
+  // %r is only read before the store, so it needs no buffer.
+  func.func @stored_result_read_before_store(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>, %c: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>) outs (%c : !stencil.field<[-1,9]xf64>) {
+      %v = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+      stencil.return %v : f64
+    } to <[0], [8]>
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK-LABEL: func.func @stored_result_read_before_store
+// CHECK-NOT:     "memref.copy"
+// CHECK:         func.return
+
+// -----
+
+  // All names of the memory are known.
+  func.func @store_to_cast_of_external_load(%m: memref<10xf64>, %a: !stencil.field<[-1,9]xf64>) {
+    %f = stencil.external_load %m : memref<10xf64> -> !stencil.field<[-1,9]xf64>
+    %g = stencil.cast %f : !stencil.field<[-1,9]xf64> -> !stencil.field<[-1,9]xf64>
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %g(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK-LABEL: func.func @store_to_cast_of_external_load
+// CHECK-NOT:     "memref.copy"
+// CHECK:         func.return
+
+// -----
+
+  // All names of the memory are known.
+  func.func @store_to_alloc(%a: !stencil.field<[-1,9]xf64>) {
+    %t = stencil.alloc : !stencil.field<[-1,9]xf64>
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %t(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK-LABEL: func.func @store_to_alloc
+// CHECK-NOT:     "memref.copy"
+// CHECK:         func.return
+
+// -----
+
+  // Applies without field arguments are lowered as before.
+  func.func @store_nested_without_field_arguments(%a: !stencil.field<[-1,9]xf64>) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    %r = stencil.apply() -> (!stencil.temp<[0,8]xf64>) {
+      %k = arith.constant 7.0 : f64
+      stencil.return %k : f64
+    }
+    scf.for %i = %c0 to %c2 step %c1 {
+      stencil.store %r to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    }
+    func.return
+  }
+
+// CHECK-LABEL: func.func @store_nested_without_field_arguments
+// CHECK-NOT:     "memref.copy"
+// CHECK:         func.return
+
+// -----
+
+  // %u is %m under a name the pass cannot follow.
+  func.func @store_to_memory_with_a_second_name(%m: memref<10xf64>) {
+    %f = stencil.external_load %m : memref<10xf64> -> !stencil.field<[-1,9]xf64>
+    %u = builtin.unrealized_conversion_cast %m : memref<10xf64> to !stencil.field<[-1,9]xf64>
+    %r = stencil.apply(%x = %u : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %f(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK-LABEL: func.func @store_to_memory_with_a_second_name
+// CHECK:         memref.alloc()
+// CHECK:         "memref.copy"
+
+// -----
+
+  // %p is %a.
+  func.func @store_to_field_passed_to_a_block(%a: !stencil.field<[-1,9]xf64>) {
+    cf.br ^bb1(%a : !stencil.field<[-1,9]xf64>)
+  ^bb1(%p: !stencil.field<[-1,9]xf64>):
+    %r = stencil.apply(%x = %p : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK-LABEL: func.func @store_to_field_passed_to_a_block
+// CHECK:         memref.alloc()
+// CHECK:         "memref.copy"
+
+// -----
+
+  // %p is %a.
+  func.func @store_to_block_argument(%a: !stencil.field<[-1,9]xf64>) {
+    cf.br ^bb1(%a : !stencil.field<[-1,9]xf64>)
+  ^bb1(%p: !stencil.field<[-1,9]xf64>):
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %p(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK-LABEL: func.func @store_to_block_argument
+// CHECK:         memref.alloc()
+// CHECK:         "memref.copy"
+
+// -----
+
+  // %p is %a.
+  func.func @store_to_loop_argument(%a: !stencil.field<[-1,9]xf64>) {
+    %c0 = arith.constant 0 : index
+    %c1 = arith.constant 1 : index
+    %c2 = arith.constant 2 : index
+    %l = scf.for %i = %c0 to %c2 step %c1 iter_args(%p = %a) -> (!stencil.field<[-1,9]xf64>) {
+      %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+        %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+        stencil.return %v : f64
+      }
+      stencil.store %r to %p(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+      scf.yield %p : !stencil.field<[-1,9]xf64>
+    }
+    func.return
+  }
+
+// CHECK-LABEL: func.func @store_to_loop_argument
+// CHECK:         memref.alloc()
+// CHECK:         "memref.copy"
+
+// -----
+
+  // The store is conditional, the apply is not.
+  func.func @store_in_a_nested_block(%a: !stencil.field<[-1,9]xf64>, %go: i1) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    scf.if %go {
+      stencil.store %r to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    }
+    func.return
+  }
+
+// CHECK: Cannot lower a stencil.store that is not in the block of the stencil.apply computing its value.
+
+// -----
+
+  // The stored values have no memref of their own.
+  func.func @stored_result_used_by_another_op(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    "test.op"(%r) : (!stencil.temp<[0,8]xf64>) -> ()
+    func.return
+  }
+
+// CHECK: Cannot lower if a stored stencil.temp is used by anything but a stencil.apply in or below the block of the store.
+
+// -----
+
+  // A buffer is freed at the end of the block of the store.
+  func.func @stored_result_read_in_another_block(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>, %c: !stencil.field<[-1,9]xf64>) {
+    %r = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    cf.br ^bb1
+  ^bb1:
+    stencil.apply(%y = %r : !stencil.temp<[0,8]xf64>, %z = %b : !stencil.field<[-1,9]xf64>) outs (%c : !stencil.field<[-1,9]xf64>) {
+      %v = stencil.access %y[0] : !stencil.temp<[0,8]xf64>
+      stencil.return %v : f64
+    } to <[0], [8]>
+    func.return
+  }
+
+// CHECK: Cannot lower if a stored stencil.temp is used by anything but a stencil.apply in or below the block of the store.
+
+// -----
+
+  // %u is stored as a part of %s, which starts at another cell.
+  func.func @combined_temp_read_again(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %l = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,4]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    %u = stencil.apply(%x = %a : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[4,8]xf64>) {
+      %v = stencil.access %x[1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    %s = stencil.combine 0 at 4 lower = (%l : !stencil.temp<[0,4]xf64>) upper = (%u : !stencil.temp<[4,8]xf64>) : !stencil.temp<[0,8]xf64>
+    stencil.store %s to %b(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    stencil.apply(%y = %u : !stencil.temp<[4,8]xf64>) outs (%a : !stencil.field<[-1,9]xf64>) {
+      %v = stencil.access %y[0] : !stencil.temp<[4,8]xf64>
+      stencil.return %v : f64
+    } to <[4], [8]>
+    func.return
+  }
+
+// CHECK: Cannot lower if an operand of a stored stencil.combine is used elsewhere.
+
+// -----
+
+  // The temp loaded from %c would see the values stored to %a.
+  func.func @load_through_a_cast(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>) {
+    %c = stencil.cast %a : !stencil.field<[-1,9]xf64> -> !stencil.field<[-1,9]xf64>
+    %t = stencil.load %c : !stencil.field<[-1,9]xf64> -> !stencil.temp<[0,8]xf64>
+    %r = stencil.apply(%x = %b : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %v = stencil.access %x[-1] : !stencil.field<[-1,9]xf64>
+      stencil.return %v : f64
+    }
+    stencil.store %r to %a(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK: Cannot lower directly if loading and storing the same field! Try running `stencil-bufferize` before.
+
+// -----
+
+  // %r would be computed from the values that are stored to %a after the load.
+  func.func @write_after_load(%a: !stencil.field<[-1,9]xf64>, %b: !stencil.field<[-1,9]xf64>, %d: !stencil.field<[-1,9]xf64>, %v: f64) {
+    %c = stencil.cast %a : !stencil.field<[-1,9]xf64> -> !stencil.field<[-1,9]xf64>
+    %t = stencil.load %a : !stencil.field<[-1,9]xf64> -> !stencil.temp<[0,8]xf64>
+    %n = stencil.apply(%w = %v : f64) -> (!stencil.temp<[0,8]xf64>) {
+      stencil.return %w : f64
+    }
+    stencil.store %n to %c(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    %r = stencil.apply(%x = %t : !stencil.temp<[0,8]xf64>, %y = %b : !stencil.field<[-1,9]xf64>) -> (!stencil.temp<[0,8]xf64>) {
+      %0 = stencil.access %x[0] : !stencil.temp<[0,8]xf64>
+      %1 = stencil.access %y[-1] : !stencil.field<[-1,9]xf64>
+      %2 = arith.addf %0, %1 : f64
+      stencil.return %2 : f64
+    }
+    stencil.store %r to %d(<[0], [8]>) : !stencil.temp<[0,8]xf64> to !stencil.field<[-1,9]xf64>
+    func.return
+  }
+
+// CHECK: Cannot lower if a field that is loaded for the stencil.apply may also be written. Try running `stencil-bufferize` before.
