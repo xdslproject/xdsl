@@ -325,6 +325,38 @@ emitc.mul_assign %i32_lhs : i32 to %lvalue_i32 : !emitc.lvalue<i32>
 // CHECK-GENERIC: %mul_size = "emitc.mul"(%size_lhs, %size_rhs) : (!emitc.size_t, !emitc.size_t) -> !emitc.size_t
 
 //===----------------------------------------------------------------------===//
+// PostDecrementOp
+//===----------------------------------------------------------------------===//
+
+%post_decrement = emitc.post_decrement %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: %post_decrement = emitc.post_decrement %lvalue_i32 : <i32>
+// CHECK-GENERIC: %post_decrement = "emitc.post_decrement"(%lvalue_i32) : (!emitc.lvalue<i32>) -> i32
+
+//===----------------------------------------------------------------------===//
+// PostIncrementOp
+//===----------------------------------------------------------------------===//
+
+%post_increment = emitc.post_increment %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: %post_increment = emitc.post_increment %lvalue_i32 : <i32>
+// CHECK-GENERIC: %post_increment = "emitc.post_increment"(%lvalue_i32) : (!emitc.lvalue<i32>) -> i32
+
+//===----------------------------------------------------------------------===//
+// PreDecrementOp
+//===----------------------------------------------------------------------===//
+
+%pre_decrement = emitc.pre_decrement %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: %pre_decrement = emitc.pre_decrement %lvalue_i32 : <i32>
+// CHECK-GENERIC: %pre_decrement = "emitc.pre_decrement"(%lvalue_i32) : (!emitc.lvalue<i32>) -> i32
+
+//===----------------------------------------------------------------------===//
+// PreIncrementOp
+//===----------------------------------------------------------------------===//
+
+%pre_increment = emitc.pre_increment %lvalue_i32 : !emitc.lvalue<i32>
+// CHECK: %pre_increment = emitc.pre_increment %lvalue_i32 : <i32>
+// CHECK-GENERIC: %pre_increment = "emitc.pre_increment"(%lvalue_i32) : (!emitc.lvalue<i32>) -> i32
+
+//===----------------------------------------------------------------------===//
 // RemAssignOp
 //===----------------------------------------------------------------------===//
 

@@ -24,6 +24,7 @@ from xdsl.dialects.emitc import (
     EmitC_CmpOp,
     EmitC_ConstantOp,
     EmitC_DereferenceOp,
+    EmitC_IncDecOperation,
     EmitC_IncludeOp,
     EmitC_LiteralOp,
     EmitC_LoadOp,
@@ -31,6 +32,10 @@ from xdsl.dialects.emitc import (
     EmitC_OpaqueAttr,
     EmitC_OpaqueType,
     EmitC_PointerType,
+    EmitC_PostDecrementOp,
+    EmitC_PostIncrementOp,
+    EmitC_PreDecrementOp,
+    EmitC_PreIncrementOp,
     EmitC_PtrDiffT,
     EmitC_SignedSizeT,
     EmitC_SizeT,
@@ -309,6 +314,24 @@ def test_load_op_init():
 def test_load_op_init_from_operation():
     lvalue = create_ssa_value(EmitC_LValueType(i32))
     op = EmitC_LoadOp(lvalue.owner, i32)
+
+    op.verify()
+    assert op.operand is lvalue
+    assert op.result.type == i32
+
+
+@pytest.mark.parametrize(
+    "op_type",
+    [
+        EmitC_PostDecrementOp,
+        EmitC_PostIncrementOp,
+        EmitC_PreDecrementOp,
+        EmitC_PreIncrementOp,
+    ],
+)
+def test_inc_dec_op_init(op_type: type[EmitC_IncDecOperation]):
+    lvalue = create_ssa_value(EmitC_LValueType(i32))
+    op = op_type(lvalue, i32)
 
     op.verify()
     assert op.operand is lvalue
