@@ -101,8 +101,34 @@ uv run lit tests/filecheck
 make filecheck
 ```
 
+By default, lit runs `xdsl-opt` and Python `filecheck` commands and pipelines
+inside its Python workers. Each `xdsl-opt` invocation gets a fresh context.
+If any `RUN` line uses another tool or shell features such as redirection or
+`&&`, lit runs the whole file in subprocesses. Coverage runs also use
+subprocesses.
+
+To debug a test in fresh processes, use `uv run lit -D IN_PROCESS=0 tests/filecheck`.
+
 Note that when a `lit` test fails, it also prints the command that was run, which can
 usually be quickly copy/pasted to the terminal to inspect the unexpected output.
+
+#### Using the lit format in downstream projects
+
+Install `xdsl[dev]` in the environment that runs your tests. In your project's
+`lit.cfg`, select the xDSL test format.
+
+```python
+from xdsl.utils.lit import XDSLShTest
+
+config.test_format = XDSLShTest()
+```
+
+The format discovers installed `xdsl.universe` plugins through `xdsl-opt`.
+It provides `XDSL_ROUNDTRIP` for checking a round trip through generic IR and
+`XDSL_GENERIC_ROUNDTRIP` for checking generic output with `CHECK-GENERIC`.
+Both substitutions also work with `-D IN_PROCESS=0`. To use them with a
+different lit format, import `XDSL_SUBSTITUTIONS` from `xdsl.utils.lit` and
+call `config.substitutions.extend(XDSL_SUBSTITUTIONS)`.
 
 #### Bootstrapping and Updating FileCheck Tests with `filecheckize`
 

@@ -29,5 +29,5 @@ class MLIRTarget(Target):
             print_debuginfo=self.print_debuginfo,
         )
         printer.print_op(module)
-        printer.print_metadata(ctx.loaded_dialects)
+        printer.print_metadata(ctx)
         print("\n", file=output)

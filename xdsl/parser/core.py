@@ -1064,13 +1064,13 @@ class Parser(AttrParser):
     def _parse_resource(
         self, dialect_name: str, interface: OpAsmDialectInterface
     ) -> None:
-        key = self._parse_dialect_resource_handle(dialect_name, interface)
+        handle = self._parse_dialect_resource_handle(dialect_name)
         self._parse_token(MLIRTokenKind.COLON, "expected `:`")
         value = self.parse_str_literal()
 
         try:
-            interface.parse_resource(key, value)
-        except Exception as e:
+            self.ctx.register_resource(handle, interface.parse_resource(value))
+        except ValueError as e:
             self.raise_error(f"got an error when parsing a resource: {e}")
 
     def _parse_single_dialect_resources(self) -> None:

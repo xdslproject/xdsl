@@ -50,7 +50,12 @@ class CommandLineTool:
             f"the xdsl frontend or the one for the file extension "
             f"is used. Available frontends are: {frontends}",
         )
-        arg_parser.add_argument("--disable-verify", default=False, action="store_true")
+        arg_parser.add_argument(
+            "--disable-verify",
+            action="store_true",
+            help="Skip operation verification before and after passes. "
+            "Attributes are still verified on construction.",
+        )
 
         arg_parser.add_argument(
             "--allow-unregistered-dialect",

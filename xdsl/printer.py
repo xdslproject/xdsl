@@ -4,13 +4,15 @@ import math
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from itertools import chain
 from typing import IO, cast
 
 from typing_extensions import TypeVar
 
-from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface
+from xdsl.context import Context
+from xdsl.dialect_interfaces.op_asm import ResourceHandle
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     AnyFloat,
@@ -31,7 +33,6 @@ from xdsl.ir import (
     BlockArgument,
     BuiltinAttribute,
     Data,
-    Dialect,
     OpaqueSyntaxAttribute,
     Operation,
     ParametrizedAttribute,
@@ -189,8 +190,10 @@ class Printer(BasePrinter[str]):
     ssa_name_state: SSANameState
     """Maps SSA values and blocks to their allocated name spelling."""
 
-    _dialect_resources: dict[str, set[str]]
-    """Resources that were referenced in the IR."""
+    _dialect_resources: dict[str, dict[ResourceHandle, str]]
+    """Printed spellings for each referenced handle, grouped by dialect."""
+
+    _resource_names: dict[str, _NameAllocator]
 
     def __init__(
         self,
@@ -200,7 +203,6 @@ class Printer(BasePrinter[str]):
         print_debuginfo: bool = False,
         diagnostic: Diagnostic | None = None,
         printing_location: bool = False,
-        _dialect_resources: dict[str, set[str]] | None = None,
         *,
         indent_num_spaces: int = 2,
     ) -> None:
@@ -213,9 +215,8 @@ class Printer(BasePrinter[str]):
 
         self.ssa_name_state = SSANameState()
 
-        self._dialect_resources = (
-            {} if _dialect_resources is None else _dialect_resources
-        )
+        self._dialect_resources = {}
+        self._resource_names = defaultdict(lambda: _NameAllocator("resource"))
 
     K = TypeVar("K")
     V = TypeVar("V")
@@ -678,28 +679,24 @@ class Printer(BasePrinter[str]):
         if scope:
             self.exit_scope()
 
-    def print_resource_handle(self, dialect: str, handle: str) -> None:
-        if dialect not in self._dialect_resources:
-            self._dialect_resources[dialect] = set()
-        self._dialect_resources[dialect].add(handle)
-        self.print_string(handle)
+    def print_resource_handle(self, dialect: str, handle: ResourceHandle) -> None:
+        # Separate inputs may use the same key for distinct handles.
+        resources = self._dialect_resources.setdefault(dialect, {})
+        if (name := resources.get(handle)) is None:
+            name = resources[handle] = self._resource_names[dialect].allocate(
+                handle.key
+            )
+        self.print_identifier_or_string_literal(name)
 
-    def print_metadata(self, dialects: Iterable[Dialect]) -> None:
-        if not self._dialect_resources:
-            return
-
-        # Prepare data
+    def print_metadata(self, ctx: Context) -> None:
+        """Emit referenced blobs that are registered in this context."""
         resources_for_printing: dict[str, dict[str, str]] = {}
-        resource_dialects = {
-            d.name: d.get_interface(OpAsmDialectInterface)
-            for d in dialects
-            if d.has_interface(OpAsmDialectInterface)
-        }
-
-        for dialect_name, resource_keys in self._dialect_resources.items():
-            interface = resource_dialects.get(dialect_name)
-            assert interface
-            resources = interface.build_resources(resource_keys)
+        for dialect_name, handles in self._dialect_resources.items():
+            resources = {
+                name: blob.to_hex()
+                for handle, name in handles.items()
+                if (blob := ctx.get_resource(handle)) is not None
+            }
             if resources:
                 resources_for_printing[dialect_name] = resources
 
@@ -707,7 +704,20 @@ class Printer(BasePrinter[str]):
             # None of the referenced resources actually exist
             return
 
-        # Printing
+        def print_resource(item: tuple[str, str]) -> None:
+            key, value = item
+            self.print_identifier_or_string_literal(key)
+            self.print_string(f': "{value}"')
+
+        def print_dialect(item: tuple[str, dict[str, str]]) -> None:
+            dialect, resources = item
+            self.print_string(dialect + ": ")
+            with self.in_braces():
+                with self.indented():
+                    self._print_new_line()
+                    self.print_list(sorted(resources.items()), print_resource, ",\n")
+                self._print_new_line()
+
         self._print_new_line()
         self._print_new_line()
         with self.delimited("{-#", "#-}"):
@@ -718,20 +728,9 @@ class Printer(BasePrinter[str]):
                     with self.indented():
                         self._print_new_line()
 
-                        for dialect_name, resources in resources_for_printing.items():
-                            self.print_string(dialect_name + ": ")
-                            with self.in_braces():
-                                with self.indented():
-                                    self._print_new_line()
-                                    sorted_elements = sorted(
-                                        resources.items(), key=lambda x: x[0]
-                                    )
-                                    for key, resource in sorted_elements[:-1]:
-                                        self.print_string(f'{key}: "{resource}",')
-                                    self.print_string(
-                                        f'{sorted_elements[-1][0]}: "{sorted_elements[-1][1]}"'
-                                    )
-                                self._print_new_line()
+                        self.print_list(
+                            resources_for_printing.items(), print_dialect, ",\n"
+                        )
                     self._print_new_line()
             self._print_new_line()
 
@@ -760,3 +759,23 @@ class Printer(BasePrinter[str]):
             yield
             self.print_string(")")
             self.printing_location = False
+
+
+_diagnostic_printer: ContextVar[type[Printer]] = ContextVar(
+    "diagnostic_printer", default=Printer
+)
+
+
+def get_diagnostic_printer() -> type[Printer]:
+    """Return the printer class used for exception notes in the current context."""
+    return _diagnostic_printer.get()
+
+
+@contextmanager
+def diagnostic_printer(printer: type[Printer]) -> Generator[None, None, None]:
+    """Use `printer` to format IR diagnostics raised within this scope."""
+    token = _diagnostic_printer.set(printer)
+    try:
+        yield
+    finally:
+        _diagnostic_printer.reset(token)

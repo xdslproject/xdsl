@@ -2,14 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from io import StringIO
-from typing import ClassVar, NoReturn
+from typing import NoReturn
 
 from xdsl.ir import Block, IRNode, Operation, Region
 
 
 @dataclass
 class Diagnostic:
-    colored: ClassVar = False
     op_messages: dict[Operation, list[str]] = field(
         default_factory=dict[Operation, list[str]]
     )
@@ -20,11 +19,9 @@ class Diagnostic:
 
     def raise_exception(self, ir: IRNode, underlying_error: Exception) -> NoReturn:
         """Raise an exception, that will also print all messages in the IR."""
-        if self.colored:
-            from xdsl.syntax_printer import SyntaxPrinter as DiagnosticPrinter
-        else:
-            from xdsl.printer import Printer as DiagnosticPrinter
+        from xdsl.printer import get_diagnostic_printer
 
+        DiagnosticPrinter = get_diagnostic_printer()
         f = StringIO()
         p = DiagnosticPrinter(stream=f, diagnostic=self, print_generic_format=True)
         toplevel = ir.get_toplevel_object()

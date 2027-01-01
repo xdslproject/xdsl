@@ -592,14 +592,10 @@ def test_constant_materialization():
     )
     assert const.result_types[0] == TensorType(i32, [2])
 
-    const = interface.materialize_constant(
-        DenseResourceAttr.from_params("my_resource", TensorType(i32, [2])),
-        TensorType(i32, [2]),
-    )
+    resource = DenseResourceAttr.from_params("my_resource", TensorType(i32, [2]))
+    const = interface.materialize_constant(resource, TensorType(i32, [2]))
     assert isinstance(const, ConstantOp)
-    assert const.value == DenseResourceAttr.from_params(
-        "my_resource", TensorType(i32, [2])
-    )
+    assert const.value == resource
     assert const.result_types[0] == TensorType(i32, [2])
 
 

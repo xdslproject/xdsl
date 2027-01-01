@@ -1,83 +1,46 @@
-from collections.abc import Iterable
+from dataclasses import dataclass, field
 
 from xdsl.dialect_interfaces import DialectInterface
 
 
+@dataclass(frozen=True, eq=False, slots=True)
+class ResourceHandle:
+    """
+    Identifies a resource by object identity. The key is a hint for printing,
+    so separate inputs can use the same name for different resources.
+    """
+
+    key: str
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceBlob:
+    """The immutable payload of a resource and its alignment in bytes."""
+
+    data: bytes = field(repr=False)
+    alignment: int = 1
+
+    def __post_init__(self) -> None:
+        if type(self.data) is not bytes:
+            raise TypeError("Resource data must be immutable bytes")
+        if not 0 <= self.alignment < 2**32 or self.alignment & (self.alignment - 1):
+            raise ValueError("Resource alignment must be zero or a power of two")
+
+    def to_hex(self) -> str:
+        """MLIR prefixes the payload with a little-endian 32-bit alignment."""
+        header = self.alignment.to_bytes(4, "little")
+        return "0x" + (header + self.data).hex().upper()
+
+
+@dataclass(frozen=True)
 class OpAsmDialectInterface(DialectInterface):
-    """
-    The OpAsm interface generally deals with making printed ir look less verbose.
-    It implements two main functionalities - Aliases and Resources.
+    """Handles dialect resources in the assembly format."""
 
-    ## Aliases
-    If you have some commonly used types and attributes `AsmPrinter` can generate aliases for them through this interface.
-    For example, `!my_dialect.type<a=3,b=4,c=5,d=tuple,e=another_type>` and `#my_dialect.attr<a=3>`
-    can be aliased to `!my_dialect_type` and `#my_dialect_attr`, simplifying further references.
-
-    **This is not yet implemented in xdsl**
-
-    ## Resources
-    Keep a dialect specific storage of blobs in the Dialect object.
-
-    This functionality is usefull when we want to reference some objects
-    while keeping them outside of ir.
-    For example if we have a big dense array we might decide to store it in
-    dialect's storage and use a key to reference it inside the ir.
-    Or if we want some data to be shared across attributes we might wanna
-    store it in the storage and use the same key to reference it
-    in different places in the ir.
-
-    This can help keep the ir clean and also give some performance improvements
-    compared to keeping these resources tied to ir objects.
-    """
-
-    _blob_storage: dict[str, str]
-
-    def __init__(self) -> None:
-        self._blob_storage = {}
-
-    def declare_resource(self, key: str) -> str:
-        """
-        Declare a resource in the storage.
-        Does key deduplication, returns the key that is actually used in the storage.
-        """
-        # This deduplication is mainly needed when we create resources
-        # programmatically and derive keys from value types.
-        # In case of parsing we think that all equal keys point to the same resource.
-        if key in self._blob_storage:
-            counter = 0
-            while key + f"_{counter}" in self._blob_storage:
-                counter += 1
-            key = key + f"_{counter}"
-
-        self._blob_storage[key] = ""
-
-        return key
-
-    def parse_resource(self, key: str, val: str):
-        """
-        Check that val is a blob and update the key value with it.
-        """
-        if not val.startswith("0x"):
-            raise ValueError(f"Blob must be a hex string, got: {val}")
-
-        if key not in self._blob_storage:
-            raise KeyError(f"Resource with key {key} wasn't declared")
-
-        self._blob_storage[key] = val
-
-    def lookup(self, key: str) -> str | None:
-        """
-        Get a value tied to a key.
-        """
-        return self._blob_storage.get(key)
-
-    def build_resources(self, keys: Iterable[str]) -> dict[str, str]:
-        """
-        Return dict of resources for a provided list of keys.
-        Filter out keys that haven't been assigned a value.
-        Usually used for printing, when provided with list of
-        keys referenced in the ir.
-        """
-        return {
-            key: self._blob_storage[key] for key in keys if self._blob_storage.get(key)
-        }
+    def parse_resource(self, value: str) -> ResourceBlob:
+        """Decode an MLIR hexadecimal resource blob."""
+        if not value.startswith("0x"):
+            raise ValueError(f"Blob must be a hex string, got: {value}")
+        data = bytes.fromhex(value[2:])
+        if len(data) < 4:
+            raise ValueError("Expected a resource alignment in the first four bytes")
+        return ResourceBlob(data[4:], alignment=int.from_bytes(data[:4], "little"))

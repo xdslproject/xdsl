@@ -1,6 +1,7 @@
 import pytest
 
 from xdsl.context import Context
+from xdsl.dialect_interfaces.op_asm import ResourceBlob, ResourceHandle
 from xdsl.dialects.builtin import UnregisteredAttr, UnregisteredOp
 from xdsl.ir import Dialect, ParametrizedAttribute, TypeAttribute
 from xdsl.irdl import IRDLOperation, irdl_attr_definition, irdl_op_definition
@@ -166,6 +167,36 @@ def test_get_type_unregistered():
         ctx.get_type("test.dummy_type2"),
         UnregisteredAttr,
     )
+
+
+def test_resource_registration_uses_handle_identity():
+    ctx = Context()
+    first = ResourceHandle("data")
+    second = ResourceHandle("data")
+    empty = ResourceBlob(b"")
+    ctx.register_resource(first, empty)
+    assert ctx.get_resource(second) is None
+    ctx.register_resource(second, ResourceBlob(b"other"))
+    with pytest.raises(ValueError, match="already initialized"):
+        ctx.register_resource(first, ResourceBlob(b"replacement"))
+    assert ctx.get_resource(first) is empty
+    assert ctx.get_resource(second) == ResourceBlob(b"other")
+
+
+def test_clone_shares_existing_blobs_and_registers_new_ones_independently():
+    ctx = Context()
+    existing = ResourceHandle("existing")
+    data = ResourceBlob(b"data")
+    ctx.register_resource(existing, data)
+    pending = ResourceHandle("pending")
+
+    clone = ctx.clone()
+    assert clone.get_resource(existing) is data
+    clone.register_resource(pending, ResourceBlob(b"clone"))
+    assert ctx.get_resource(pending) is None
+    ctx.register_resource(pending, ResourceBlob(b"original"))
+    assert clone.get_resource(pending) == ResourceBlob(b"clone")
+    assert ctx.get_resource(pending) == ResourceBlob(b"original")
 
 
 def test_clone_function():

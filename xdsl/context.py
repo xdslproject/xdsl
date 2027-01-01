@@ -1,6 +1,7 @@
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
+from xdsl.dialect_interfaces.op_asm import ResourceBlob, ResourceHandle
 from xdsl.ir import Attribute, Dialect, Operation, TypeAttribute
 from xdsl.utils.exceptions import (
     AlreadyRegisteredConstructException,
@@ -32,7 +33,13 @@ class Context:
     only load the respective Python files when the dialect is actually used.
     """
 
+    _resources: dict[ResourceHandle, ResourceBlob] = field(
+        default_factory=dict[ResourceHandle, ResourceBlob]
+    )
+    """Blobs registered in this context, indexed by handle identity."""
+
     def clone(self) -> "Context":
+        """Copy the registries and share existing dialects, handles, and blobs."""
         return Context(
             self.allow_unregistered,
             self._loaded_dialects.copy(),
@@ -40,7 +47,18 @@ class Context:
             self._loaded_attrs.copy(),
             self._loaded_types.copy(),
             self._registered_dialects.copy(),
+            self._resources.copy(),
         )
+
+    def register_resource(self, handle: ResourceHandle, blob: ResourceBlob) -> None:
+        """Bind a handle to a blob once in this context."""
+        if handle in self._resources:
+            raise ValueError(f"Resource '{handle.key}' is already initialized")
+        self._resources[handle] = blob
+
+    def get_resource(self, handle: ResourceHandle) -> ResourceBlob | None:
+        """Return the blob for this handle, or None if it is unresolved here."""
+        return self._resources.get(handle)
 
     @property
     def loaded_ops(self) -> "Iterable[type[Operation]]":

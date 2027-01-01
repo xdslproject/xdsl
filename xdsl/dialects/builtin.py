@@ -23,7 +23,11 @@ from typing import (
 from immutabledict import immutabledict
 from typing_extensions import TypeForm, TypeVar, deprecated, override
 
-from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface
+from xdsl.dialect_interfaces.op_asm import (
+    OpAsmDialectInterface,
+    ResourceBlob,
+    ResourceHandle,
+)
 from xdsl.ir import (
     Attribute,
     AttributeCovT,
@@ -103,6 +107,7 @@ from xdsl.utils.hints import isa
 if TYPE_CHECKING:
     from _typeshed import ReadableBuffer, WriteableBuffer
 
+    from xdsl.context import Context
     from xdsl.parser import AttrParser, Parser
     from xdsl.printer import Printer
 
@@ -2385,16 +2390,47 @@ class VectorBaseTypeAndRankConstraint(AttrConstraint):
 
 
 @irdl_attr_definition
+class DenseResourceHandleAttr(_BuiltinData[ResourceHandle]):
+    """Wrap a resource handle for use as an IRDL attribute parameter."""
+
+    name = "dense_resource_handle"
+
+    def print_builtin(self, printer: Printer) -> None:
+        printer.print_resource_handle("builtin", self.data)
+
+
+@irdl_attr_definition
 class DenseResourceAttr(BuiltinAttribute, TypedAttribute):
+    """Dense elements backed by a shared resource, which may be resolved later."""
+
     name = "dense_resource"
 
-    resource_handle: StringAttr
+    resource: DenseResourceHandleAttr
     type: ShapedType
+
+    def __init__(
+        self,
+        resource_handle: ResourceHandle | DenseResourceHandleAttr | StringAttr | str,
+        type: ShapedType,
+    ) -> None:
+        if isinstance(resource_handle, StringAttr):
+            resource_handle = resource_handle.data
+        if isinstance(resource_handle, str):
+            resource_handle = ResourceHandle(resource_handle)
+        super().__init__(DenseResourceHandleAttr.get(resource_handle), type)
+
+    @property
+    def resource_handle(self) -> ResourceHandle:
+        return self.resource.data
+
+    def get_blob(self, ctx: Context) -> ResourceBlob | None:
+        """Look up this resource in the supplied context."""
+        return ctx.get_resource(self.resource_handle)
 
     def print_without_type(self, printer: Printer):
         printer.print_string("dense_resource")
         with printer.in_angle_brackets():
-            printer.print_resource_handle("builtin", self.resource_handle.data)
+            printer.print_attribute(self.resource)
 
     def print_builtin(self, printer: Printer):
         self.print_without_type(printer)
@@ -2402,9 +2438,10 @@ class DenseResourceAttr(BuiltinAttribute, TypedAttribute):
         printer.print_attribute(self.get_type())
 
     @staticmethod
-    def from_params(handle: str | StringAttr, type: ShapedType) -> DenseResourceAttr:
-        if isinstance(handle, str):
-            handle = StringAttr(handle)
+    def from_params(
+        handle: ResourceHandle | str | StringAttr, type: ShapedType
+    ) -> DenseResourceAttr:
+        """Pass an existing handle to share a resource, or a name for a fresh one."""
         return DenseResourceAttr(handle, type)
 
 

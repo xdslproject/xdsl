@@ -9,13 +9,14 @@ import pytest
 from typing_extensions import assert_type
 
 from xdsl.context import Context
-from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface
+from xdsl.dialect_interfaces.op_asm import ResourceBlob
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     I32,
     ArrayAttr,
     Builtin,
     CallSiteLoc,
+    DenseResourceAttr,
     DictionaryAttr,
     FileLineColLoc,
     FloatAttr,
@@ -1734,17 +1735,75 @@ def test_parse_singleton_enum_fail():
 def test_metadata_parsing():
     ctx = Context()
     ctx.register_dialect("test", lambda: Test)
-    metadata_dict = '{-# dialect_resources: {test: {some_res: "0x1"}} #-}'
+    metadata_dict = '{-# dialect_resources: {test: {some_res: "0x0100000001"}} #-}'
 
     parser = Parser(ctx, metadata_dict)
     assert parser._parse_file_metadata_dictionary() is None
 
-    test_dialect = ctx.get_dialect("test")
-    interface = test_dialect.get_interface(OpAsmDialectInterface)
-    assert interface
+    handle = parser.dialect_resources["test", "some_res"]
+    assert ctx.get_resource(handle) == ResourceBlob(b"\x01")
 
-    element = interface.lookup("some_res")
-    assert element == "0x1"
+
+def test_resource_forward_reference():
+    ctx = Context()
+    ctx.load_dialect(Builtin)
+    parser = Parser(
+        ctx,
+        "dense_resource<data> : tensor<1xi32>\n"
+        '{-# dialect_resources: {builtin: {data: "0x0400000001000000"}} #-}',
+    )
+    attr = parser.parse_attribute()
+    assert isinstance(attr, DenseResourceAttr)
+    assert attr.get_blob(ctx) is None
+    before = ctx.clone()
+    attrs = {attr}
+    parser._parse_file_metadata_dictionary()
+    assert attr.get_blob(ctx) == ResourceBlob(b"\x01\x00\x00\x00", alignment=4)
+    assert attr.get_blob(before) is None
+    assert attr.get_blob(ctx.clone()) is attr.get_blob(ctx)
+    assert DenseResourceAttr.from_params(attr.resource_handle, attr.type) in attrs
+    assert DenseResourceAttr.from_params("data", attr.type) not in attrs
+
+
+def test_resource_redefinition():
+    ctx = Context()
+    ctx.load_dialect(Builtin)
+    parser = Parser(
+        ctx,
+        '{-# dialect_resources: {builtin: {data: "0x0100000001", data: "0x0100000002"}} #-}',
+    )
+    with pytest.raises(ParseError, match="Resource 'data' is already initialized"):
+        parser._parse_file_metadata_dictionary()
+    handle = parser.dialect_resources["builtin", "data"]
+    assert ctx.get_resource(handle) == ResourceBlob(b"\x01")
+
+
+def test_resource_names_are_local_to_each_input():
+    ctx = Context()
+    ctx.load_dialect(Builtin)
+
+    def parse(blob: str) -> DenseResourceAttr:
+        source = """
+        builtin.module attributes {
+          test.a = dense_resource<data> : tensor<1xi32>,
+          test.b = dense_resource<data> : tensor<1xi32>
+        } {}
+        {-# dialect_resources: {builtin: {data: "BLOB"}} #-}
+        """.replace("BLOB", blob)
+        module = Parser(ctx, source).parse_module()
+        a = module.attributes["test.a"]
+        b = module.attributes["test.b"]
+        assert isinstance(a, DenseResourceAttr)
+        assert isinstance(b, DenseResourceAttr)
+        assert a.resource_handle is b.resource_handle
+        return a
+
+    first = parse("0x0400000001000000")
+    second = parse("0x0400000002000000")
+    assert first.resource_handle.key == second.resource_handle.key == "data"
+    assert first.resource_handle is not second.resource_handle
+    assert first.get_blob(ctx) == ResourceBlob(b"\x01\x00\x00\x00", alignment=4)
+    assert second.get_blob(ctx) == ResourceBlob(b"\x02\x00\x00\x00", alignment=4)
 
 
 @pytest.mark.parametrize(
