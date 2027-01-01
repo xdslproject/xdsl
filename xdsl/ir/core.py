@@ -28,7 +28,7 @@ from typing import (
     overload,
 )
 
-from typing_extensions import TypeVar, deprecated
+from typing_extensions import TypeVar, deprecated, override
 
 from xdsl.dialect_interfaces import DialectInterface
 from xdsl.traits import IsTerminator, NoTerminator, OpTrait, OpTraitInvT
@@ -134,6 +134,20 @@ class Attribute(ABC):
         Raise a VerifyException otherwise.
         """
         pass
+
+    def walk_immediate_sub_elements(self) -> Iterable[Attribute]:
+        """Return the immediate child attributes in traversal order."""
+        return ()
+
+    def walk(self) -> Iterator[Attribute]:
+        """
+        Yield this attribute and its descendants in pre-order.
+        Shared attributes are visited once per occurrence.
+        The child relation must be acyclic.
+        """
+        yield self
+        for child in self.walk_immediate_sub_elements():
+            yield from child.walk()
 
     def __str__(self) -> str:
         from xdsl.printer import Printer
@@ -281,6 +295,10 @@ class ParametrizedAttribute(Attribute):
                 for field, _ in self.get_irdl_definition().parameters
             ),
         )
+
+    @override
+    def walk_immediate_sub_elements(self) -> Iterable[Attribute]:
+        return self.parameters
 
     @classmethod
     def new(cls: type[Self], params: Sequence[Attribute]) -> Self:
