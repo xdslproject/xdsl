@@ -121,6 +121,18 @@ class ConvertMemRefToPtrOp(RewritePattern):
         )
 
 
+@dataclass
+class ConvertPtrToMemRefOp(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: ptr.FromPtrOp, rewriter: PatternRewriter, /):
+        rewriter.replace(
+            op,
+            UnrealizedConversionCastOp.get(
+                cast_operands_to_regs(rewriter, op), (op.res.type,)
+            ),
+        )
+
+
 class ConvertPtrToRiscvPass(ModulePass):
     name = "convert-ptr-to-riscv"
 
@@ -133,6 +145,7 @@ class ConvertPtrToRiscvPass(ModulePass):
                     ConvertStoreOp(),
                     ConvertLoadOp(),
                     ConvertMemRefToPtrOp(),
+                    ConvertPtrToMemRefOp(),
                 ],
             ),
         ).rewrite_module(op)

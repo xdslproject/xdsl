@@ -21,6 +21,11 @@ ptr_xdsl.store %v, %p : i32, !ptr_xdsl.ptr
 // CHECK-NEXT:  %r3_1 = builtin.unrealized_conversion_cast %r3 : !riscv.reg to i32
 // CHECK-NEXT:  "test.op"(%r3_1) : (i32) -> ()
 
+%m1 = ptr_xdsl.from_ptr %r0 : !ptr_xdsl.ptr -> memref<2xi32>
+"test.op"(%m1) : (memref<2xi32>) -> ()
+// CHECK-NEXT:  %m1 = builtin.unrealized_conversion_cast %r0 : !riscv.reg to memref<2xi32>
+// CHECK-NEXT:  "test.op"(%m1) : (memref<2xi32>) -> ()
+
 // -----
 
 %m2 = "test.op"() : () -> (memref<3x2xf128>)
