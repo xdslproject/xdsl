@@ -18,28 +18,17 @@ class ApplyRedundantOperands(RewritePattern):
 
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: stencil.ApplyOp, rewriter: PatternRewriter) -> None:
-        unique_operands = list[SSAValue]()
-        rbargs = list[int]()
-
+        first_args = dict[SSAValue, SSAValue]()
         found_duplicate: bool = False
 
-        for i, o in enumerate(op.args):
-            try:
-                ui = unique_operands.index(o)
-                rbargs.append(ui)
+        for operand, arg in zip(op.args, op.region.block.args):
+            first_arg = first_args.setdefault(operand, arg)
+            if first_arg is not arg:
+                rewriter.replace_all_uses_with(arg, first_arg)
                 found_duplicate = True
-            except ValueError:
-                unique_operands.append(o)
-                rbargs.append(i)
 
         if not found_duplicate:
             return
-
-        bbargs = op.region.block.args
-        for i, a in enumerate(bbargs):
-            if rbargs[i] == i:
-                continue
-            a.replace_all_uses_with(bbargs[rbargs[i]])
 
         cse(op.region.block, rewriter)
 

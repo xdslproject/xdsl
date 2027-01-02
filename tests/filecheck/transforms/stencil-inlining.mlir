@@ -473,3 +473,21 @@ func.func @other_block(%a: !stencil.field<[-2,10]xf64>, %b: !stencil.field<[-2,1
 // CHECK-NEXT:      }
 // CHECK-NEXT:      func.return
 // CHECK-NEXT:    }
+
+// -----
+
+func.func @dup_operand(%a: f64) -> !stencil.temp<[0,8]xf64> {
+  %p = stencil.apply(%x = %a : f64, %y = %a : f64) -> (!stencil.temp<[0,8]xf64>) {
+    %s = arith.addf %x, %y : f64
+    stencil.return %s : f64
+  }
+  func.return %p : !stencil.temp<[0,8]xf64>
+}
+
+// CHECK:         func.func @dup_operand(%a: f64) -> !stencil.temp<[0,8]xf64> {
+// CHECK-NEXT:      %p = stencil.apply(%x = %a : f64) -> (!stencil.temp<[0,8]xf64>) {
+// CHECK-NEXT:        %s = arith.addf %x, %x : f64
+// CHECK-NEXT:        stencil.return %s : f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      func.return %p : !stencil.temp<[0,8]xf64>
+// CHECK-NEXT:    }

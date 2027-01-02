@@ -25,6 +25,24 @@ func.func @dup_operand(%f: !stencil.field<[0,64]xf64>, %of1: !stencil.field<[0,6
 
 // -----
 
+func.func @dup_operands(%a: f64, %b: f64) -> !stencil.temp<[0,64]xf64> {
+    %o = stencil.apply(%a1 = %a : f64, %a2 = %a : f64, %b1 = %b : f64, %b2 = %b : f64) -> (!stencil.temp<[0,64]xf64>) {
+        %0 = "test.op"(%a1, %a2, %b1, %b2) : (f64, f64, f64, f64) -> f64
+        stencil.return %0 : f64
+    }
+    func.return %o : !stencil.temp<[0,64]xf64>
+}
+
+// CHECK:         func.func @dup_operands(%a: f64, %b: f64) -> !stencil.temp<[0,64]xf64> {
+// CHECK-NEXT:      %o = stencil.apply(%a1 = %a : f64, %b1 = %b : f64) -> (!stencil.temp<[0,64]xf64>) {
+// CHECK-NEXT:        %0 = "test.op"(%a1, %a1, %b1, %b1) : (f64, f64, f64, f64) -> f64
+// CHECK-NEXT:        stencil.return %0 : f64
+// CHECK-NEXT:      }
+// CHECK-NEXT:      func.return %o : !stencil.temp<[0,64]xf64>
+// CHECK-NEXT:    }
+
+// -----
+
 func.func @unused_res(%f1: !stencil.field<[0,64]xf64>, %f2: !stencil.field<[0,64]xf64>, %of: !stencil.field<[0,64]xf64>){
     %t1 = stencil.load %f1 : !stencil.field<[0,64]xf64> -> !stencil.temp<?xf64>
     %t2 = stencil.load %f2 : !stencil.field<[0,64]xf64> -> !stencil.temp<?xf64>
