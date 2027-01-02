@@ -17,9 +17,21 @@
   },
   "rangeStrategy": "replace",
   "lockFileMaintenance": {
-    "enabled": true
+    "enabled": true,
+    "schedule": [
+      "* * 1-7 * 1"
+    ],
+    "additionalBranchPrefix": "{{manager}}-",
+    "commitMessageTopic": "for {{manager}}"
   },
   "packageRules": [
+    {
+      "description": "Prioritize monthly lock file maintenance over weekly dependency updates",
+      "matchUpdateTypes": [
+        "lockFileMaintenance"
+      ],
+      "prPriority": 1
+    },
     {
       "description": "Only major and minor updates for pre-commit hooks",
       "matchManagers": [
