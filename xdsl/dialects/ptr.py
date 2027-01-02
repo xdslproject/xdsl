@@ -10,19 +10,30 @@ Current deviations:
  2. There is no ptr.to_ptr operation currently proposed, but there is a memref.to_ptr.
  We do this so that we can feed the results of convert-memref-to-ptr pass without any
  conflict.
+ 3. The alloc, dealloc, global and get_global operations don't exist upstream. They are
+ what the memref operations with the same names lower to, so that each backend only has
+ to lower the pointer version.
 """
 
 from xdsl.dialects.builtin import (
+    I64,
+    DenseIntOrFPElementsAttr,
+    FlatSymbolRefAttrConstr,
     IndexType,
+    IntegerAttr,
     IntegerType,
     MemRefElementTypeInterface,
     MemRefType,
+    StringAttr,
+    SymbolNameConstraint,
+    SymbolRefAttr,
     UnitAttr,
 )
 from xdsl.ir import Attribute, Dialect, ParametrizedAttribute, SSAValue, TypeAttribute
 from xdsl.irdl import (
     AnyAttr,
     IRDLOperation,
+    ParsePropInAttrDict,
     irdl_attr_definition,
     irdl_op_definition,
     operand_def,
@@ -32,7 +43,13 @@ from xdsl.irdl import (
     traits_def,
 )
 from xdsl.pattern_rewriter import RewritePattern
-from xdsl.traits import HasCanonicalizationPatternsTrait, Pure
+from xdsl.traits import (
+    HasCanonicalizationPatternsTrait,
+    MemoryAllocEffect,
+    MemoryFreeEffect,
+    Pure,
+    SymbolOpInterface,
+)
 
 
 @irdl_attr_definition
@@ -192,6 +209,106 @@ class FromPtrOp(IRDLOperation):
         super().__init__(operands=(source,), result_types=(result_type,))
 
 
+@irdl_op_definition
+class AllocOp(IRDLOperation):
+    """
+    Allocates `size` bytes and returns a pointer to the start of the allocation.
+    """
+
+    name = "ptr_xdsl.alloc"
+
+    size = operand_def(IndexType)
+    res = result_def(PtrType)
+
+    assembly_format = "$size attr-dict `:` type($size) `->` type($res)"
+
+    traits = traits_def(MemoryAllocEffect())
+
+    def __init__(self, size: SSAValue):
+        super().__init__(operands=(size,), result_types=(PtrType(),))
+
+
+@irdl_op_definition
+class DeallocOp(IRDLOperation):
+    """
+    Frees memory that was allocated by `ptr_xdsl.alloc`.
+    """
+
+    name = "ptr_xdsl.dealloc"
+
+    addr = operand_def(PtrType)
+
+    assembly_format = "$addr attr-dict `:` type($addr)"
+
+    traits = traits_def(MemoryFreeEffect())
+
+    def __init__(self, addr: SSAValue):
+        super().__init__(operands=(addr,))
+
+
+@irdl_op_definition
+class GlobalOp(IRDLOperation):
+    """
+    Declares a global holding the elements of `initial_value` in row-major order.
+    """
+
+    name = "ptr_xdsl.global"
+
+    sym_name = prop_def(SymbolNameConstraint())
+    sym_visibility = opt_prop_def(StringAttr)
+    initial_value = prop_def(DenseIntOrFPElementsAttr)
+    constant = opt_prop_def(UnitAttr)
+    alignment = opt_prop_def(IntegerAttr[I64])
+
+    irdl_options = (ParsePropInAttrDict(),)
+
+    assembly_format = "(`constant` $constant^)? $sym_name `=` $initial_value attr-dict"
+
+    traits = traits_def(SymbolOpInterface())
+
+    def __init__(
+        self,
+        sym_name: str | StringAttr,
+        initial_value: DenseIntOrFPElementsAttr,
+        *,
+        sym_visibility: StringAttr | None = None,
+        constant: UnitAttr | None = None,
+        alignment: IntegerAttr[I64] | None = None,
+    ):
+        if isinstance(sym_name, str):
+            sym_name = StringAttr(sym_name)
+        super().__init__(
+            properties={
+                "sym_name": sym_name,
+                "sym_visibility": sym_visibility,
+                "initial_value": initial_value,
+                "constant": constant,
+                "alignment": alignment,
+            }
+        )
+
+
+@irdl_op_definition
+class GetGlobalOp(IRDLOperation):
+    """
+    Returns a pointer to the first element of a global.
+    """
+
+    name = "ptr_xdsl.get_global"
+
+    name_ = prop_def(FlatSymbolRefAttrConstr, prop_name="name")
+    res = result_def(PtrType)
+
+    assembly_format = "$name attr-dict `:` type($res)"
+
+    traits = traits_def(Pure())
+
+    def __init__(self, name: str | SymbolRefAttr):
+        if isinstance(name, str):
+            name = SymbolRefAttr(name)
+        super().__init__(properties={"name": name}, result_types=(PtrType(),))
+
+
 Ptr = Dialect(
     "ptr_xdsl",
     [
@@ -201,6 +318,10 @@ Ptr = Dialect(
         LoadOp,
         ToPtrOp,
         FromPtrOp,
+        AllocOp,
+        DeallocOp,
+        GlobalOp,
+        GetGlobalOp,
     ],
     [
         PtrType,

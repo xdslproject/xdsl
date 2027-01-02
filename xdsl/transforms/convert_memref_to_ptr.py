@@ -19,6 +19,7 @@ to the relevant pointer arithmetic to encode the new inner buffer offset, when p
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from math import prod
 from typing import cast
 
 from xdsl.builder import Builder
@@ -294,6 +295,81 @@ class ConvertSubviewPattern(RewritePattern):
 
 
 @dataclass
+class ConvertAllocPattern(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: memref.AllocOp, rewriter: PatternRewriter, /):
+        memref_type = op.memref.type
+        assert isa(memref_type, MemRefType)
+        if not isinstance(memref_type.layout, builtin.NoneAttr):
+            raise DiagnosticException(
+                f"Lowering memref.alloc with layout {memref_type.layout} is not yet "
+                "implemented"
+            )
+
+        shape = memref_type.get_shape()
+        static_size = prod(dim for dim in shape if dim != builtin.DYNAMIC_INDEX)
+        num_elements = rewriter.insert(
+            arith.ConstantOp.from_int_and_width(static_size, _index_type)
+        ).result
+        num_elements.name_hint = "num_elements"
+        for dynamic_size in op.dynamic_sizes:
+            num_elements = rewriter.insert(
+                arith.MuliOp(num_elements, dynamic_size)
+            ).result
+            num_elements.name_hint = "num_elements"
+
+        size = build_bytes_offset(num_elements, memref_type.element_type, rewriter)
+        size.name_hint = "alloc_size"
+        pointer = rewriter.insert(ptr.AllocOp(size)).res
+        pointer.name_hint = op.memref.name_hint
+        rewriter.replace(op, ptr.FromPtrOp(pointer, memref_type))
+
+
+@dataclass
+class ConvertDeallocPattern(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: memref.DeallocOp, rewriter: PatternRewriter, /):
+        if not isinstance(op.memref.type, MemRefType):
+            raise DiagnosticException(
+                "Lowering memref.dealloc of an unranked memref is not yet implemented"
+            )
+        pointer = rewriter.insert(ptr.ToPtrOp(op.memref)).res
+        pointer.name_hint = op.memref.name_hint
+        rewriter.replace(op, ptr.DeallocOp(pointer))
+
+
+@dataclass
+class ConvertGlobalPattern(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: memref.GlobalOp, rewriter: PatternRewriter, /):
+        if not isinstance(op.initial_value, builtin.DenseIntOrFPElementsAttr):
+            raise DiagnosticException(
+                f"Unsupported memref.global initial value: {op.initial_value}"
+            )
+        rewriter.replace(
+            op,
+            ptr.GlobalOp(
+                op.sym_name,
+                op.initial_value,
+                sym_visibility=op.sym_visibility,
+                constant=op.constant,
+                alignment=op.alignment,
+            ),
+        )
+
+
+@dataclass
+class ConvertGetGlobalPattern(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: memref.GetGlobalOp, rewriter: PatternRewriter, /):
+        memref_type = op.memref.type
+        assert isa(memref_type, MemRefType)
+        pointer = rewriter.insert(ptr.GetGlobalOp(op.name_)).res
+        pointer.name_hint = op.memref.name_hint
+        rewriter.replace(op, ptr.FromPtrOp(pointer, memref_type))
+
+
+@dataclass
 class LowerMemRefFuncOpPattern(RewritePattern):
     """
     Rewrites function arguments of MemRefType to PtrType.
@@ -461,6 +537,10 @@ class ConvertMemRefToPtrPass(ModulePass):
                     ConvertSubviewPattern(),
                     ConvertCastOp(),
                     ConvertReinterpretCastOp(),
+                    ConvertAllocPattern(),
+                    ConvertDeallocPattern(),
+                    ConvertGlobalPattern(),
+                    ConvertGetGlobalPattern(),
                 ]
             )
         ).rewrite_module(op)

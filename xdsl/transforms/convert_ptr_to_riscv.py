@@ -5,15 +5,19 @@ from xdsl.backend.riscv.lowering.utils import (
     cast_operands_to_regs,
     register_type_for_type,
 )
+from xdsl.builder import ImplicitBuilder
 from xdsl.context import Context
-from xdsl.dialects import ptr, riscv, rv32
+from xdsl.dialects import ptr, riscv, riscv_func, rv32
 from xdsl.dialects.builtin import (
     AnyFloat,
+    DenseArrayBase,
     Float32Type,
     Float64Type,
     ModuleOp,
     UnrealizedConversionCastOp,
+    i32,
 )
+from xdsl.ir import Region
 from xdsl.passes import ModulePass
 from xdsl.pattern_rewriter import (
     GreedyRewritePatternApplier,
@@ -24,6 +28,7 @@ from xdsl.pattern_rewriter import (
     attr_type_rewrite_pattern,
     op_type_rewrite_pattern,
 )
+from xdsl.traits import SymbolTable
 from xdsl.utils.exceptions import DiagnosticException
 
 
@@ -133,10 +138,72 @@ class ConvertPtrToMemRefOp(RewritePattern):
         )
 
 
+@dataclass
+class ConvertAllocOp(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: ptr.AllocOp, rewriter: PatternRewriter, /):
+        (size,) = cast_operands_to_regs(rewriter, op)
+        a0 = riscv.registers.Registers.A0
+        rewriter.replace(
+            op,
+            (
+                size_op := riscv.ops.MVOp(size, rd=a0),
+                call := riscv_func.CallOp("malloc", (size_op.rd,), (a0,)),
+                riscv.ops.MVOp(
+                    call.ress[0], rd=riscv.registers.Registers.UNALLOCATED_INT
+                ),
+            ),
+        )
+
+
+@dataclass
+class ConvertDeallocOp(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: ptr.DeallocOp, rewriter: PatternRewriter, /):
+        (addr,) = cast_operands_to_regs(rewriter, op)
+        rewriter.replace(
+            op,
+            (
+                addr_op := riscv.ops.MVOp(addr, rd=riscv.registers.Registers.A0),
+                riscv_func.CallOp("free", (addr_op.rd,), ()),
+            ),
+        )
+
+
+@dataclass
+class ConvertGlobalOp(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: ptr.GlobalOp, rewriter: PatternRewriter, /):
+        data = op.initial_value.data
+        if len(data.data) % 4:
+            raise DiagnosticException(
+                "Lowering ptr_xdsl.global with a size that is not a multiple of 4 "
+                "bytes is not yet implemented"
+            )
+
+        words = DenseArrayBase(i32, data).iter_values()
+        section = riscv.ops.AssemblySectionOp(".data")
+        with ImplicitBuilder(section.data):
+            riscv.ops.LabelOp(op.sym_name)
+            riscv.ops.DirectiveOp(".word", ",".join(hex(word) for word in words))
+
+        rewriter.replace(op, section)
+
+
+@dataclass
+class ConvertGetGlobalOp(RewritePattern):
+    @op_type_rewrite_pattern
+    def match_and_rewrite(self, op: ptr.GetGlobalOp, rewriter: PatternRewriter, /):
+        rewriter.replace(op, rv32.LiOp(op.name_.string_value()))
+
+
 class ConvertPtrToRiscvPass(ModulePass):
     name = "convert-ptr-to-riscv"
 
     def apply(self, ctx: Context, op: ModuleOp) -> None:
+        contains_alloc = any(isinstance(o, ptr.AllocOp) for o in op.walk())
+        contains_dealloc = any(isinstance(o, ptr.DeallocOp) for o in op.walk())
+
         PatternRewriteWalker(
             GreedyRewritePatternApplier(
                 [
@@ -146,6 +213,24 @@ class ConvertPtrToRiscvPass(ModulePass):
                     ConvertLoadOp(),
                     ConvertMemRefToPtrOp(),
                     ConvertPtrToMemRefOp(),
+                    ConvertAllocOp(),
+                    ConvertDeallocOp(),
+                    ConvertGlobalOp(),
+                    ConvertGetGlobalOp(),
                 ],
             ),
         ).rewrite_module(op)
+
+        a0 = riscv.registers.Registers.A0
+        if contains_alloc:
+            SymbolTable.insert_or_update(
+                op,
+                riscv_func.FuncOp(
+                    "malloc", Region(), ((a0,), (a0,)), visibility="private"
+                ),
+            )
+        if contains_dealloc:
+            SymbolTable.insert_or_update(
+                op,
+                riscv_func.FuncOp("free", Region(), ((a0,), ()), visibility="private"),
+            )

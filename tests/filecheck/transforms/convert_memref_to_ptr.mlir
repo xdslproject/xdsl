@@ -315,3 +315,59 @@ memref.store %fv3, %mstr_3[%idx1_3, %idx2_3] {"nontemporal" = false} : memref<4x
 memref.store %fv, %mstr[%idx] {"nontemporal" = false} : memref<2xf64, affine_map<(d0) -> (d0 * 10)>>
 
 // CHECK: Unsupported layout type affine_map<(d0) -> ((d0 * 10))>
+
+// -----
+
+%n = "test.op"() : () -> index
+
+%static = memref.alloc() : memref<2x3xf64>
+"test.op"(%static) : (memref<2x3xf64>) -> ()
+// CHECK:       %n = "test.op"() : () -> index
+// CHECK-NEXT:  %num_elements = arith.constant 6 : index
+// CHECK-NEXT:  %bytes_per_element = ptr_xdsl.type_offset f64 : index
+// CHECK-NEXT:  %alloc_size = arith.muli %num_elements, %bytes_per_element : index
+// CHECK-NEXT:  %static = ptr_xdsl.alloc %alloc_size : index -> !ptr_xdsl.ptr
+// CHECK-NEXT:  %static_1 = ptr_xdsl.from_ptr %static : !ptr_xdsl.ptr -> memref<2x3xf64>
+// CHECK-NEXT:  "test.op"(%static_1) : (memref<2x3xf64>) -> ()
+
+%dynamic = memref.alloc(%n) : memref<?x4xi32>
+"test.op"(%dynamic) : (memref<?x4xi32>) -> ()
+// CHECK-NEXT:  %num_elements_1 = arith.constant 4 : index
+// CHECK-NEXT:  %num_elements_2 = arith.muli %num_elements_1, %n : index
+// CHECK-NEXT:  %bytes_per_element_1 = ptr_xdsl.type_offset i32 : index
+// CHECK-NEXT:  %alloc_size_1 = arith.muli %num_elements_2, %bytes_per_element_1 : index
+// CHECK-NEXT:  %dynamic = ptr_xdsl.alloc %alloc_size_1 : index -> !ptr_xdsl.ptr
+// CHECK-NEXT:  %dynamic_1 = ptr_xdsl.from_ptr %dynamic : !ptr_xdsl.ptr -> memref<?x4xi32>
+// CHECK-NEXT:  "test.op"(%dynamic_1) : (memref<?x4xi32>) -> ()
+
+memref.dealloc %static : memref<2x3xf64>
+// CHECK-NEXT:  %static_2 = ptr_xdsl.to_ptr %static_1 : memref<2x3xf64> -> !ptr_xdsl.ptr
+// CHECK-NEXT:  ptr_xdsl.dealloc %static_2 : !ptr_xdsl.ptr
+
+"memref.global"() <{"sym_name" = "global", "sym_visibility" = "private", constant, "type" = memref<2xf64>, "initial_value" = dense<[1, 2]> : tensor<2xf64>, alignment = 64 : i64}> : () -> ()
+// CHECK-NEXT:  ptr_xdsl.global constant @global = dense<[1.000000e+00, 2.000000e+00]> : tensor<2xf64> {sym_visibility = "private", alignment = 64 : i64}
+
+%global = memref.get_global @global : memref<2xf64>
+"test.op"(%global) : (memref<2xf64>) -> ()
+// CHECK-NEXT:  %global = ptr_xdsl.get_global @global : !ptr_xdsl.ptr
+// CHECK-NEXT:  %global_1 = ptr_xdsl.from_ptr %global : !ptr_xdsl.ptr -> memref<2xf64>
+// CHECK-NEXT:  "test.op"(%global_1) : (memref<2xf64>) -> ()
+
+// -----
+
+%strided = memref.alloc() : memref<2x3xf64, strided<[4, 1]>>
+
+// CHECK: Lowering memref.alloc with layout strided<[4, 1]> is not yet implemented
+
+// -----
+
+"memref.global"() <{"sym_name" = "uninitialized", "sym_visibility" = "public", "type" = memref<2xf64>, "initial_value"}> : () -> ()
+
+// CHECK: Unsupported memref.global initial value: unit
+
+// -----
+
+%unranked = "test.op"() : () -> memref<*xf64>
+memref.dealloc %unranked : memref<*xf64>
+
+// CHECK: Lowering memref.dealloc of an unranked memref is not yet implemented
