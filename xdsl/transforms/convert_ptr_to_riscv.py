@@ -3,6 +3,8 @@ from typing import cast
 
 from xdsl.backend.riscv.lowering.utils import (
     cast_operands_to_regs,
+    int_load_op_for_type,
+    int_store_op_for_type,
     register_type_for_type,
 )
 from xdsl.context import Context
@@ -50,7 +52,7 @@ class ConvertStoreOp(RewritePattern):
 
         match value.type:
             case riscv.registers.IntRegisterType():
-                new_op = riscv.ops.SwOp(
+                new_op = int_store_op_for_type(op.value.type)(
                     addr, value, 0, comment="store int value to pointer"
                 )
             case riscv.registers.FloatRegisterType():
@@ -90,7 +92,9 @@ class ConvertLoadOp(RewritePattern):
         result_register_type = register_type_for_type(op.res.type)
 
         if issubclass(result_register_type, riscv.registers.IntRegisterType):
-            lw_op = riscv.ops.LwOp(addr, 0, comment="load word from pointer")
+            load_op = int_load_op_for_type(op.res.type)
+            kind = "word" if load_op is riscv.ops.LwOp else "int value"
+            lw_op = load_op(addr, 0, comment=f"load {kind} from pointer")
         else:
             float_type = cast(AnyFloat, op.res.type)
             match float_type:

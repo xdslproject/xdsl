@@ -24,6 +24,38 @@ def register_type_for_type(
     return riscv.registers.IntRegisterType
 
 
+def int_store_op_for_type(
+    attr: Attribute,
+) -> type[riscv.ops.SbOp] | type[riscv.ops.ShOp] | type[riscv.ops.SwOp]:
+    """
+    Returns the operation storing an integer register to an element of the given type,
+    without writing past the end of the element.
+    """
+    match attr.size if isinstance(attr, builtin.IntegerType) else None:
+        case 1:
+            return riscv.ops.SbOp
+        case 2:
+            return riscv.ops.ShOp
+        case _:
+            return riscv.ops.SwOp
+
+
+def int_load_op_for_type(
+    attr: Attribute,
+) -> type[riscv.ops.LbOp] | type[riscv.ops.LhOp] | type[riscv.ops.LwOp]:
+    """
+    Returns the operation loading an element of the given type to an integer register.
+    Narrow integers are sign-extended, like the constants loaded by `li`.
+    """
+    match attr.size if isinstance(attr, builtin.IntegerType) else None:
+        case 1:
+            return riscv.ops.LbOp
+        case 2:
+            return riscv.ops.LhOp
+        case _:
+            return riscv.ops.LwOp
+
+
 def move_ops_for_value(
     value: SSAValue, value_type: Attribute, rd: riscv.registers.RISCVRegisterType
 ) -> tuple[Operation, SSAValue]:

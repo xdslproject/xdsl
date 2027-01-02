@@ -25,6 +25,19 @@ ptr_xdsl.store %v, %p : i32, !ptr_xdsl.ptr
 "test.op"(%m1) : (memref<2xi32>) -> ()
 // CHECK-NEXT:  %m1 = builtin.unrealized_conversion_cast %r0 : !riscv.reg to memref<2xi32>
 // CHECK-NEXT:  "test.op"(%m1) : (memref<2xi32>) -> ()
+%v_i8 = "test.op"() : () -> i8
+ptr_xdsl.store %v_i8, %p : i8, !ptr_xdsl.ptr
+%r_i8 = ptr_xdsl.load %p : !ptr_xdsl.ptr -> i8
+"test.op"(%r_i8) : (i8) -> ()
+// CHECK:       riscv.sb %p, %v_i8_1, 0 {comment = "store int value to pointer"} : (!riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:  %r_i8 = riscv.lb %p, 0 {comment = "load int value from pointer"} : (!riscv.reg) -> !riscv.reg
+
+%v_i16 = "test.op"() : () -> i16
+ptr_xdsl.store %v_i16, %p : i16, !ptr_xdsl.ptr
+%r_i16 = ptr_xdsl.load %p : !ptr_xdsl.ptr -> i16
+"test.op"(%r_i16) : (i16) -> ()
+// CHECK:       riscv.sh %p, %v_i16_1, 0 {comment = "store int value to pointer"} : (!riscv.reg, !riscv.reg) -> ()
+// CHECK-NEXT:  %r_i16 = riscv.lh %p, 0 {comment = "load int value from pointer"} : (!riscv.reg) -> !riscv.reg
 
 // -----
 
