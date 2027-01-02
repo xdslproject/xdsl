@@ -22,10 +22,10 @@ builtin.module {
     %17 = py.build_tuple(%3, %2, %16)
     %18 = "test.op"() : () -> !py.object<"int">
     %19, %20 = py.unpack %2 : !py.object, !py.object
-    py.func @one(%x : !py.object<"int">) -> !py.object<"int"> {
+    py.func @one(%x : !py.object<"int"> {name = "x"}) -> !py.object<"int"> {
         py.return %x : !py.object<"int">
     }
-    py.func @mixed(%x: !py.object, %x_2: !py.object {name = "x_2"}, %arg: !py.object {name = "y"}) -> !py.object {
+    py.func @mixed(%x: !py.object {name = "x"}, %x_2: !py.object {name = "x_2"}, %arg: !py.object {name = "y"}) -> !py.object {
         py.return %x_2 : !py.object
     }
     py.func @zero() -> !py.object {

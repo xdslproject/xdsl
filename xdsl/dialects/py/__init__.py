@@ -56,7 +56,7 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import AttrParser, Parser
-from xdsl.printer import Printer, SSANameState
+from xdsl.printer import Printer
 from xdsl.traits import HasParent, IsolatedFromAbove, IsTerminator, Pure
 from xdsl.utils.exceptions import VerifyException
 from xdsl.utils.str_enum import StrEnum
@@ -402,15 +402,15 @@ class PyFuncOp(PyOperation):
 
     The name is printed like a symbol, but is not resolved through a symbol table,
     like a `py.call` callee. The annotations are kept on the types of the arguments
-    and result. Each argument can specify its Python name inline, as in
-    `%arg: !py.object {name = "x"}`. Omitted names default to the SSA names.
+    and result. Each argument specifies its Python name inline, as in
+    `%arg: !py.object {name = "x"}`.
     """
 
     name = "py.func"
     func_name = prop_def(SymbolNameConstraint())
     function_type = prop_def(FunctionType)
-    arg_names = opt_prop_def(ArrayAttr[StringAttr])
-    """Python parameter names, inferred from named block arguments if omitted."""
+    arg_names = prop_def(ArrayAttr[StringAttr])
+    """Original Python parameter names in signature order."""
     body = region_def("single_block")
 
     traits = traits_def(IsolatedFromAbove())
@@ -421,10 +421,8 @@ class PyFuncOp(PyOperation):
         function_type: FunctionType,
         body: Region,
         *,
-        arg_names: ArrayAttr[StringAttr] | None = None,
+        arg_names: ArrayAttr[StringAttr],
     ):
-        if arg_names is None:
-            arg_names = self._infer_arg_names(body)
         super().__init__(
             properties={
                 "func_name": StringAttr.get(name),
@@ -433,28 +431,6 @@ class PyFuncOp(PyOperation):
             },
             regions=[body],
         )
-
-    @staticmethod
-    def _infer_arg_names(
-        body: Region, arg_attrs: ArrayAttr[DictionaryAttr] | None = None
-    ) -> ArrayAttr[StringAttr] | None:
-        """Fill in missing Python names from the block arguments' SSA spellings."""
-        if (block := body.first_block) is None:
-            return None
-        names: list[StringAttr] = []
-        ssa_names = SSANameState()
-        for i, arg in enumerate(block.args):
-            spelling = ssa_names.get_ssa_value_name_spelling(arg)
-            attrs = arg_attrs[i].data if arg_attrs is not None else None
-            if not attrs and arg.name_hint:
-                names.append(StringAttr(spelling))
-            elif attrs is None:
-                return None
-            elif len(attrs) == 1 and isinstance(name := attrs.get("name"), StringAttr):
-                names.append(name)
-            else:
-                raise ValueError(f'Expected {{name = "..."}} on py.func argument {i}')
-        return ArrayAttr(names)
 
     @classmethod
     def parse(cls, parser: Parser) -> "PyFuncOp":
@@ -469,15 +445,22 @@ class PyFuncOp(PyOperation):
             parser.raise_error(
                 "py.func does not take result attributes", pos, parser.pos
             )
-        try:
-            arg_names = cls._infer_arg_names(body, arg_attrs)
-        except ValueError as error:
-            parser.raise_error(str(error), pos, parser.pos)
+        arg_names: list[StringAttr] = []
+        for i in range(len(inputs)):
+            attrs = arg_attrs[i] if arg_attrs is not None else DictionaryAttr({})
+            arg_name = attrs.data.get("name")
+            if len(attrs.data) != 1 or not isinstance(arg_name, StringAttr):
+                parser.raise_error(
+                    f'Expected {{name = "..."}} on py.func argument {i}',
+                    pos,
+                    parser.pos,
+                )
+            arg_names.append(arg_name)
         return cls.build(
             properties={
                 "func_name": StringAttr(name),
                 "function_type": FunctionType.from_lists(inputs, outputs),
-                "arg_names": arg_names,
+                "arg_names": ArrayAttr(arg_names),
             },
             attributes=extra_attrs.data if extra_attrs is not None else None,
             regions=[body],
@@ -492,9 +475,7 @@ class PyFuncOp(PyOperation):
             self.attributes,
             arg_attrs=ArrayAttr(
                 DictionaryAttr({"name": name}) for name in self.arg_names
-            )
-            if self.arg_names is not None
-            else None,
+            ),
             reserved_attr_names=("func_name", "function_type", "arg_names"),
         )
 
@@ -505,11 +486,10 @@ class PyFuncOp(PyOperation):
             raise VerifyException(f"Expected a single result type, got {len(outputs)}")
         if not all(isinstance(t, PyObjectType) for t in (*inputs, *outputs)):
             raise VerifyException("Expected a function type of !py.object types")
-        if self.arg_names is not None:
-            if len(self.arg_names) != len(inputs):
-                raise VerifyException("Expected one Python name per function argument")
-            if len(set(self.arg_names)) != len(inputs):
-                raise VerifyException("Expected unique Python argument names")
+        if len(self.arg_names) != len(inputs):
+            raise VerifyException("Expected one Python name per function argument")
+        if len(set(self.arg_names)) != len(inputs):
+            raise VerifyException("Expected unique Python argument names")
         if tuple(arg.type for arg in self.body.block.args) != inputs:
             raise VerifyException(
                 "Expected the block arguments to match the function type inputs"

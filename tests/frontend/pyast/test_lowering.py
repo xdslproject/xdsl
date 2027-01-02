@@ -79,7 +79,7 @@ def lower(program: str) -> str:
 
 def test_lower_function():
     program = """
-    py.func @f(%a : !py.object<"int">, %b : !py.object<"int">) -> !py.object<"int"> {
+    py.func @f(%a : !py.object<"int"> {name = "a"}, %b : !py.object<"int"> {name = "b"}) -> !py.object<"int"> {
       symref.declare "a"
       symref.update @a = %a : !py.object<"int">
       symref.declare "b"
@@ -121,7 +121,7 @@ builtin.module {
 
 def test_lower_calls_without_one_result():
     program = """
-    py.func @f(%x : !py.object<"int">) -> !py.object<"None"> {
+    py.func @f(%x : !py.object<"int"> {name = "x"}) -> !py.object<"None"> {
       symref.declare "x"
       symref.update @x = %x : !py.object<"int">
       %0 = symref.fetch @x : !py.object
@@ -152,7 +152,7 @@ builtin.module {
 
 def test_lower_tuple_arguments():
     program = """
-    py.func @f(%x : !py.object<"int">) -> !py.object<"int"> {
+    py.func @f(%x : !py.object<"int"> {name = "x"}) -> !py.object<"int"> {
       %0 = py.cast %x : !py.object<"int"> to !py.object
       %1 = py.build_tuple(%0, %0)
       %2 = py.call "total"(%1)
@@ -180,7 +180,7 @@ builtin.module {
 def lower_body(body: str) -> str:
     """Lower `body` in a function `f(x: int) -> int`, where `%x` is `x`."""
     return lower(f"""
-    py.func @f(%arg : !py.object<"int">) -> !py.object<"int"> {{
+    py.func @f(%arg : !py.object<"int"> {{name = "x"}}) -> !py.object<"int"> {{
       symref.declare "x"
       symref.update @x = %arg : !py.object<"int">
       %x = symref.fetch @x : !py.object
@@ -221,7 +221,7 @@ def test_unsupported_argument_annotation(location: str, position: str):
     module = Parser(
         ctx,
         f"""
-        py.func @f(%x : !py.object<"float"> {location}) -> !py.object<"None"> {{
+        py.func @f(%x : !py.object<"float"> {{name = "x"}} {location}) -> !py.object<"None"> {{
           %none = py.const None
           %result = py.cast %none : !py.object to !py.object<"None">
           py.return %result : !py.object<"None">

@@ -1,10 +1,8 @@
 import pytest
 
 import xdsl.dialects.py as py
-from xdsl.context import Context
-from xdsl.dialects.builtin import ArrayAttr, Builtin, FunctionType, StringAttr
+from xdsl.dialects.builtin import ArrayAttr, FunctionType, StringAttr
 from xdsl.ir import Block, Region
-from xdsl.parser import Parser
 
 
 def test_custom_inits():
@@ -65,39 +63,6 @@ def test_func_init():
     assert func.properties["arg_names"] == func.arg_names
     assert "arg_names" not in func.attributes
     assert func.body.block.args[0].type == int_type
-
-
-def test_func_arg_names_from_ssa():
-    ctx = Context()
-    ctx.load_dialect(Builtin)
-    ctx.load_dialect(py.Py)
-    func = Parser(
-        ctx,
-        """
-        py.func @f(%x: !py.object, %x_1: !py.object) -> !py.object {
-          py.return %x_1 : !py.object
-        }
-        """,
-    ).parse_operation()
-    assert isinstance(func, py.PyFuncOp)
-    func.verify()
-    func.body.block.args[0].name_hint = "renamed"
-    assert func.arg_names == ArrayAttr([StringAttr("x"), StringAttr("x_1")])
-    assert func.properties["arg_names"] == func.arg_names
-    assert "arg_names" not in func.attributes
-
-
-@pytest.mark.parametrize(
-    ("hint", "expected"), [("x", ArrayAttr([StringAttr("x")])), ("", None)]
-)
-def test_func_init_infers_arg_names(hint: str, expected: ArrayAttr[StringAttr] | None):
-    typ = py.PyObjectType()
-    body = Region(Block(arg_types=[typ]))
-    body.block.args[0].name_hint = hint
-    body.block.add_op(py.PyReturnOp(body.block.args[0]))
-    func = py.PyFuncOp("f", FunctionType.from_lists([typ], [typ]), body)
-    func.verify()
-    assert func.arg_names == expected
 
 
 def test_cast_fold():
