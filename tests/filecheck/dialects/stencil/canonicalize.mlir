@@ -25,24 +25,18 @@ func.func @dup_operand(%f: !stencil.field<[0,64]xf64>, %of1: !stencil.field<[0,6
 
 // -----
 
-func.func @dup_operands(%a: !stencil.temp<[0,64]xf64>, %b: !stencil.temp<[0,64]xf64>) -> !stencil.temp<[0,64]xf64> {
-    %o = stencil.apply(%a1 = %a : !stencil.temp<[0,64]xf64>, %a2 = %a : !stencil.temp<[0,64]xf64>, %b1 = %b : !stencil.temp<[0,64]xf64>, %b2 = %b : !stencil.temp<[0,64]xf64>) -> (!stencil.temp<[0,64]xf64>) {
-        %0 = stencil.access %a1[0] : !stencil.temp<[0,64]xf64>
-        %1 = stencil.access %a2[0] : !stencil.temp<[0,64]xf64>
-        %2 = stencil.access %b1[0] : !stencil.temp<[0,64]xf64>
-        %3 = stencil.access %b2[0] : !stencil.temp<[0,64]xf64>
-        %4 = "test.op"(%0, %1, %2, %3) : (f64, f64, f64, f64) -> f64
-        stencil.return %4 : f64
+func.func @dup_operands(%a: f64, %b: f64) -> !stencil.temp<[0,64]xf64> {
+    %o = stencil.apply(%a1 = %a : f64, %a2 = %a : f64, %b1 = %b : f64, %b2 = %b : f64) -> (!stencil.temp<[0,64]xf64>) {
+        %0 = "test.op"(%a1, %a2, %b1, %b2) : (f64, f64, f64, f64) -> f64
+        stencil.return %0 : f64
     }
     func.return %o : !stencil.temp<[0,64]xf64>
 }
 
-// CHECK:         func.func @dup_operands(%a: !stencil.temp<[0,64]xf64>, %b: !stencil.temp<[0,64]xf64>) -> !stencil.temp<[0,64]xf64> {
-// CHECK-NEXT:      %o = stencil.apply(%a1 = %a : !stencil.temp<[0,64]xf64>, %b1 = %b : !stencil.temp<[0,64]xf64>) -> (!stencil.temp<[0,64]xf64>) {
-// CHECK-NEXT:        %0 = stencil.access %a1[0] : !stencil.temp<[0,64]xf64>
-// CHECK-NEXT:        %1 = stencil.access %b1[0] : !stencil.temp<[0,64]xf64>
-// CHECK-NEXT:        %2 = "test.op"(%0, %0, %1, %1) : (f64, f64, f64, f64) -> f64
-// CHECK-NEXT:        stencil.return %2 : f64
+// CHECK:         func.func @dup_operands(%a: f64, %b: f64) -> !stencil.temp<[0,64]xf64> {
+// CHECK-NEXT:      %o = stencil.apply(%a1 = %a : f64, %b1 = %b : f64) -> (!stencil.temp<[0,64]xf64>) {
+// CHECK-NEXT:        %0 = "test.op"(%a1, %a1, %b1, %b1) : (f64, f64, f64, f64) -> f64
+// CHECK-NEXT:        stencil.return %0 : f64
 // CHECK-NEXT:      }
 // CHECK-NEXT:      func.return %o : !stencil.temp<[0,64]xf64>
 // CHECK-NEXT:    }
