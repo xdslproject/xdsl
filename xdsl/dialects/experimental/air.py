@@ -273,7 +273,7 @@ class DmaMemcpyNdOp(IRDLOperation):
         )
         super().__init__(
             operands=[
-                async_dependencies,
+                async_dependencies or (),
                 dst,
                 dst_offsets,
                 dst_sizes,
@@ -309,7 +309,7 @@ class ExecuteOp(IRDLOperation):
         body: Region,
     ):
         super().__init__(
-            operands=[async_dependencies],
+            operands=[async_dependencies or ()],
             result_types=[AsyncTokenAttr(), result_types],
             regions=[body],
         )
@@ -394,7 +394,7 @@ class HerdOp(IRDLOperation):
     ):
         super().__init__(
             properties={"sym_name": sym_name},
-            operands=[async_dependencies, sizes, herd_operands],
+            operands=[async_dependencies or (), sizes, herd_operands or ()],
             result_types=[AsyncTokenAttr()],
             regions=[region],
         )
@@ -551,7 +551,7 @@ class LaunchOp(IRDLOperation):
     ):
         super().__init__(
             attributes={"sym_name": sym_name},
-            operands=[async_dependencies, sizes, launch_operands],
+            operands=[async_dependencies or (), sizes, launch_operands],
             result_types=[AsyncTokenAttr()],
             regions=[body],
         )
@@ -720,7 +720,7 @@ class WaitAllOp(IRDLOperation):
     async_token = result_def(AsyncTokenAttr)
 
     def __init__(self, async_dependencies: Sequence[SSAValue] | None):
-        super().__init__(operands=[async_dependencies], result_types=[AsyncTokenAttr()])
+        super().__init__(operands=[async_dependencies or ()], result_types=[AsyncTokenAttr()])
 
     def print(self, printer: Printer):
         printer.print_string(" async ")

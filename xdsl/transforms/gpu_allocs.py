@@ -17,7 +17,7 @@ class GpuAllocPattern(RewritePattern):
         rewriter.replace(
             op,
             gpu.AllocOp.build(
-                operands=[None, op.dynamic_sizes, op.symbol_operands],
+                operands=[(), op.dynamic_sizes, op.symbol_operands],
                 result_types=[op.memref.type, None],
             ),
         )

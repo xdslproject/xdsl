@@ -160,7 +160,7 @@ class AllocTensorOp(IRDLOperation):
     def __init__(
         self,
         result_type: Attribute,
-        dynamic_sizes: Sequence[OperandArg] | None = None,
+        dynamic_sizes: Sequence[OperandArg] = (),
         copy: OperandArg | None = None,
         size_hint: OperandArg | None = None,
     ):
