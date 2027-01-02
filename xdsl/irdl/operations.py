@@ -373,10 +373,10 @@ class Variadicity(Enum):
     VARIADIC = auto()
 
 
-_ElementT = TypeVar("_ElementT", covariant=True)
+_CollectionCovT = TypeVar("_CollectionCovT", covariant=True)
 
 
-class IRConstructDefinition(ABC, Generic[_ElementT]):
+class IRConstructDefinition(ABC, Generic[_CollectionCovT]):
     """
     A named field in an operation's operands, results, regions or successors.
 
@@ -396,11 +396,11 @@ class IRConstructDefinition(ABC, Generic[_ElementT]):
 
     @staticmethod
     @abstractmethod
-    def get_constructs(op: ir.Operation) -> Sequence[_ElementT]: ...
+    def get_constructs(op: ir.Operation) -> _CollectionCovT: ...
 
 
 @dataclass(frozen=True)
-class OperandDef(IRConstructDefinition[ir.SSAValue]):
+class OperandDef(IRConstructDefinition[ir.OpOperands]):
     """An IRDL operand definition."""
 
     construct_name = "operand"
@@ -427,7 +427,7 @@ OptOperand: TypeAlias = ir.SSAValue | None
 
 
 @dataclass(frozen=True)
-class ResultDef(IRConstructDefinition[ir.OpResult]):
+class ResultDef(IRConstructDefinition[ir.SSAValues[ir.OpResult]]):
     """An IRDL result definition."""
 
     construct_name = "result"
@@ -453,7 +453,7 @@ OptOpResult: TypeAlias = ir.OpResult[ir.AttributeInvT] | None
 
 
 @dataclass(frozen=True)
-class RegionDef(IRConstructDefinition[ir.Region]):
+class RegionDef(IRConstructDefinition[tuple[ir.Region, ...]]):
     """An IRDL region definition."""
 
     construct_name = "region"
@@ -478,7 +478,7 @@ OptRegion: TypeAlias = ir.Region | None
 
 
 @dataclass(frozen=True)
-class SuccessorDef(IRConstructDefinition[ir.Block]):
+class SuccessorDef(IRConstructDefinition[ir.OpSuccessors]):
     """An IRDL successor definition."""
 
     construct_name = "successor"
