@@ -10,6 +10,7 @@ from typing_extensions import TypeVar
 from xdsl.dialects import llvm
 from xdsl.dialects.builtin import (
     AnyFloat,
+    IndexType,
     IntegerType,
     MemRefType,
     Signedness,
@@ -39,7 +40,7 @@ from xdsl.utils.hints import isa
 
 t_bool: IntegerType = IntegerType(1, Signedness.SIGNLESS)
 
-AnyNumericType = AnyFloat | IntegerType
+AnyNumericType = AnyFloat | IntegerType | IndexType
 
 
 @irdl_attr_definition
