@@ -37,12 +37,18 @@ from typing import IO, ClassVar, Generic, Literal, Self, TypeAlias, cast
 from typing_extensions import TypeVar
 
 from xdsl.backend.assembly_printer import AssemblyPrinter, OneLineAssemblyPrintable, reg
+from xdsl.backend.binary_encoder import BinaryEncodable
 from xdsl.backend.register_allocatable import (
     HasRegisterConstraints,
     RegisterAllocatableOperation,
     RegisterConstraints,
 )
 from xdsl.backend.register_type import RegisterAllocatedMemoryEffect
+from xdsl.backend.x86.binary_encoder import (
+    encode_opcode_reg,
+    encode_reg_reg,
+    reg64_index,
+)
 from xdsl.context import Context
 from xdsl.dialects.builtin import (
     I64,
@@ -1583,7 +1589,7 @@ class RS_AddOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class RS_AddOp(RS_Operation[GeneralRegisterType, GeneralRegisterType]):
+class RS_AddOp(RS_Operation[GeneralRegisterType, GeneralRegisterType], BinaryEncodable):
     """
     Adds the registers r and s and stores the result in r.
     ```C
@@ -1596,6 +1602,11 @@ class RS_AddOp(RS_Operation[GeneralRegisterType, GeneralRegisterType]):
     name = "x86.rs.add"
 
     traits = traits_def(AlwaysSpeculatable(), RS_AddOpHasCanonicalizationPatterns())
+
+    def encode(self) -> bytes:
+        return encode_reg_reg(
+            b"\x01", reg64_index(self.register_in), reg64_index(self.source)
+        )
 
 
 @irdl_op_definition
@@ -1613,7 +1624,9 @@ class RS_SubOp(RS_Operation[GeneralRegisterType, GeneralRegisterType]):
 
 
 @irdl_op_definition
-class RS_ImulOp(RS_Operation[GeneralRegisterType, GeneralRegisterType]):
+class RS_ImulOp(
+    RS_Operation[GeneralRegisterType, GeneralRegisterType], BinaryEncodable
+):
     """
     Multiplies the registers r and s and stores the result in r.
     ```C
@@ -1624,6 +1637,14 @@ class RS_ImulOp(RS_Operation[GeneralRegisterType, GeneralRegisterType]):
     """
 
     name = "x86.rs.imul"
+
+    def encode(self) -> bytes:
+        return encode_reg_reg(
+            b"\x0f\xaf",
+            reg64_index(self.register_in),
+            reg64_index(self.source),
+            dst_is_reg=True,
+        )
 
 
 @irdl_op_definition
@@ -1706,7 +1727,7 @@ class DS_MovOpHasCanonicalizationPatterns(HasCanonicalizationPatternsTrait):
 
 
 @irdl_op_definition
-class DS_MovOp(DS_Operation[GeneralRegisterType, GeneralRegisterType]):
+class DS_MovOp(DS_Operation[GeneralRegisterType, GeneralRegisterType], BinaryEncodable):
     """
     Copies the value of s into r.
     ```C
@@ -1719,6 +1740,11 @@ class DS_MovOp(DS_Operation[GeneralRegisterType, GeneralRegisterType]):
     name = "x86.ds.mov"
 
     traits = traits_def(AlwaysSpeculatable(), DS_MovOpHasCanonicalizationPatterns())
+
+    def encode(self) -> bytes:
+        return encode_reg_reg(
+            b"\x89", reg64_index(self.destination), reg64_index(self.source)
+        )
 
 
 @irdl_op_definition
@@ -1750,7 +1776,7 @@ class DS_VpbroadcastqOp(DS_Operation[X86VectorRegisterType, GeneralRegisterType]
 
 
 @irdl_op_definition
-class S_PushOp(X86Instruction):
+class S_PushOp(X86Instruction, BinaryEncodable):
     """
     Decreases %rsp and places s at the new memory location pointed to by %rsp.
 
@@ -1788,9 +1814,12 @@ class S_PushOp(X86Instruction):
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
         return (reg(self.source),)
 
+    def encode(self) -> bytes:
+        return encode_opcode_reg(0x50, reg64_index(self.source))
+
 
 @irdl_op_definition
-class D_PopOp(X86Instruction):
+class D_PopOp(X86Instruction, BinaryEncodable):
     """
     Copies the value at the top of the stack into d and increases %rsp.
 
@@ -1825,6 +1854,9 @@ class D_PopOp(X86Instruction):
 
     def assembly_line_args(self) -> tuple[AssemblyInstructionArg | None, ...]:
         return (reg(self.destination),)
+
+    def encode(self) -> bytes:
+        return encode_opcode_reg(0x58, reg64_index(self.destination))
 
 
 @irdl_op_definition
@@ -4421,6 +4453,7 @@ class DSSI_ShufpsOp(
 class GetAnyRegisterOperation(
     X86AsmOperation,
     X86HasRegisterConstraints,
+    BinaryEncodable,
     ABC,
     Generic[R1InvT],
 ):
@@ -4441,6 +4474,9 @@ class GetAnyRegisterOperation(
         super().__init__(result_types=[register_type])
 
     def assembly_line(self) -> str | None:
+        return None
+
+    def encode(self) -> bytes | None:
         return None
 
 
