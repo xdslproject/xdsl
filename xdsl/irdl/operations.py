@@ -384,7 +384,7 @@ class IRConstructDefinition(ABC, Generic[_ElementT]):
     describes the variadicity and constraints of one field.
     """
 
-    name: ClassVar[str]
+    construct_name: ClassVar[str]
     attr_size_option: ClassVar[type[AttrSizedSegments]]
     same_variadic_size_option: ClassVar[type[SameVariadicSize]]
 
@@ -1278,7 +1278,7 @@ def verify_variadic_attr_size(
     if segment_size != construct_count:
         container_name = "property" if option.as_property else "attribute"
         raise VerifyException(
-            f"{construct.name} count ({construct_count}) does not match "
+            f"{construct.construct_name} count ({construct_count}) does not match "
             f"the total size ({segment_size}) specified in {container_name} "
             f"'{option.attribute_name}'"
         )
@@ -1323,7 +1323,7 @@ def verify_variadic_same_size(
         if (length - len(defs)) % len(variadic_defs):
             raise VerifyException(
                 f"Operation has {get_plural_name(length - len(defs) + len(variadic_defs), construct_name)} "
-                f"for {len(variadic_defs)} variadic {construct.name}s marked as having the same size."
+                f"for {len(variadic_defs)} variadic {construct.construct_name}s marked as having the same size."
             )
 
 
@@ -1342,7 +1342,7 @@ def verify_variadic_size(op: ir.Operation, op_def: OpDef, construct: VarIRConstr
             len(construct.get_constructs(op)),
             op_def,
             construct,
-            construct.name,
+            construct.construct_name,
         )
 
 
@@ -1422,7 +1422,7 @@ def irdl_op_verify_arg_list(
             else:
                 pos = f"at positions {idx} to {idx + length - 1}"
             raise VerifyException(
-                f"{construct.name} '{arg_name}' {pos} does not verify:\n{e}"
+                f"{construct.construct_name} '{arg_name}' {pos} does not verify:\n{e}"
             ) from e
         idx += length
 
@@ -1476,7 +1476,7 @@ def irdl_build_arg_list(
 
     if len(args) != len(arg_defs):
         raise ValueError(
-            f"Expected {len(arg_defs)} {construct.name}, but got {len(args)}"
+            f"Expected {len(arg_defs)} {construct.construct_name}, but got {len(args)}"
         )
 
     res = list[_T]()
@@ -1487,7 +1487,7 @@ def irdl_build_arg_list(
             if arg_def.variadicity is not Variadicity.OPTIONAL:
                 raise ValueError(
                     error_prefix
-                    + f"passed None to a non-optional {construct.name} {arg_idx} '{arg_name}'"
+                    + f"passed None to a non-optional {construct.construct_name} {arg_idx} '{arg_name}'"
                 )
             arg_sizes.append(0)
         elif isinstance(arg, Sequence):
@@ -1496,13 +1496,14 @@ def irdl_build_arg_list(
             if arg_def.variadicity is Variadicity.SINGLE and len(arg) != 1:
                 raise ValueError(
                     error_prefix
-                    + f"passed Sequence to non-variadic {construct.name} {arg_idx} '{arg_name}'"
+                    + f"passed Sequence to non-variadic {construct.construct_name} {arg_idx} '{arg_name}'"
                 )
 
             # Check we have at most one argument for optional defintions.
             if arg_def.variadicity is Variadicity.OPTIONAL and len(arg) > 1:
                 raise ValueError(
-                    error_prefix + f"optional {construct.name} {arg_idx} '{arg_name}' "
+                    error_prefix
+                    + f"optional {construct.construct_name} {arg_idx} '{arg_name}' "
                     "expects a list of size at most 1 or None, but "
                     f"got a list of size {len(arg)}"
                 )
@@ -1682,7 +1683,7 @@ def irdl_op_init(
                 ]
                 if any(size != variadic_sizes[0] for size in variadic_sizes[1:]):
                     raise ValueError(
-                        f"Variadic {construct.name}s have different sizes: {variadic_sizes}"
+                        f"Variadic {construct.construct_name}s have different sizes: {variadic_sizes}"
                     )
             case _:
                 pass
@@ -1904,14 +1905,14 @@ def irdl_op_arg_definition(
     if num_variadics < 2 and options:
         raise PyRDLOpDefinitionError(
             f"{type(options[0]).__name__} requires at least two variadic "
-            f"{construct.name}s, but operation {op_def.name} "
+            f"{construct.construct_name}s, but operation {op_def.name} "
             f"defines {num_variadics}."
         )
     if num_variadics >= 2 and len(options) != 1:
         same_size, attr_sized = get_multiple_variadic_options(construct)
         raise PyRDLOpDefinitionError(
             f"Operation {op_def.name} defines {num_variadics} variadic "
-            f"{construct.name}s and must specify exactly one of "
+            f"{construct.construct_name}s and must specify exactly one of "
             f"{same_size.__name__} or {attr_sized.__name__}."
         )
 
