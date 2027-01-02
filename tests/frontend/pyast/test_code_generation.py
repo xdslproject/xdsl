@@ -18,7 +18,7 @@ def f(x: int, y: float) -> int:
         str(module)
         == """\
 builtin.module {
-  py.func @f(%x: !py.object<"int">, %y: !py.object<"float">) -> !py.object<"int"> {
+  py.func @f(%x: !py.object<"int"> {name = "x"}, %y: !py.object<"float"> {name = "y"}) -> !py.object<"int"> {
     symref.declare "x"
     %0 = py.cast %x : !py.object<"int"> to !py.object
     symref.update @x = %0 : !py.object
@@ -73,7 +73,7 @@ def f(x: int) -> int:
         str(module)
         == """\
 builtin.module {
-  py.func @f(%x: !py.object<"int">) -> !py.object<"int"> {
+  py.func @f(%x: !py.object<"int"> {name = "x"}) -> !py.object<"int"> {
     symref.declare "x"
     %0 = py.cast %x : !py.object<"int"> to !py.object
     symref.update @x = %0 : !py.object

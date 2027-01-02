@@ -16,6 +16,7 @@ from typing import cast
 from xdsl.dialects.builtin import (
     ArrayAttr,
     BoolAttr,
+    DictionaryAttr,
     Float64Type,
     FloatAttr,
     FunctionType,
@@ -401,23 +402,32 @@ class PyFuncOp(PyOperation):
 
     The name is printed like a symbol, but is not resolved through a symbol table,
     like a `py.call` callee. The annotations are kept on the types of the arguments
-    and result.
+    and result. Each argument specifies its Python name inline, as in
+    `%arg: !py.object {name = "x"}`.
     """
 
     name = "py.func"
     func_name = prop_def(SymbolNameConstraint())
     function_type = prop_def(FunctionType)
+    arg_names = prop_def(ArrayAttr[StringAttr])
+    """Original Python parameter names in signature order."""
     body = region_def("single_block")
 
     traits = traits_def(IsolatedFromAbove())
 
     def __init__(
-        self, name: str | StringAttr, function_type: FunctionType, body: Region
+        self,
+        name: str | StringAttr,
+        function_type: FunctionType,
+        body: Region,
+        *,
+        arg_names: ArrayAttr[StringAttr],
     ):
         super().__init__(
             properties={
                 "func_name": StringAttr.get(name),
                 "function_type": function_type,
+                "arg_names": arg_names,
             },
             regions=[body],
         )
@@ -427,17 +437,34 @@ class PyFuncOp(PyOperation):
         pos = parser.pos
         name, inputs, outputs, body, extra_attrs, arg_attrs, res_attrs = (
             parse_func_op_like(
-                parser, reserved_attr_names=("func_name", "function_type")
+                parser,
+                reserved_attr_names=("func_name", "function_type", "arg_names"),
             )
         )
-        if arg_attrs is not None or res_attrs is not None:
+        if res_attrs is not None:
             parser.raise_error(
-                "py.func does not take argument or result attributes", pos, parser.pos
+                "py.func does not take result attributes", pos, parser.pos
             )
-        op = cls(name, FunctionType.from_lists(inputs, outputs), body)
-        if extra_attrs is not None:
-            op.attributes.update(extra_attrs.data)
-        return op
+        arg_names: list[StringAttr] = []
+        for i in range(len(inputs)):
+            attrs = arg_attrs[i] if arg_attrs is not None else DictionaryAttr({})
+            arg_name = attrs.data.get("name")
+            if len(attrs.data) != 1 or not isinstance(arg_name, StringAttr):
+                parser.raise_error(
+                    f'Expected {{name = "..."}} on py.func argument {i}',
+                    pos,
+                    parser.pos,
+                )
+            arg_names.append(arg_name)
+        return cls.build(
+            properties={
+                "func_name": StringAttr(name),
+                "function_type": FunctionType.from_lists(inputs, outputs),
+                "arg_names": ArrayAttr(arg_names),
+            },
+            attributes=extra_attrs.data if extra_attrs is not None else None,
+            regions=[body],
+        )
 
     def print(self, printer: Printer) -> None:
         print_func_op_like(
@@ -446,7 +473,10 @@ class PyFuncOp(PyOperation):
             self.function_type,
             self.body,
             self.attributes,
-            reserved_attr_names=("func_name", "function_type"),
+            arg_attrs=ArrayAttr(
+                DictionaryAttr({"name": name}) for name in self.arg_names
+            ),
+            reserved_attr_names=("func_name", "function_type", "arg_names"),
         )
 
     def verify_(self) -> None:
@@ -456,6 +486,10 @@ class PyFuncOp(PyOperation):
             raise VerifyException(f"Expected a single result type, got {len(outputs)}")
         if not all(isinstance(t, PyObjectType) for t in (*inputs, *outputs)):
             raise VerifyException("Expected a function type of !py.object types")
+        if len(self.arg_names) != len(inputs):
+            raise VerifyException("Expected one Python name per function argument")
+        if len(set(self.arg_names)) != len(inputs):
+            raise VerifyException("Expected unique Python argument names")
         if tuple(arg.type for arg in self.body.block.args) != inputs:
             raise VerifyException(
                 "Expected the block arguments to match the function type inputs"
