@@ -1514,8 +1514,11 @@ def irdl_build_arg_list(
             f"but got {len(args)}"
         )
 
-    res = list[_T]()
-    arg_sizes = list[int]()
+    if not args:
+        return [], []
+
+    res: list[_T] = []
+    arg_sizes: list[int] = []
 
     for arg_idx, ((arg_name, arg_def), arg) in enumerate(zip(arg_defs, args)):
         if arg is None:
