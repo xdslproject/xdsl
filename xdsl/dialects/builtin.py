@@ -99,6 +99,7 @@ from xdsl.utils.comparisons import (
 )
 from xdsl.utils.exceptions import DiagnosticException, VerifyException
 from xdsl.utils.hints import isa
+from xdsl.utils.str_enum import StrEnum
 
 if TYPE_CHECKING:
     from _typeshed import ReadableBuffer, WriteableBuffer
@@ -1209,6 +1210,52 @@ class IntegerAttr(
 
 
 BoolAttr: TypeAlias = IntegerAttr[I1]
+
+
+@dataclass(frozen=True)
+class IntEnumAttrConstraint(AttrConstraint[IntegerAttr]):
+    """
+    Constrain an attribute to be an IntegerAttr of the given type, whose value is
+    the position of one of the cases of the given enum.
+
+    This is the equivalent of MLIR's `I32EnumAttr` and `I64EnumAttr`: the attribute
+    is stored as an integer, and is printed and parsed as the keyword of its case in
+    the declarative assembly format.
+    """
+
+    enum: type[StrEnum]
+    type: IntegerType
+
+    def attr(self, case: StrEnum) -> IntegerAttr:
+        """The attribute that represents the given case."""
+        return IntegerAttr(tuple(self.enum).index(case), self.type)
+
+    def case(self, attr: IntegerAttr) -> StrEnum:
+        """The case that the given attribute represents."""
+        return tuple(self.enum)[attr.value.data]
+
+    def verify(
+        self,
+        attr: Attribute,
+        constraint_context: VerificationContext,
+    ) -> None:
+        if not isa(attr, IntegerAttr) or attr.type != self.type:
+            raise VerifyException(
+                f"{attr} should be an integer attribute of type {self.type}"
+            )
+        if not 0 <= attr.value.data < len(self.enum):
+            raise VerifyException(
+                f"Invalid value {attr.value.data} for {self.enum.__name__}, "
+                f"expected a value from 0 to {len(self.enum) - 1}"
+            )
+
+    def get_bases(self) -> set[type[Attribute]] | None:
+        return {IntegerAttr}
+
+    def mapping_type_vars(
+        self, type_var_mapping: Mapping[TypeVar, AttrConstraint | IntConstraint]
+    ) -> AttrConstraint[IntegerAttr]:
+        return self
 
 
 class _FloatType(

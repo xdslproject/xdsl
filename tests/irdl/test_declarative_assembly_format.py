@@ -22,6 +22,7 @@ from xdsl.dialects.builtin import (
     IndexType,
     IntegerAttr,
     IntegerType,
+    IntEnumAttrConstraint,
     MemRefElementTypeInterface,
     MemRefType,
     ModuleOp,
@@ -125,6 +126,7 @@ from xdsl.utils.exceptions import (
     PyRDLOpDefinitionError,
     VerifyException,
 )
+from xdsl.utils.str_enum import StrEnum
 
 ################################################################################
 # Utils for this test file                                                     #
@@ -992,6 +994,112 @@ def test_optional_symbol_name_variable(program: str, generic_program: str):
 
     check_roundtrip(program, ctx)
     check_equivalence(program, generic_program, ctx)
+
+
+class _Color(StrEnum):
+    RED = "red"
+    GREEN = "green"
+    BLUE = "blue"
+
+
+@pytest.mark.parametrize(
+    "program, generic_program",
+    [
+        ("test.int_enum red", '"test.int_enum"() <{color = 0 : i64}> : () -> ()'),
+        ("test.int_enum blue", '"test.int_enum"() <{color = 2 : i64}> : () -> ()'),
+    ],
+)
+def test_int_enum_variable(program: str, generic_program: str):
+    @irdl_op_definition
+    class IntEnumOp(IRDLOperation):
+        name = "test.int_enum"
+
+        color = prop_def(IntEnumAttrConstraint(_Color, i64))
+
+        assembly_format = "$color attr-dict"
+
+    ctx = Context()
+    ctx.load_op(IntEnumOp)
+    ctx.load_dialect(Test)
+
+    check_roundtrip(program, ctx)
+    check_equivalence(program, generic_program, ctx)
+
+
+@pytest.mark.parametrize(
+    "program, generic_program",
+    [
+        (
+            "test.int_enum green color blue",
+            '"test.int_enum"() <{color = 2 : i64, other_color = 1 : i64}> : () -> ()',
+        ),
+        (
+            "test.int_enum color blue",
+            '"test.int_enum"() <{color = 2 : i64, default_color = 0 : i64}> : () -> ()',
+        ),
+        (
+            "test.int_enum",
+            '"test.int_enum"() <{default_color = 0 : i64}> : () -> ()',
+        ),
+        (
+            "test.int_enum default green",
+            '"test.int_enum"() <{default_color = 1 : i64}> : () -> ()',
+        ),
+    ],
+)
+def test_optional_int_enum_variable(program: str, generic_program: str):
+    constr = IntEnumAttrConstraint(_Color, i64)
+
+    @irdl_op_definition
+    class IntEnumOp(IRDLOperation):
+        name = "test.int_enum"
+
+        color = opt_prop_def(constr)
+        other_color = opt_prop_def(constr)
+        default_color = prop_def(constr, default_value=constr.attr(_Color.RED))
+
+        assembly_format = (
+            "$other_color (`color` $color^)? (`default` $default_color^)? attr-dict"
+        )
+
+    ctx = Context()
+    ctx.load_op(IntEnumOp)
+    ctx.load_dialect(Test)
+
+    check_roundtrip(program, ctx)
+    check_equivalence(program, generic_program, ctx)
+
+
+def test_int_enum_variable_errors():
+    @irdl_op_definition
+    class IntEnumOp(IRDLOperation):
+        name = "test.int_enum"
+
+        color = prop_def(IntEnumAttrConstraint(_Color, i64))
+
+        assembly_format = "$color attr-dict"
+
+    ctx = Context()
+    ctx.load_op(IntEnumOp)
+    ctx.load_dialect(Test)
+
+    with pytest.raises(ParseError, match="Expected `red`, `green`, or `blue`"):
+        Parser(ctx, "test.int_enum yellow").parse_operation()
+
+    with pytest.raises(
+        VerifyException,
+        match="Invalid value 3 for _Color, expected a value from 0 to 2",
+    ):
+        Parser(
+            ctx, '"test.int_enum"() <{color = 3 : i64}> : () -> ()'
+        ).parse_operation().verify()
+
+    with pytest.raises(
+        VerifyException, match="should be an integer attribute of type i64"
+    ):
+        Parser(
+            ctx, '"test.int_enum"() <{color = 1 : i32}> : () -> ()'
+        ).parse_operation().verify()
 
 
 @pytest.mark.parametrize(

@@ -18,7 +18,9 @@ from xdsl.dialects.builtin import (
     AnyFloat,
     BytesAttr,
     DenseArrayBase,
+    IntegerAttr,
     IntegerType,
+    IntEnumAttrConstraint,
     StringAttr,
     UnitAttr,
 )
@@ -1484,6 +1486,29 @@ class SymbolNameAttributeVariable(AttributeVariable):
     def print_attr(self, printer: Printer, attr: Attribute) -> None:
         assert isinstance(attr, StringAttr)
         return printer.print_symbol_name(attr)
+
+
+@dataclass(frozen=True)
+class IntEnumAttributeVariable(AttributeVariable):
+    """
+    An integer attribute variable that is printed and parsed as the keyword of the
+    enum case it represents.
+    """
+
+    constr: IntEnumAttrConstraint
+    """The constraint that maps the enum cases to integer attributes."""
+
+    def parse_attr(self, parser: Parser) -> Attribute | None:
+        if not self.is_optional:
+            return self.constr.attr(parser.parse_str_enum(self.constr.enum))
+        for case in self.constr.enum:
+            if parser.parse_optional_keyword(case.value) is not None:
+                return self.constr.attr(case)
+        return None
+
+    def print_attr(self, printer: Printer, attr: Attribute) -> None:
+        assert isa(attr, IntegerAttr)
+        printer.print_string(self.constr.case(attr).value)
 
 
 class OptionalUnitAttrVariable(AttributeVariable):
