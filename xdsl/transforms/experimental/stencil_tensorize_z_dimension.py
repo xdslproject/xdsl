@@ -24,7 +24,6 @@ from xdsl.dialects.func import FuncOp
 from xdsl.dialects.linalg.ops import FillOp
 from xdsl.dialects.stencil import (
     AccessOp,
-    AccessPattern,
     ApplyOp,
     FieldType,
     IndexAttr,
@@ -215,15 +214,38 @@ class ArithOpTensorize(RewritePattern):
 
 @dataclass(frozen=True)
 class ApplyOpTensorize(RewritePattern):
+    z_shifts: dict[SSAValue, int]
+
+    @staticmethod
+    def get_z_shifts(module: ModuleOp) -> dict[SSAValue, int]:
+        # Capture field bounds before tensorization drops the z dimension.
+        shifts: dict[SSAValue, int] = {}
+        for apply in module.walk():
+            if not isinstance(apply, ApplyOp) or apply.get_rank() != 3:
+                continue
+            bounds = apply.get_bounds()
+            if not isinstance(bounds, StencilBoundsAttr):
+                continue
+            for arg, source in zip(apply.region.block.args, apply.args):
+                while isinstance(source.owner, dmp.SwapOp):
+                    source = source.owner.input_stencil
+                # Loads tensorize the whole field, whereas an intermediate
+                # column spans the producing apply's result bounds.
+                if isinstance(source.owner, LoadOp):
+                    source = source.owner.field
+                if not isa(source.type, FieldType[Attribute] | TempType[Attribute]):
+                    continue
+                origin = source.type.bounds
+                if isinstance(origin, StencilBoundsAttr) and len(origin.lb) == 3:
+                    shifts[arg] = tuple(bounds.lb)[2] - tuple(origin.lb)[2]
+        return shifts
+
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ApplyOp, rewriter: PatternRewriter, /):
         if all(is_tensorized(arg.type) for arg in op.args):
-            access_patterns = dict[SSAValue, AccessPattern](
-                zip(op.region.block.args, op.get_accesses())
-            )
             for access_op in op.region.walk():
-                if isinstance(access_op, AccessOp):
-                    z_shift = -access_patterns[access_op.temp].halo_in_axis(2)[0]
+                if isinstance(access_op, AccessOp) and len(access_op.offset) == 3:
+                    z_shift = self.z_shifts[access_op.temp]
                     access_op.offset = IndexAttr.from_indices(
                         *[idx.data for idx in access_op.offset.array.data[:-1]],
                         access_op.offset.array.data[-1].data + z_shift,
@@ -475,7 +497,7 @@ class StencilTensorizeZDimensionPass(ModulePass):
                     FuncOpTensorize(),
                     StencilTypeConversion(),  # this needs to come after FuncOpTensorize()
                     LoadOpTensorize(),
-                    ApplyOpTensorize(),
+                    ApplyOpTensorize(ApplyOpTensorize.get_z_shifts(op)),
                     StoreOpTensorize(),
                     DmpSwapOpTensorize(),
                     # AccessOpTensorize(),   # this doesn't work here, using second pass
