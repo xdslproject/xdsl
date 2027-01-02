@@ -5,7 +5,7 @@ from collections.abc import Callable, Generator, Iterable
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from io import BufferedIOBase, RawIOBase, TextIOBase
-from typing import IO, Any, Generic, cast, overload
+from typing import IO, Any, Generic, NamedTuple, cast, overload
 
 from typing_extensions import TypeVar
 
@@ -32,7 +32,27 @@ class BasePrinter(Generic[ContentT]):
     _current_column: Offset
     _space: ContentT
     _encode: Callable[[str], ContentT]
-    _next_line_callback: list[Callable[[], None]]
+
+    class _PendingMessage(NamedTuple):
+        """
+        A deferred message to be printed after the line it concerns.
+        """
+
+        text: str
+        begin_pos: int
+        """
+        Start column within the original line that the messge concerns.
+        """
+        end_pos: int
+        """
+        End column within the original line that the messge concerns.
+        """
+        indent: int
+        """
+        Indentation at which all lines of the message will be printed.
+        """
+
+    _pending_messages: list[_PendingMessage]
 
     @overload
     def __init__(
@@ -76,7 +96,7 @@ class BasePrinter(Generic[ContentT]):
         self._indent = 0
         self._current_line = 0
         self._current_column = 0
-        self._next_line_callback = []
+        self._pending_messages = []
         self.newline = self._encode("\n")
         self._space = self._encode(" ")
 
@@ -107,17 +127,13 @@ class BasePrinter(Generic[ContentT]):
         indent = self._indent if indent is None else indent
         lines = cast(list[ContentT], text.split(self.newline))
 
-        if indent == 0 and not self._next_line_callback:
-            # No indent and no callback to print after the next newline, the text
-            # can be printed directly.
+        if indent == 0 and not self._pending_messages:
             self._current_line += num_newlines
             self._current_column = len(lines[-1])
             self._write(text)
             return
 
-        # Line and column information is not computed ahead of time
-        # as indent-aware newline printing may use it as part of
-        # callbacks.
+        # Indentation and pending messages can change the line and column.
         self._write(lines[0])
         self._current_column += len(lines[0])
         for line in lines[1:]:
@@ -153,17 +169,23 @@ class BasePrinter(Generic[ContentT]):
     def in_square_brackets(self) -> AbstractContextManager[None]:
         return self.delimited("[", "]")
 
-    def _print_new_line(
-        self, indent: int | None = None, print_message: bool = True
-    ) -> None:
+    def _print_pending_messages(self) -> None:
+        """Start each message on a fresh line."""
+        if self._pending_messages:
+            # Clear the queue first, since printing messages also prints newlines.
+            messages = self._pending_messages
+            self._pending_messages = []
+            for message in messages:
+                with self.indented(message.indent - self._indent):
+                    self._print_new_line()
+                    self._print_message(message)
+
+    def _print_new_line(self, indent: int | None = None) -> None:
+        self._print_pending_messages()
         indent = self._indent if indent is None else indent
         # Prints a newline, bypassing the `print_string` method
         self._write(self.newline)
         self._current_line += 1
-        if print_message:
-            for callback in self._next_line_callback:
-                callback()
-            self._next_line_callback = []
         num_spaces = indent * self.indent_num_spaces
         # Prints indentation, bypassing the `print_string` method
         self._write(self._space * num_spaces)
@@ -184,37 +206,23 @@ class BasePrinter(Generic[ContentT]):
         finally:
             self._indent -= amount
 
-    def _add_message_on_next_line(self, message: str, begin_pos: int, end_pos: int):
-        """Add a message that will be displayed on the next line."""
-
-        def callback(indent: int = self._indent):
-            self._print_message(message, begin_pos, end_pos, indent)
-
-        self._next_line_callback.append(callback)
-
-    def _print_message(
-        self, message: str, begin_pos: int, end_pos: int, indent: int | None = None
-    ):
+    def _print_message(self, message: _PendingMessage) -> None:
         """
-        Print a message.
-        This is expected to be called at the beginning of a new line and to create a new
-        line at the end.
+        Print a message at the start of a line, without leading or trailing newlines.
         The span of the message to be underlined is represented as [begin_pos, end_pos).
         """
-        indent = self._indent if indent is None else indent
-        indent_size = indent * self.indent_num_spaces
-        self.print_string(" " * indent_size)
-        message_end_pos = max(map(len, message.split("\n"))) + indent_size + 2
+        indent_size = self._indent * self.indent_num_spaces
+        lines = message.text.split("\n")
+        end_pos = max(message.end_pos, max(map(len, lines)) + indent_size + 2)
         first_line = (
-            (begin_pos - indent_size) * "-"
-            + (end_pos - begin_pos) * "^"
-            + (max(message_end_pos, end_pos) - end_pos) * "-"
+            (message.begin_pos - indent_size) * "-"
+            + (message.end_pos - message.begin_pos) * "^"
+            + (end_pos - message.end_pos) * "-"
         )
         self.print_string(first_line)
-        self._print_new_line(indent=indent, print_message=False)
-        for message_line in message.split("\n"):
+        self._print_new_line()
+        for message_line in lines:
             self.print_string("| ")
             self.print_string(message_line)
-            self._print_new_line(indent=indent, print_message=False)
-        self.print_string("-" * (max(message_end_pos, end_pos) - indent_size))
-        self._print_new_line(indent=0, print_message=False)
+            self._print_new_line()
+        self.print_string("-" * (end_pos - indent_size))
