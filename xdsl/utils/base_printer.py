@@ -173,7 +173,8 @@ class BasePrinter(Generic[ContentT]):
         """Start each message on a fresh line."""
         if self._pending_messages:
             # Clear the queue first, since printing messages also prints newlines.
-            messages, self._pending_messages = self._pending_messages, []
+            messages = self._pending_messages
+            self._pending_messages = []
             for message in messages:
                 with self.indented(message.indent - self._indent):
                     self._print_new_line()
