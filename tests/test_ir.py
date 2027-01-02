@@ -1669,23 +1669,23 @@ def test_repr():
 
     block_reprs = tuple(repr(block) for block in blocks)
     assert block_reprs == (
-        f"<Block {id(blocks[0])}(_args=(<BlockArgument[i32] name_hint: 'bb0arg', index: 0, uses: 2>,), num_ops=1)>",
-        f"<Block {id(blocks[1])}(_args=(<BlockArgument[i32] name_hint: '', index: 0, uses: 0>,), num_ops=1)>",
-        f"<Block {id(blocks[2])}(_args=(<BlockArgument[i32] name_hint: '', index: 0, uses: 0>,), num_ops=1)>",
+        f"<Block {id(blocks[0])}(_args=(<BlockArgument {id(args[0])}(type=i32, name_hint='bb0arg', index=0, uses=2)>,), num_ops=1)>",
+        f"<Block {id(blocks[1])}(_args=(<BlockArgument {id(args[1])}(type=i32, name_hint='', index=0, uses=0)>,), num_ops=1)>",
+        f"<Block {id(blocks[2])}(_args=(<BlockArgument {id(args[2])}(type=i32, name_hint='', index=0, uses=0)>,), num_ops=1)>",
     )
 
     op_result_reprs = tuple(repr(result) for result in results)
     assert op_result_reprs == (
-        "<OpResult[i32] name_hint: 'op1res', index: 0, operation: test.termop, uses: 0>",
-        "<OpResult[i32] name_hint: '', index: 0, operation: test.termop, uses: 0>",
-        "<OpResult[i32] name_hint: '', index: 0, operation: test.termop, uses: 0>",
+        f"<OpResult {id(results[0])}(type=i32, name_hint='op1res', index=0, operation=test.termop, uses=0)>",
+        f"<OpResult {id(results[1])}(type=i32, name_hint='', index=0, operation=test.termop, uses=0)>",
+        f"<OpResult {id(results[2])}(type=i32, name_hint='', index=0, operation=test.termop, uses=0)>",
     )
 
     block_arg_reprs = tuple(repr(arg) for arg in args)
     assert block_arg_reprs == (
-        "<BlockArgument[i32] name_hint: 'bb0arg', index: 0, uses: 2>",
-        "<BlockArgument[i32] name_hint: '', index: 0, uses: 0>",
-        "<BlockArgument[i32] name_hint: '', index: 0, uses: 0>",
+        f"<BlockArgument {id(args[0])}(type=i32, name_hint='bb0arg', index=0, uses=2)>",
+        f"<BlockArgument {id(args[1])}(type=i32, name_hint='', index=0, uses=0)>",
+        f"<BlockArgument {id(args[2])}(type=i32, name_hint='', index=0, uses=0)>",
     )
 
     block_use_reprs = tuple(repr(use) for use in block_uses)
