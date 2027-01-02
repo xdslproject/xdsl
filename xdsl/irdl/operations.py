@@ -403,7 +403,7 @@ class IRConstructDefinition(ABC, Generic[_ElementT]):
 class OperandDef(IRConstructDefinition[ir.SSAValue]):
     """An IRDL operand definition."""
 
-    name = "operand"
+    construct_name = "operand"
     attr_size_option = AttrSizedOperandSegments
     same_variadic_size_option = SameVariadicOperandSize
 
@@ -430,7 +430,7 @@ OptOperand: TypeAlias = ir.SSAValue | None
 class ResultDef(IRConstructDefinition[ir.OpResult]):
     """An IRDL result definition."""
 
-    name = "result"
+    construct_name = "result"
     attr_size_option = AttrSizedResultSegments
     same_variadic_size_option = SameVariadicResultSize
 
@@ -456,7 +456,7 @@ OptOpResult: TypeAlias = ir.OpResult[ir.AttributeInvT] | None
 class RegionDef(IRConstructDefinition[ir.Region]):
     """An IRDL region definition."""
 
-    name = "region"
+    construct_name = "region"
     attr_size_option = AttrSizedRegionSegments
     same_variadic_size_option = SameVariadicRegionSize
 
@@ -481,7 +481,7 @@ OptRegion: TypeAlias = ir.Region | None
 class SuccessorDef(IRConstructDefinition[ir.Block]):
     """An IRDL successor definition."""
 
-    name = "successor"
+    construct_name = "successor"
     attr_size_option = AttrSizedSuccessorSegments
     same_variadic_size_option = SameVariadicSuccessorSize
 
