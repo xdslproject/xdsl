@@ -126,6 +126,9 @@ def _declare_func(op: llvm.FuncOp, llvm_module: ir.Module):
     # External is the default linkage in LLVM IR, and is not printed.
     if (linkage := op.linkage.linkage.data) != "external":
         fn.linkage = linkage
+    # The C calling convention is the default in LLVM IR, and is not printed.
+    if (cconv := op.CConv.cconv_name) != "ccc":
+        fn.calling_convention = cconv
 
     if op.arg_attrs is None:
         return
