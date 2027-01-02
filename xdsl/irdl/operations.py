@@ -417,7 +417,7 @@ class OperandDef(IRConstructDef[ir.SSAValue]):
         return op_def.operands
 
     @staticmethod
-    def get_constructs(op: ir.Operation) -> Sequence[ir.SSAValue]:
+    def get_constructs(op: ir.Operation) -> ir.OpOperands:
         return op.operands
 
 
@@ -444,7 +444,7 @@ class ResultDef(IRConstructDef[ir.OpResult]):
         return op_def.results
 
     @staticmethod
-    def get_constructs(op: ir.Operation) -> Sequence[ir.OpResult]:
+    def get_constructs(op: ir.Operation) -> ir.SSAValues[ir.OpResult]:
         return op.results
 
 
@@ -469,7 +469,7 @@ class RegionDef(IRConstructDef[ir.Region]):
         return op_def.regions
 
     @staticmethod
-    def get_constructs(op: ir.Operation) -> Sequence[ir.Region]:
+    def get_constructs(op: ir.Operation) -> tuple[ir.Region, ...]:
         return op.regions
 
 
@@ -492,7 +492,7 @@ class SuccessorDef(IRConstructDef[ir.Block]):
         return op_def.successors
 
     @staticmethod
-    def get_constructs(op: ir.Operation) -> Sequence[ir.Block]:
+    def get_constructs(op: ir.Operation) -> ir.OpSuccessors:
         return op.successors
 
 
