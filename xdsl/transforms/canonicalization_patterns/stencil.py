@@ -24,7 +24,7 @@ class ApplyRedundantOperands(RewritePattern):
         for operand, arg in zip(op.args, op.region.block.args):
             first_arg = first_args.setdefault(operand, arg)
             if first_arg is not arg:
-                arg.replace_all_uses_with(first_arg)
+                rewriter.replace_all_uses_with(arg, first_arg)
                 found_duplicate = True
 
         if not found_duplicate:
