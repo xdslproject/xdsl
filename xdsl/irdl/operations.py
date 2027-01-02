@@ -1,3 +1,17 @@
+"""
+Define, build and verify IRDL operations.
+
+An operation stores its operands, results, regions and successors in flat
+sequences. Each `IRConstructDef` subclass retrieves one of these sequences
+and its named field definitions. A field's `Variadicity` determines whether
+its accessor returns one element, an optional element or a sequence.
+
+When defining an operation, IRDL gives each field an indexer that selects
+its elements. An `Accessor` supplies the sequence to an `Indexer`. A
+`SegmentAccessor` also reads the current sizes from an attribute or property
+and supplies both inputs to a `SegmentIndexer`.
+"""
+
 from __future__ import annotations
 
 import inspect
@@ -25,7 +39,7 @@ from typing import (
     overload,
 )
 
-from typing_extensions import TypeVar, assert_never, deprecated
+from typing_extensions import TypeVar, deprecated
 
 from xdsl import ir
 from xdsl.traits import OpTrait
@@ -373,14 +387,53 @@ class Variadicity(Enum):
     VARIADIC = auto()
 
 
+_T = TypeVar("_T")
+_ElementT = TypeVar("_ElementT", covariant=True)
+
+
+class IRConstructDef(ABC, Generic[_ElementT]):
+    """
+    A named field in an operation's operands, results, regions or successors.
+
+    The class retrieves all definitions and elements of its kind. Each instance
+    describes the variadicity and constraints of one field.
+    """
+
+    name: ClassVar[str]
+    attr_size_option: ClassVar[type[AttrSizedSegments]]
+    same_variadic_size_option: ClassVar[type[SameVariadicSize]]
+
+    variadicity: Variadicity
+
+    @classmethod
+    @abstractmethod
+    def get_defs(cls, op_def: OpDef) -> Sequence[tuple[str, Self]]: ...
+
+    @staticmethod
+    @abstractmethod
+    def get_constructs(op: ir.Operation) -> Sequence[_ElementT]: ...
+
+
 @dataclass(frozen=True)
-class OperandDef:
+class OperandDef(IRConstructDef[ir.SSAValue]):
     """An IRDL operand definition."""
+
+    name = "operand"
+    attr_size_option = AttrSizedOperandSegments
+    same_variadic_size_option = SameVariadicOperandSize
 
     constr: RangeConstraint
     """The operand constraint."""
 
     variadicity: Variadicity = Variadicity.SINGLE
+
+    @classmethod
+    def get_defs(cls, op_def: OpDef) -> list[tuple[str, OperandDef]]:
+        return op_def.operands
+
+    @staticmethod
+    def get_constructs(op: ir.Operation) -> Sequence[ir.SSAValue]:
+        return op.operands
 
 
 Operand: TypeAlias = ir.SSAValue
@@ -389,13 +442,25 @@ OptOperand: TypeAlias = ir.SSAValue | None
 
 
 @dataclass(frozen=True)
-class ResultDef:
+class ResultDef(IRConstructDef[ir.OpResult]):
     """An IRDL result definition."""
+
+    name = "result"
+    attr_size_option = AttrSizedResultSegments
+    same_variadic_size_option = SameVariadicResultSize
 
     constr: RangeConstraint
     """The result constraint."""
 
     variadicity: Variadicity = Variadicity.SINGLE
+
+    @classmethod
+    def get_defs(cls, op_def: OpDef) -> list[tuple[str, ResultDef]]:
+        return op_def.results
+
+    @staticmethod
+    def get_constructs(op: ir.Operation) -> Sequence[ir.OpResult]:
+        return op.results
 
 
 VarOpResult = ir.SSAValues[ir.OpResult[ir.AttributeCovT]]
@@ -403,18 +468,55 @@ OptOpResult: TypeAlias = ir.OpResult[ir.AttributeInvT] | None
 
 
 @dataclass(frozen=True)
-class RegionDef:
-    """
-    An IRDL region definition.
-    """
+class RegionDef(IRConstructDef[ir.Region]):
+    """An IRDL region definition."""
+
+    name = "region"
+    attr_size_option = AttrSizedRegionSegments
+    same_variadic_size_option = SameVariadicRegionSize
 
     entry_args: RangeConstraint = field(default_factory=AnyRange)
     single_block: bool = False
     variadicity: Variadicity = Variadicity.SINGLE
 
+    @classmethod
+    def get_defs(cls, op_def: OpDef) -> list[tuple[str, RegionDef]]:
+        return op_def.regions
+
+    @staticmethod
+    def get_constructs(op: ir.Operation) -> Sequence[ir.Region]:
+        return op.regions
+
 
 VarRegion: TypeAlias = tuple[ir.Region, ...]
 OptRegion: TypeAlias = ir.Region | None
+
+
+@dataclass(frozen=True)
+class SuccessorDef(IRConstructDef[ir.Block]):
+    """An IRDL successor definition."""
+
+    name = "successor"
+    attr_size_option = AttrSizedSuccessorSegments
+    same_variadic_size_option = SameVariadicSuccessorSize
+
+    variadicity: Variadicity = Variadicity.SINGLE
+
+    @classmethod
+    def get_defs(cls, op_def: OpDef) -> list[tuple[str, SuccessorDef]]:
+        return op_def.successors
+
+    @staticmethod
+    def get_constructs(op: ir.Operation) -> Sequence[ir.Block]:
+        return op.successors
+
+
+Successor: TypeAlias = ir.Block
+OptSuccessor: TypeAlias = ir.Block | None
+VarSuccessor: TypeAlias = tuple[ir.Block, ...]
+
+
+VarIRConstruct: TypeAlias = type[OperandDef | ResultDef | RegionDef | SuccessorDef]
 
 
 @dataclass(frozen=True)
@@ -448,18 +550,6 @@ class PropertyDef(AttrOrPropDef):
 @dataclass(frozen=True)
 class OptPropertyDef(PropertyDef):
     """An IRDL property definition for an optional property."""
-
-
-@dataclass(frozen=True)
-class SuccessorDef:
-    """An IRDL successor definition."""
-
-    variadicity: Variadicity = Variadicity.SINGLE
-
-
-Successor: TypeAlias = ir.Block
-OptSuccessor: TypeAlias = ir.Block | None
-VarSuccessor: TypeAlias = tuple[ir.Block, ...]
 
 
 def result_def(
@@ -1093,16 +1183,16 @@ class OpDef:
         constraint_context = VerificationContext()
 
         # Verify operands.
-        irdl_op_verify_arg_list(op, self, VarIRConstruct.OPERAND, constraint_context)
+        irdl_op_verify_arg_list(op, self, OperandDef, constraint_context)
 
         # Verify results.
-        irdl_op_verify_arg_list(op, self, VarIRConstruct.RESULT, constraint_context)
+        irdl_op_verify_arg_list(op, self, ResultDef, constraint_context)
 
         # Verify regions.
         irdl_op_verify_regions(op, self, constraint_context)
 
         # Verify successors.
-        verify_variadic_size(op, self, VarIRConstruct.SUCCESSOR)
+        verify_variadic_size(op, self, SuccessorDef)
 
         # Verify properties.
         for prop_name, attr_def in self.properties.items():
@@ -1137,31 +1227,6 @@ class OpDef:
             trait.verify(op)
 
 
-class VarIRConstruct(Enum):
-    """
-    An enum representing the part of an IR that may be variadic.
-    This contains operands, results, and regions.
-    """
-
-    OPERAND = 1
-    RESULT = 2
-    REGION = 3
-    SUCCESSOR = 4
-
-
-def get_construct_name(construct: VarIRConstruct) -> str:
-    """Get the type name, this is used mostly for error messages."""
-    match construct:
-        case VarIRConstruct.OPERAND:
-            return "operand"
-        case VarIRConstruct.RESULT:
-            return "result"
-        case VarIRConstruct.REGION:
-            return "region"
-        case VarIRConstruct.SUCCESSOR:
-            return "successor"
-
-
 def get_plural_name(number: int, name: str) -> str:
     """
     Print a number followed by a name, possibly making the name plural.
@@ -1169,93 +1234,10 @@ def get_plural_name(number: int, name: str) -> str:
     return f"{number} {name}{'' if number == 1 else 's'}"
 
 
-def get_construct_defs(
-    op_def: OpDef, construct: VarIRConstruct
-) -> (
-    list[tuple[str, OperandDef]]
-    | list[tuple[str, ResultDef]]
-    | list[tuple[str, RegionDef]]
-    | list[tuple[str, SuccessorDef]]
-):
-    """Get the definitions of this type in an operation definition."""
-    match construct:
-        case VarIRConstruct.OPERAND:
-            return op_def.operands
-        case VarIRConstruct.RESULT:
-            return op_def.results
-        case VarIRConstruct.REGION:
-            return op_def.regions
-        case VarIRConstruct.SUCCESSOR:
-            return op_def.successors
-    assert_never(construct)
-
-
-def get_op_constructs(
-    op: ir.Operation, construct: VarIRConstruct
-) -> (
-    Sequence[ir.SSAValue]
-    | Sequence[ir.OpResult]
-    | Sequence[ir.Region]
-    | Sequence[Successor]
-):
-    """
-    Get the list of arguments of the type in an operation.
-    For example, if the argument type is an operand, get the list of
-    operands.
-    """
-    match construct:
-        case VarIRConstruct.OPERAND:
-            return op.operands
-        case VarIRConstruct.RESULT:
-            return op.results
-        case VarIRConstruct.REGION:
-            return op.regions
-        case VarIRConstruct.SUCCESSOR:
-            return op.successors
-    assert_never(construct)
-
-
-def get_attr_size_option(
-    construct: VarIRConstruct,
-) -> type[AttrSizedSegments]:
-    """Get the AttrSized option for this type."""
-    match construct:
-        case VarIRConstruct.OPERAND:
-            return AttrSizedOperandSegments
-        case VarIRConstruct.RESULT:
-            return AttrSizedResultSegments
-        case VarIRConstruct.REGION:
-            return AttrSizedRegionSegments
-        case VarIRConstruct.SUCCESSOR:
-            return AttrSizedSuccessorSegments
-    assert_never(construct)
-
-
-def get_same_variadic_size_option(
-    construct: VarIRConstruct,
-) -> type[
-    SameVariadicOperandSize
-    | SameVariadicResultSize
-    | SameVariadicRegionSize
-    | SameVariadicSuccessorSize
-]:
-    """Get the AttrSized option for this type."""
-    match construct:
-        case VarIRConstruct.OPERAND:
-            return SameVariadicOperandSize
-        case VarIRConstruct.RESULT:
-            return SameVariadicResultSize
-        case VarIRConstruct.REGION:
-            return SameVariadicRegionSize
-        case VarIRConstruct.SUCCESSOR:
-            return SameVariadicSuccessorSize
-    assert_never(construct)
-
-
 def get_multiple_variadic_options(
     construct: VarIRConstruct,
 ) -> tuple[type[SameVariadicSize], type[AttrSizedSegments]]:
-    return get_same_variadic_size_option(construct), get_attr_size_option(construct)
+    return construct.same_variadic_size_option, construct.attr_size_option
 
 
 @cache
@@ -1283,8 +1265,8 @@ def verify_variadic_attr_size(
             "to be a DenseArrayBase of i32."
         )
 
+    defs = construct.get_defs(op_def)
     def_sizes = attribute.get_values()
-    defs = get_construct_defs(op_def, construct)
 
     if len(def_sizes) != len(defs):
         raise VerifyException(
@@ -1306,12 +1288,12 @@ def verify_variadic_attr_size(
             raise VerifyException(f"expected 1 value for {name}, but got {l}")
         segment_size += l
 
-    constructs = get_op_constructs(op, construct)
+    constructs = construct.get_constructs(op)
     construct_count = len(constructs)
     if segment_size != construct_count:
         container_name = "property" if option.as_property else "attribute"
         raise VerifyException(
-            f"{get_construct_name(construct)} count ({construct_count}) does not match "
+            f"{construct.name} count ({construct_count}) does not match "
             f"the total size ({segment_size}) specified in {container_name} "
             f"'{option.attribute_name}'"
         )
@@ -1323,7 +1305,7 @@ def verify_variadic_same_size(
     """
     Verify the number of 'construct' is valid, assuming all variadics have the same size.
     """
-    defs = get_construct_defs(op_def, construct)
+    defs = construct.get_defs(op_def)
     if length == len(defs):
         return
     variadic_defs = tuple(d for _, d in defs if d.variadicity is not Variadicity.SINGLE)
@@ -1356,7 +1338,7 @@ def verify_variadic_same_size(
         if (length - len(defs)) % len(variadic_defs):
             raise VerifyException(
                 f"Operation has {get_plural_name(length - len(defs) + len(variadic_defs), construct_name)} "
-                f"for {len(variadic_defs)} variadic {get_construct_name(construct)}s marked as having the same size."
+                f"for {len(variadic_defs)} variadic {construct.name}s marked as having the same size."
             )
 
 
@@ -1364,7 +1346,7 @@ def verify_variadic_size(op: ir.Operation, op_def: OpDef, construct: VarIRConstr
     """
     Verify the number of 'construct' is valid, given the number and type of variadic definitions.
     """
-    attribute_option = get_attr_size_option(construct)
+    attribute_option = construct.attr_size_option
 
     # If the size is in the attributes, fetch it
     option = next((o for o in op_def.options if isinstance(o, attribute_option)), None)
@@ -1372,17 +1354,17 @@ def verify_variadic_size(op: ir.Operation, op_def: OpDef, construct: VarIRConstr
         verify_variadic_attr_size(op, op_def, construct, option)
     else:
         verify_variadic_same_size(
-            len(get_op_constructs(op, construct)),
+            len(construct.get_constructs(op)),
             op_def,
             construct,
-            get_construct_name(construct),
+            construct.name,
         )
 
 
 def irdl_op_verify_regions(
     op: ir.Operation, op_def: OpDef, constraint_context: VerificationContext
 ):
-    verify_variadic_size(op, op_def, VarIRConstruct.REGION)
+    verify_variadic_size(op, op_def, RegionDef)
 
     idx = 0
     for region_def_name, region_def in op_def.regions:
@@ -1427,12 +1409,12 @@ def irdl_op_verify_regions(
 def irdl_op_verify_arg_list(
     op: ir.Operation,
     op_def: OpDef,
-    construct: Literal[VarIRConstruct.OPERAND, VarIRConstruct.RESULT],
+    construct: type[OperandDef | ResultDef],
     constraint_context: VerificationContext,
 ) -> None:
     """Verify the argument list of an operation."""
     verify_variadic_size(op, op_def, construct)
-    defs = op_def.operands if construct == VarIRConstruct.OPERAND else op_def.results
+    defs = construct.get_defs(op_def)
 
     idx = 0
 
@@ -1455,15 +1437,14 @@ def irdl_op_verify_arg_list(
             else:
                 pos = f"at positions {idx} to {idx + length - 1}"
             raise VerifyException(
-                f"{get_construct_name(construct)} '{arg_name}' {pos} does not "
-                f"verify:\n{e}"
+                f"{construct.name} '{arg_name}' {pos} does not verify:\n{e}"
             ) from e
         idx += length
 
 
 @overload
 def irdl_build_arg_list(
-    construct: Literal[VarIRConstruct.OPERAND],
+    construct: type[OperandDef],
     args: Sequence[ir.SSAValue | Sequence[ir.SSAValue] | None],
     arg_defs: Sequence[tuple[str, OperandDef]],
     error_prefix: str,
@@ -1472,7 +1453,7 @@ def irdl_build_arg_list(
 
 @overload
 def irdl_build_arg_list(
-    construct: Literal[VarIRConstruct.RESULT],
+    construct: type[ResultDef],
     args: Sequence[ir.Attribute | Sequence[ir.Attribute] | None],
     arg_defs: Sequence[tuple[str, ResultDef]],
     error_prefix: str,
@@ -1481,7 +1462,7 @@ def irdl_build_arg_list(
 
 @overload
 def irdl_build_arg_list(
-    construct: Literal[VarIRConstruct.REGION],
+    construct: type[RegionDef],
     args: Sequence[ir.Region | Sequence[ir.Region] | None],
     arg_defs: Sequence[tuple[str, RegionDef]],
     error_prefix: str,
@@ -1490,28 +1471,24 @@ def irdl_build_arg_list(
 
 @overload
 def irdl_build_arg_list(
-    construct: Literal[VarIRConstruct.SUCCESSOR],
+    construct: type[SuccessorDef],
     args: Sequence[Successor | Sequence[Successor] | None],
     arg_defs: Sequence[tuple[str, SuccessorDef]],
     error_prefix: str,
 ) -> tuple[list[Successor], list[int]]: ...
 
 
-_T = TypeVar("_T")
-
-
 def irdl_build_arg_list(
     construct: VarIRConstruct,
     args: Sequence[_T | Sequence[_T] | None],
-    arg_defs: Sequence[tuple[str, Any]],
+    arg_defs: Sequence[tuple[str, IRConstructDef[object]]],
     error_prefix: str = "",
 ) -> tuple[list[_T], list[int]]:
     """Build a list of arguments (operands, results, regions)"""
 
     if len(args) != len(arg_defs):
         raise ValueError(
-            f"Expected {len(arg_defs)} {get_construct_name(construct)}, "
-            f"but got {len(args)}"
+            f"Expected {len(arg_defs)} {construct.name}, but got {len(args)}"
         )
 
     res = list[_T]()
@@ -1522,7 +1499,7 @@ def irdl_build_arg_list(
             if arg_def.variadicity is not Variadicity.OPTIONAL:
                 raise ValueError(
                     error_prefix
-                    + f"passed None to a non-optional {construct} {arg_idx} '{arg_name}'"
+                    + f"passed None to a non-optional {construct.name} {arg_idx} '{arg_name}'"
                 )
             arg_sizes.append(0)
         elif isinstance(arg, Sequence):
@@ -1531,13 +1508,13 @@ def irdl_build_arg_list(
             if arg_def.variadicity is Variadicity.SINGLE and len(arg) != 1:
                 raise ValueError(
                     error_prefix
-                    + f"passed Sequence to non-variadic {construct} {arg_idx} '{arg_name}'"
+                    + f"passed Sequence to non-variadic {construct.name} {arg_idx} '{arg_name}'"
                 )
 
             # Check we have at most one argument for optional defintions.
             if arg_def.variadicity is Variadicity.OPTIONAL and len(arg) > 1:
                 raise ValueError(
-                    error_prefix + f"optional {construct} {arg_idx} '{arg_name}' "
+                    error_prefix + f"optional {construct.name} {arg_idx} '{arg_name}' "
                     "expects a list of size at most 1 or None, but "
                     f"got a list of size {len(arg)}"
                 )
@@ -1631,22 +1608,22 @@ def irdl_op_init(
 
     # Build the operands
     built_operands, operand_sizes = irdl_build_arg_list(
-        VarIRConstruct.OPERAND, operands_arg, op_def.operands, error_prefix
+        OperandDef, operands_arg, op_def.operands, error_prefix
     )
 
     # Build the results
     built_res_types, result_sizes = irdl_build_arg_list(
-        VarIRConstruct.RESULT, result_types, op_def.results, error_prefix
+        ResultDef, result_types, op_def.results, error_prefix
     )
 
     # Build the regions
     built_regions, region_sizes = irdl_build_arg_list(
-        VarIRConstruct.REGION, regions_arg, op_def.regions, error_prefix
+        RegionDef, regions_arg, op_def.regions, error_prefix
     )
 
     # Build the successors
     built_successors, successor_sizes = irdl_build_arg_list(
-        VarIRConstruct.SUCCESSOR, successors, op_def.successors, error_prefix
+        SuccessorDef, successors, op_def.successors, error_prefix
     )
 
     # Remove all None properties
@@ -1696,30 +1673,28 @@ def irdl_op_init(
                 match option:
                     case SameVariadicOperandSize():
                         sizes = operand_sizes
-                        construct = VarIRConstruct.OPERAND
+                        construct = OperandDef
                     case SameVariadicResultSize():
                         sizes = result_sizes
-                        construct = VarIRConstruct.RESULT
+                        construct = ResultDef
                     case SameVariadicRegionSize():
                         sizes = region_sizes
-                        construct = VarIRConstruct.REGION
+                        construct = RegionDef
                     case SameVariadicSuccessorSize():
                         sizes = successor_sizes
-                        construct = VarIRConstruct.SUCCESSOR
+                        construct = SuccessorDef
                     case _:
                         raise ValueError(
                             f"Unexpected option {option} in operation definition {op_def}."
                         )
                 variadic_sizes = [
                     size
-                    for (size, def_) in zip(
-                        sizes, get_construct_defs(op_def, construct)
-                    )
+                    for (size, def_) in zip(sizes, construct.get_defs(op_def))
                     if def_[1].variadicity is not Variadicity.SINGLE
                 ]
                 if any(size != variadic_sizes[0] for size in variadic_sizes[1:]):
                     raise ValueError(
-                        f"Variadic {get_construct_name(construct)}s have different sizes: {variadic_sizes}"
+                        f"Variadic {construct.name}s have different sizes: {variadic_sizes}"
                     )
             case _:
                 pass
@@ -1735,104 +1710,77 @@ def irdl_op_init(
     )
 
 
-_Construct = TypeVar("_Construct")
+_VariadicityT = TypeVar("_VariadicityT", bound=Variadicity, covariant=True)
+_Single: TypeAlias = Literal[Variadicity.SINGLE]
+_Optional: TypeAlias = Literal[Variadicity.OPTIONAL]
+_Variadic: TypeAlias = Literal[Variadicity.VARIADIC]
 
 
-@dataclass(frozen=True)
-class BaseAccessor(ABC):
-    """
-    Base class for accessor objects for retrieving operands, results, regions, and successors.
-    """
+class Indexer(ABC, Generic[_VariadicityT]):
+    """Select a field given only the elements of a flat sequence."""
 
-    construct: VarIRConstruct
-    """The construct type we are accessing."""
+    __slots__ = ()
+
+    @overload
+    def get(self: Indexer[_Single], elements: Sequence[_T], /) -> _T: ...
+
+    @overload
+    def get(self: Indexer[_Optional], elements: Sequence[_T], /) -> _T | None: ...
+
+    @overload
+    def get(self: Indexer[_Variadic], elements: Sequence[_T], /) -> Sequence[_T]: ...
+
+    @overload
+    def get(self, elements: Sequence[_T], /) -> _T | Sequence[_T] | None: ...
 
     @abstractmethod
-    def index(
-        self, args: Sequence[_Construct]
-    ) -> _Construct | Sequence[_Construct] | None:
-        """Index the sequence of all operands/results/etc., returning the correct elements/slice."""
-        ...
-
-    def __get__(
-        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
-    ) -> Any:
-        args = get_op_constructs(obj, self.construct)
-        return self.index(args)
-
-    def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
-        """
-        Writing to a named Operation construct is unsupported.
-        It is recommended to create a new operation instead."""
-        raise NotImplementedError(
-            "Cannot write to named operands, regions, results, or successors."
-        )
+    def get(self, elements: Sequence[_T], /) -> _T | Sequence[_T] | None: ...
 
 
-@dataclass(frozen=True)
-class FixedAccessor(BaseAccessor):
-    """Access a construct at a fixed offset from the start or end of the sequence."""
+@dataclass(frozen=True, slots=True)
+class FixedSingleIndexer(Indexer[_Single]):
+    index: int
 
-    idx: int
+    def get(self, elements: Sequence[_T]) -> _T:
+        return elements[self.index]
+
+
+@dataclass(frozen=True, slots=True)
+class FixedVariadicIndexer(Indexer[_Variadic]):
+    index: slice
+
+    def get(self, elements: Sequence[_T]) -> Sequence[_T]:
+        return elements[self.index]
+
+
+@dataclass(frozen=True, slots=True)
+class OptionalIndexer(Indexer[_Optional]):
     """
-    The construct/def index, negative for constructs after the variadic group.
-    Used for when the index is the same for both the construct and the def.
+    Select an optional field when it is the only variable-length field or all
+    variadic fields have the same size. In either case, the field is present
+    exactly when there is one element per definition.
     """
 
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        return args[self.idx]
+    position: int
+    num_defs: int
+
+    def get(self, elements: Sequence[_T]) -> _T | None:
+        return elements[self.position] if len(elements) == self.num_defs else None
 
 
-@dataclass(frozen=True)
-class SameOptionalAccessor(BaseAccessor):
-    """
-    Access an optional construct when all variadic arguments have the same size.
-    This occurs when the appropriate same-size option is set
-    or there is a single variadic.
-
-    In this case either all variadics contain 1 element or no elements.
-    """
-
+@dataclass(frozen=True, slots=True)
+class _SameSizeIndexer(Indexer[_VariadicityT]):
     def_index: int
     """The number of field definitions of this construct type before this one."""
     num_defs: int
-    """Number of accessors for this construct type."""
-
-    def index(self, args: Sequence[_Construct]) -> _Construct | None:
-        if len(args) == self.num_defs:
-            return args[self.def_index]
-        return None
-
-
-@dataclass(frozen=True)
-class UniqueVariadicAccessor(BaseAccessor):
-    """
-    Access a variadic construct in the case where it is the only variadic.
-    """
-
-    arg_start: int
-    """The number of constructs before the variadic group."""
-    arg_stop: int | None
-    """A negative offset from the end, or None when there are no trailing constructs."""
-
-    def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
-        return args[self.arg_start : self.arg_stop]
-
-
-@dataclass(frozen=True)
-class SameVariadicBaseAccessor(BaseAccessor, ABC):
-    def_index: int
-    """The number of field definitions of this construct type before this one."""
-    num_defs: int
-    """Number of accessors for this construct type."""
+    """Number of field definitions of this construct type."""
     num_variadics: int
-    """Number of variadic accessors for this construct type."""
+    """Number of variadic fields for this construct type."""
     variadics_encountered: int
-    """Number of variadic accessors for this construct type which appear before this one."""
+    """Number of variadic fields for this construct type which appear before this one."""
 
 
-@dataclass(frozen=True)
-class SameVariadicAccessor(SameVariadicBaseAccessor):
+class SameSizeVariadicIndexer(_SameSizeIndexer[_Variadic]):
     """
     Access a variadic construct in the case where all variadics have the same size.
 
@@ -1841,91 +1789,184 @@ class SameVariadicAccessor(SameVariadicBaseAccessor):
     number of variadic arguments.
     """
 
-    def index(self, args: Sequence[_Construct]) -> Sequence[_Construct]:
-        variadic_diff = (len(args) - self.num_defs) // self.num_variadics
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T]) -> Sequence[_T]:
+        variadic_diff = (len(elements) - self.num_defs) // self.num_variadics
         start = self.def_index + self.variadics_encountered * variadic_diff
         end = start + 1 + variadic_diff
-        return args[start:end]
+        return elements[start:end]
 
 
-@dataclass(frozen=True)
-class SameVariadicSingleAccessor(SameVariadicBaseAccessor):
+class SameSizeSingleIndexer(_SameSizeIndexer[_Single]):
     """
     Access a non-variadic construct in the case where all variadics have the same size.
     """
 
-    def index(self, args: Sequence[_Construct]) -> _Construct:
-        variadic_diff = (len(args) - self.num_defs) // self.num_variadics
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T]) -> _T:
+        variadic_diff = (len(elements) - self.num_defs) // self.num_variadics
         start = self.def_index + self.variadics_encountered * variadic_diff
-        return args[start]
+        return elements[start]
 
 
-@dataclass(frozen=True)
-class BaseAttrAccessor(ABC):
-    """Base class for accessors that use stored segment sizes."""
+@dataclass(frozen=True, slots=True)
+class SegmentIndexer(ABC, Generic[_VariadicityT]):
+    """Select a field using one explicit size per segment."""
 
-    construct: VarIRConstruct
-    """The construct type we are accessing."""
-    idx: int
-    """
-    Index of this accessor.
-    i.e. the number of accessors of this construct type appearing before this one.
-    """
-    option: AttrSizedSegments
-    """The option that specifies where the segment sizes are stored."""
+    position: int
+
+    @overload
+    def get(
+        self: SegmentIndexer[_Single], elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T: ...
+
+    @overload
+    def get(
+        self: SegmentIndexer[_Optional], elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T | None: ...
+
+    @overload
+    def get(
+        self: SegmentIndexer[_Variadic], elements: Sequence[_T], sizes: Sequence[int]
+    ) -> Sequence[_T]: ...
+
+    @overload
+    def get(
+        self, elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T | Sequence[_T] | None: ...
 
     @abstractmethod
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        """
-        Index the sequence of all operands/results/etc., returning the correct elements/slice.
-        The `values` argument contains one size per segment.
-        """
-        ...
+    def get(
+        self, elements: Sequence[_T], sizes: Sequence[int]
+    ) -> _T | Sequence[_T] | None: ...
 
-    def __get__(self, obj: ir.Operation, objtype: type[IRDLOperation] | None = None):
-        args = get_op_constructs(obj, self.construct)
-        return self.index(self.option.sizes(obj), args)
+
+class SingleSegmentIndexer(SegmentIndexer[_Single]):
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T], sizes: Sequence[int]) -> _T:
+        return elements[sum(sizes[: self.position])]
+
+
+class OptionalSegmentIndexer(SegmentIndexer[_Optional]):
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T], sizes: Sequence[int]) -> _T | None:
+        if sizes[self.position]:
+            return elements[sum(sizes[: self.position])]
+        return None
+
+
+class VariadicSegmentIndexer(SegmentIndexer[_Variadic]):
+    __slots__ = ()
+
+    def get(self, elements: Sequence[_T], sizes: Sequence[int]) -> Sequence[_T]:
+        start = sum(sizes[: self.position])
+        return elements[start : start + sizes[self.position]]
+
+
+@dataclass(frozen=True, slots=True)
+class _BaseAccessor(Generic[_ElementT]):
+    """Named operation fields are read-only."""
+
+    def_type: type[IRConstructDef[_ElementT]]
 
     def __set__(self, instance: ir.Operation, value: Never) -> NoReturn:
-        """
-        Writing to a named Operation construct is unsupported.
-        It is recommended to create a new operation instead."""
         raise NotImplementedError(
             "Cannot write to named operands, regions, results, or successors."
         )
 
 
-@dataclass(frozen=True)
-class SingleAttrAccessor(BaseAttrAccessor):
-    """Access a non-variadic construct using stored segment sizes."""
+@dataclass(frozen=True, slots=True)
+class Accessor(_BaseAccessor[_ElementT], Generic[_ElementT, _VariadicityT]):
+    """
+    Read a named field by applying its indexer to the operation's elements.
 
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        return args[sum(values[: self.idx])]
+    The same indexer can select the field in a parallel sequence, such as
+    operand uses or the unresolved operands in the assembly parser.
+    """
+
+    indexer: Indexer[_VariadicityT]
+
+    @overload
+    def __get__(
+        self: Accessor[_ElementT, _Single],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT: ...
+
+    @overload
+    def __get__(
+        self: Accessor[_ElementT, _Optional],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT | None: ...
+
+    @overload
+    def __get__(
+        self: Accessor[_ElementT, _Variadic],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> Sequence[_ElementT]: ...
+
+    @overload
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None: ...
+
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None:
+        return self.indexer.get(self.def_type.get_constructs(obj))
 
 
-@dataclass(frozen=True)
-class VariadicAttrAccessor(BaseAttrAccessor):
-    """Access a variadic construct using stored segment sizes."""
+@dataclass(frozen=True, slots=True)
+class SegmentAccessor(_BaseAccessor[_ElementT], Generic[_ElementT, _VariadicityT]):
+    """Supply the elements and their current segment sizes to an indexer."""
 
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        start = sum(values[: self.idx])
-        return args[start : start + values[self.idx]]
+    indexer: SegmentIndexer[_VariadicityT]
+    option: AttrSizedSegments
 
+    @overload
+    def __get__(
+        self: SegmentAccessor[_ElementT, _Single],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT: ...
 
-@dataclass(frozen=True)
-class OptionalAttrAccessor(BaseAttrAccessor):
-    """Access an optional construct using stored segment sizes."""
+    @overload
+    def __get__(
+        self: SegmentAccessor[_ElementT, _Optional],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> _ElementT | None: ...
 
-    def index(self, values: Sequence[int], args: Sequence[Any]) -> Any:
-        if values[self.idx]:
-            return args[sum(values[: self.idx])]
-        return None
+    @overload
+    def __get__(
+        self: SegmentAccessor[_ElementT, _Variadic],
+        obj: ir.Operation,
+        objtype: type[ir.Operation] | None = None,
+    ) -> Sequence[_ElementT]: ...
+
+    @overload
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None: ...
+
+    def __get__(
+        self, obj: ir.Operation, objtype: type[ir.Operation] | None = None
+    ) -> _ElementT | Sequence[_ElementT] | None:
+        elements = self.def_type.get_constructs(obj)
+        sizes = self.option.sizes(obj)
+        return self.indexer.get(elements, sizes)
 
 
 def irdl_op_arg_definition(
     new_attrs: dict[str, Any], construct: VarIRConstruct, op_def: OpDef
 ) -> None:
-    defs = get_construct_defs(op_def, construct)
+    defs = construct.get_defs(op_def)
 
     if op_def.options:
         option_types = get_multiple_variadic_options(construct)
@@ -1941,14 +1982,14 @@ def irdl_op_arg_definition(
     if num_variadics < 2 and options:
         raise PyRDLOpDefinitionError(
             f"{type(options[0]).__name__} requires at least two variadic "
-            f"{get_construct_name(construct)}s, but operation {op_def.name} "
+            f"{construct.name}s, but operation {op_def.name} "
             f"defines {num_variadics}."
         )
     if num_variadics >= 2 and len(options) != 1:
         same_size, attr_sized = get_multiple_variadic_options(construct)
         raise PyRDLOpDefinitionError(
             f"Operation {op_def.name} defines {num_variadics} variadic "
-            f"{get_construct_name(construct)}s and must specify exactly one of "
+            f"{construct.name}s and must specify exactly one of "
             f"{same_size.__name__} or {attr_sized.__name__}."
         )
 
@@ -1960,31 +2001,27 @@ def irdl_op_arg_definition(
         for arg_idx, (arg_name, arg_def) in enumerate(defs):
             if arg_def.variadicity is not Variadicity.SINGLE:
                 if arg_def.variadicity is Variadicity.OPTIONAL:
-                    new_attrs[arg_name] = SameOptionalAccessor(
-                        construct, arg_idx, num_defs
-                    )
+                    indexer = OptionalIndexer(arg_idx, num_defs)
                 else:
-                    new_attrs[arg_name] = SameVariadicAccessor(
-                        construct,
-                        arg_idx,
-                        num_defs,
-                        num_variadics,
-                        variadics_encountered,
+                    indexer = SameSizeVariadicIndexer(
+                        arg_idx, num_defs, num_variadics, variadics_encountered
                     )
                 variadics_encountered += 1
             else:
-                new_attrs[arg_name] = SameVariadicSingleAccessor(
-                    construct, arg_idx, num_defs, num_variadics, variadics_encountered
+                indexer = SameSizeSingleIndexer(
+                    arg_idx, num_defs, num_variadics, variadics_encountered
                 )
+            new_attrs[arg_name] = Accessor(construct, indexer)
         return
     if isinstance(option, AttrSizedSegments):
         for arg_idx, (arg_name, arg_def) in enumerate(defs):
             if arg_def.variadicity is Variadicity.OPTIONAL:
-                new_attrs[arg_name] = OptionalAttrAccessor(construct, arg_idx, option)
+                segment_indexer = OptionalSegmentIndexer(arg_idx)
             elif arg_def.variadicity is Variadicity.VARIADIC:
-                new_attrs[arg_name] = VariadicAttrAccessor(construct, arg_idx, option)
+                segment_indexer = VariadicSegmentIndexer(arg_idx)
             else:
-                new_attrs[arg_name] = SingleAttrAccessor(construct, arg_idx, option)
+                segment_indexer = SingleSegmentIndexer(arg_idx)
+            new_attrs[arg_name] = SegmentAccessor(construct, segment_indexer, option)
         return
 
     before_variadic = True
@@ -1995,18 +2032,17 @@ def irdl_op_arg_definition(
             if arg_def.variadicity is not Variadicity.SINGLE:
                 before_variadic = False
                 if arg_def.variadicity is Variadicity.OPTIONAL:
-                    new_attrs[arg_name] = SameOptionalAccessor(
-                        construct, arg_idx, num_defs
-                    )
+                    indexer = OptionalIndexer(arg_idx, num_defs)
                 else:
                     num_trailing = num_defs - arg_idx - 1
-                    new_attrs[arg_name] = UniqueVariadicAccessor(
-                        construct, arg_idx, -num_trailing if num_trailing else None
+                    indexer = FixedVariadicIndexer(
+                        slice(arg_idx, -num_trailing if num_trailing else None)
                     )
             else:
-                new_attrs[arg_name] = FixedAccessor(construct, arg_idx)
+                indexer = FixedSingleIndexer(arg_idx)
         else:
-            new_attrs[arg_name] = FixedAccessor(construct, arg_idx - num_defs)
+            indexer = FixedSingleIndexer(arg_idx - num_defs)
+        new_attrs[arg_name] = Accessor(construct, indexer)
 
 
 @dataclass(frozen=True)
@@ -2076,16 +2112,16 @@ def get_accessors_from_op_def(
     new_attrs = dict[str, Any]()
 
     # Add operand access fields
-    irdl_op_arg_definition(new_attrs, VarIRConstruct.OPERAND, op_def)
+    irdl_op_arg_definition(new_attrs, OperandDef, op_def)
 
     # Add result access fields
-    irdl_op_arg_definition(new_attrs, VarIRConstruct.RESULT, op_def)
+    irdl_op_arg_definition(new_attrs, ResultDef, op_def)
 
     # Add region access fields
-    irdl_op_arg_definition(new_attrs, VarIRConstruct.REGION, op_def)
+    irdl_op_arg_definition(new_attrs, RegionDef, op_def)
 
     # Add successor access fields
-    irdl_op_arg_definition(new_attrs, VarIRConstruct.SUCCESSOR, op_def)
+    irdl_op_arg_definition(new_attrs, SuccessorDef, op_def)
 
     for accessor_name, (
         attribute_name,

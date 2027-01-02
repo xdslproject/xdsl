@@ -32,17 +32,19 @@ from xdsl.ir import (
     TypedAttribute,
 )
 from xdsl.irdl import (
-    BaseAccessor,
+    Accessor,
     IRDLOperation,
     IRDLOperationInvT,
     OpDef,
+    OperandDef,
     OptAttributeDef,
     OptPropertyDef,
     ParamAttrDef,
+    ResultDef,
     Successor,
+    Variadicity,
     VarIRConstruct,
     VerificationContext,
-    get_construct_defs,
     is_const_classvar,
     verify_variadic_same_size,
 )
@@ -836,10 +838,9 @@ class OperandsOrResultDirective(TypeableDirective, ABC):
         op_def = op_type.get_irdl_definition()
         verify_variadic_same_size(len(set_to), op_def, construct, field_name)
 
-        for i, (name, _) in enumerate(get_construct_defs(op_def, construct)):
-            accessor = op_type.__dict__[name]
-            assert isinstance(accessor, BaseAccessor)
-            res = accessor.index(set_to)
+        for i, (name, _) in enumerate(construct.get_defs(op_def)):
+            accessor: Accessor[object, Variadicity] = op_type.__dict__[name]
+            res = accessor.indexer.get(set_to)
             if res is None:
                 res = ()
             if not isinstance(res, Sequence):
@@ -858,7 +859,7 @@ class OperandsDirective(OperandsOrResultDirective, FormatDirective):
         self._set_using_variadic_index(
             state.op_type,
             state.operand_types,
-            VarIRConstruct.OPERAND,
+            OperandDef,
             "operand type",
             types,
         )
@@ -877,7 +878,7 @@ class OperandsDirective(OperandsOrResultDirective, FormatDirective):
             self._set_using_variadic_index(
                 state.op_type,
                 state.operands,
-                VarIRConstruct.OPERAND,
+                OperandDef,
                 "operand",
                 operands,
             )
@@ -1032,7 +1033,7 @@ class ResultsDirective(OperandsOrResultDirective):
         self._set_using_variadic_index(
             state.op_type,
             state.result_types,
-            VarIRConstruct.RESULT,
+            ResultDef,
             "result type",
             types,
         )
