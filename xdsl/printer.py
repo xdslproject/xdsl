@@ -662,7 +662,11 @@ class Printer(BasePrinter[str]):
         end_op_pos = self._current_column
         if op in self.diagnostic.op_messages:
             for message in self.diagnostic.op_messages[op]:
-                self._add_message_on_next_line(message, begin_op_pos, end_op_pos)
+                self._pending_messages.append(
+                    self._PendingMessage(
+                        message, begin_op_pos, end_op_pos, self._indent
+                    )
+                )
         if isinstance(op, UnregisteredOp):
             op_name = op.op_name
             del op.attributes["op_name__"]
