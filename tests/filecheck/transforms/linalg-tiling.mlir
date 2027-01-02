@@ -739,3 +739,64 @@ func.func @empty_tile_sizes(%A: tensor<4x6xf32>, %B: tensor<6x4xf32>, %C: tensor
 // CHECK-NEXT:    %D = linalg.matmul {test_tile_sizes = array<i32>} ins(%A, %B : tensor<4x6xf32>, tensor<6x4xf32>) outs(%C : tensor<4x4xf32>) -> tensor<4x4xf32>
 // CHECK-NEXT:    func.return %D : tensor<4x4xf32>
 // CHECK-NEXT:  }
+
+// -----
+
+// A floordiv of a tiled dimension by a step that divides the tile size is tiled.
+func.func @floordiv_step_divides_tile(%in: memref<5xi64>, %out: memref<9xi64>) {
+  linalg.generic {indexing_maps = [affine_map<(i) -> (i floordiv 2)>, affine_map<(i) -> (i)>], iterator_types = ["parallel"]} ins(%in : memref<5xi64>) outs(%out : memref<9xi64>) attrs = {test_tile_sizes = array<i32: 4>} {
+  ^bb0(%a: i64, %o: i64):
+    linalg.yield %a : i64
+  }
+  func.return
+}
+
+// CHECK:      builtin.module {
+// CHECK-NEXT:   func.func @floordiv_step_divides_tile(%in: memref<5xi64>, %out: memref<9xi64>) {
+// CHECK-NEXT:     %0 = arith.constant 0 : index
+// CHECK-NEXT:     %1 = arith.constant 9 : index
+// CHECK-NEXT:     %2 = arith.constant 4 : index
+// CHECK-NEXT:     scf.for %3 = %0 to %1 step %2 {
+// CHECK-NEXT:       %4 = affine.min affine_map<(d0, d1, d2) -> (d0, (d1 + (d2 * -1)))> (%2, %1, %3)
+// CHECK-NEXT:       %5 = affine.apply affine_map<(d0) -> ((d0 + -1))> (%4)
+// CHECK-NEXT:       %6 = affine.apply affine_map<(d0) -> ((d0 floordiv 2))> (%3)
+// CHECK-NEXT:       %7 = affine.apply affine_map<(d0) -> (((d0 floordiv 2) + 1))> (%5)
+// CHECK-NEXT:       %8 = memref.subview %in[%6] [%7] [1] : memref<5xi64> to memref<?xi64, strided<[1], offset: ?>>
+// CHECK-NEXT:       %9 = memref.subview %out[%3] [%4] [1] : memref<9xi64> to memref<?xi64, strided<[1], offset: ?>>
+// CHECK-NEXT:       linalg.generic {indexing_maps = [affine_map<(d0) -> ((d0 floordiv 2))>, affine_map<(d0) -> (d0)>], iterator_types = ["parallel"]} ins(%8 : memref<?xi64, strided<[1], offset: ?>>) outs(%9 : memref<?xi64, strided<[1], offset: ?>>) {
+// CHECK-NEXT:       ^bb0(%a: i64, %o: i64):
+// CHECK-NEXT:         linalg.yield %a : i64
+// CHECK-NEXT:       }
+// CHECK-NEXT:     }
+// CHECK-NEXT:     func.return
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
+
+// -----
+
+// A tile that covers the whole range leaves a single tile, so any step is fine.
+func.func @floordiv_single_tile(%in: memref<5xi64>, %out: memref<9xi64>) {
+  linalg.generic {indexing_maps = [affine_map<(i) -> (i floordiv 2)>, affine_map<(i) -> (i)>], iterator_types = ["parallel"]} ins(%in : memref<5xi64>) outs(%out : memref<9xi64>) attrs = {test_tile_sizes = array<i32: 9>} {
+  ^bb0(%a: i64, %o: i64):
+    linalg.yield %a : i64
+  }
+  func.return
+}
+
+// CHECK:      builtin.module {
+// CHECK-NEXT:   func.func @floordiv_single_tile(%in: memref<5xi64>, %out: memref<9xi64>) {
+// CHECK-NEXT:     %0 = arith.constant 0 : index
+// CHECK-NEXT:     %1 = arith.constant 9 : index
+// CHECK-NEXT:     %2 = arith.constant 9 : index
+// CHECK-NEXT:     scf.for %3 = %0 to %1 step %2 {
+// CHECK-NEXT:       %4 = affine.apply affine_map<(d0) -> ((d0 floordiv 2))> (%3)
+// CHECK-NEXT:       %5 = memref.subview %in[%4] [5] [1] : memref<5xi64> to memref<5xi64, strided<[1], offset: ?>>
+// CHECK-NEXT:       %6 = memref.subview %out[%3] [9] [1] : memref<9xi64> to memref<9xi64, strided<[1], offset: ?>>
+// CHECK-NEXT:       linalg.generic {indexing_maps = [affine_map<(d0) -> ((d0 floordiv 2))>, affine_map<(d0) -> (d0)>], iterator_types = ["parallel"]} ins(%5 : memref<5xi64, strided<[1], offset: ?>>) outs(%6 : memref<9xi64, strided<[1], offset: ?>>) {
+// CHECK-NEXT:       ^bb0(%a: i64, %o: i64):
+// CHECK-NEXT:         linalg.yield %a : i64
+// CHECK-NEXT:       }
+// CHECK-NEXT:     }
+// CHECK-NEXT:     func.return
+// CHECK-NEXT:   }
+// CHECK-NEXT: }
