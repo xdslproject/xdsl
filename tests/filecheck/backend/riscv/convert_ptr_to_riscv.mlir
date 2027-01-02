@@ -33,3 +33,38 @@ ptr_xdsl.store %v, %p : i32, !ptr_xdsl.ptr
 %v1 = ptr_xdsl.load %p2 : !ptr_xdsl.ptr -> f128
 "test.op"(%v1) : (f128) -> ()
 // CHECK: Lowering memref.load op with floating point type f128 not yet implemented
+
+// -----
+
+%size = "test.op"() : () -> index
+// CHECK:       %size = "test.op"() : () -> index
+
+%a = ptr_xdsl.alloc %size : index -> !ptr_xdsl.ptr
+// CHECK-NEXT:  %size_1 = builtin.unrealized_conversion_cast %size : index to !riscv.reg
+// CHECK-NEXT:  %a = riscv.mv %size_1 : (!riscv.reg) -> !riscv.reg<a0>
+// CHECK-NEXT:  %a_1 = riscv_func.call @malloc(%a) : (!riscv.reg<a0>) -> !riscv.reg<a0>
+// CHECK-NEXT:  %a_2 = riscv.mv %a_1 : (!riscv.reg<a0>) -> !riscv.reg
+
+ptr_xdsl.dealloc %a : !ptr_xdsl.ptr
+// CHECK-NEXT:  %0 = riscv.mv %a_2 : (!riscv.reg) -> !riscv.reg<a0>
+// CHECK-NEXT:  riscv_func.call @free(%0) : (!riscv.reg<a0>) -> ()
+
+ptr_xdsl.global constant @global = dense<[1.0, 2.0]> : tensor<2xf64>
+// CHECK-NEXT:  riscv.assembly_section ".data" {
+// CHECK-NEXT:    riscv.label "global"
+// CHECK-NEXT:    riscv.directive ".word" "0x0,0x3ff00000,0x0,0x40000000"
+// CHECK-NEXT:  }
+
+%g = ptr_xdsl.get_global @global : !ptr_xdsl.ptr
+"test.op"(%g) : (!ptr_xdsl.ptr) -> ()
+// CHECK-NEXT:  %g = rv32.li "global" : !riscv.reg
+// CHECK-NEXT:  "test.op"(%g) : (!riscv.reg) -> ()
+
+// CHECK-NEXT:  riscv_func.func private @malloc(!riscv.reg<a0>) -> !riscv.reg<a0>
+// CHECK-NEXT:  riscv_func.func private @free(!riscv.reg<a0>) -> ()
+
+// -----
+
+ptr_xdsl.global @bytes = dense<[1, 2]> : tensor<2xi8>
+
+// CHECK: Lowering ptr_xdsl.global with a size that is not a multiple of 4 bytes is not yet implemented

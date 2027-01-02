@@ -31,4 +31,25 @@ func.func private @example(!ptr_xdsl.ptr) -> !ptr_xdsl.ptr
 %from_ptr = ptr_xdsl.from_ptr %ptr : !ptr_xdsl.ptr -> memref<1xf32>
 "test.op"(%from_ptr) : (memref<1xf32>) -> ()
 
+// CHECK-NEXT: %a = arith.index_cast %1 : index to i64
+// CHECK-NEXT: %a_1 = llvm.call @malloc(%a) : (i64) -> !llvm.ptr
+%a = ptr_xdsl.alloc %1 : index -> !ptr_xdsl.ptr
+
+// CHECK-NEXT: llvm.call @free(%a_1) : (!llvm.ptr) -> ()
+ptr_xdsl.dealloc %a : !ptr_xdsl.ptr
+
+// CHECK-NEXT: llvm.mlir.global private constant @matrix(dense<1.000000e+00> : tensor<2x3xf32>) {addr_space = 0 : i32, alignment = 64 : i64} : !llvm.array<2 x !llvm.array<3 x f32>>
+ptr_xdsl.global constant @matrix = dense<1.0> : tensor<2x3xf32> {sym_visibility = "private", alignment = 64 : i64}
+
+// CHECK-NEXT: llvm.mlir.global external @scalar(7 : i32) {addr_space = 0 : i32} : i32
+ptr_xdsl.global @scalar = dense<7> : tensor<i32>
+
+// CHECK-NEXT: %g = llvm.mlir.addressof @matrix : !llvm.ptr
+// CHECK-NEXT: "test.op"(%g) : (!llvm.ptr) -> ()
+%g = ptr_xdsl.get_global @matrix : !ptr_xdsl.ptr
+"test.op"(%g) : (!ptr_xdsl.ptr) -> ()
+
+// CHECK-NEXT: llvm.func @malloc(i64) -> !llvm.ptr
+// CHECK-NEXT: llvm.func @free(!llvm.ptr)
+
 // CHECK-NEXT: }
