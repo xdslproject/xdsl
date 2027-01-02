@@ -48,21 +48,26 @@ OpT = TypeVar("OpT", bound="Operation")
 DialectInterfaceT = TypeVar("DialectInterfaceT", bound=DialectInterface)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Dialect:
-    """Contains the operations and attributes of a specific dialect"""
+    """A fixed collection of operation classes, attribute classes, and interfaces."""
 
     _name: str
+    _operations: tuple[type[Operation], ...]
+    _attributes: tuple[type[Attribute], ...]
+    _interfaces: tuple[DialectInterface, ...]
 
-    _operations: list[type[Operation]] = field(
-        default_factory=list[type["Operation"]], init=True, repr=True
-    )
-    _attributes: list[type[Attribute]] = field(
-        default_factory=list[type["Attribute"]], init=True, repr=True
-    )
-    _interfaces: list[DialectInterface] = field(
-        default_factory=list[DialectInterface], init=True, repr=True
-    )
+    def __init__(
+        self,
+        _name: str,
+        _operations: Iterable[type[Operation]] = (),
+        _attributes: Iterable[type[Attribute]] = (),
+        _interfaces: Iterable[DialectInterface] = (),
+    ):
+        object.__setattr__(self, "_name", _name)
+        object.__setattr__(self, "_operations", tuple(_operations))
+        object.__setattr__(self, "_attributes", tuple(_attributes))
+        object.__setattr__(self, "_interfaces", tuple(_interfaces))
 
     @property
     def operations(self) -> Iterator[type[Operation]]:

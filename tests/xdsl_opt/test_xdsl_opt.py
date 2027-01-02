@@ -33,6 +33,68 @@ def test_opt():
     assert opt.available_passes.keys()
 
 
+@pytest.mark.parametrize("split", [False, True])
+def test_run_with_stdin(split: bool, capsys: pytest.CaptureFixture[str]):
+    args = ["--split-input-file"] if split else []
+    with TextIOWrapper(BytesIO(b"builtin.module {}")) as source:
+        with patch("sys.stdin", source):
+            xDSLOptMain(args=args).run()
+        assert not source.buffer.closed
+    assert capsys.readouterr().out.strip() == "builtin.module {\n}"
+
+
+def test_output_file_and_stdout(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    path = tmp_path / "output.mlir"
+    args = [
+        "tests/xdsl_opt/empty_program.mlir",
+        "-o",
+        str(path),
+        "-p",
+        "canonicalize,dce",
+        "--print-between-passes",
+        "--time-passes",
+    ]
+    xDSLOptMain(args=args).run()
+    assert path.read_text().strip() == "builtin.module {\n}"
+    output = capsys.readouterr().out
+    assert "IR after canonicalize:\nbuiltin.module" in output
+    assert "Pass dce took " in output
+
+
+def test_run_with_split_diagnostics(capsys: pytest.CaptureFixture[str]):
+    source = BytesIO(b"builtin.module {}\n// -----\nbuiltin.module {")
+    with TextIOWrapper(source) as stdin, patch("sys.stdin", stdin):
+        xDSLOptMain(args=["--split-input-file", "--parsing-diagnostics"]).run()
+        assert not source.closed
+    assert "// -----\nstdin:3:" in capsys.readouterr().out
+
+
+def test_disable_verify_only_skips_operation_verification():
+    path = "tests/xdsl_opt/unverified_program.mlir"
+    xDSLOptMain(args=[path, "--disable-verify"]).run()
+    with pytest.raises(DiagnosticException, match="does not verify"):
+        xDSLOptMain(args=[path]).run()
+
+    source = BytesIO(b"builtin.module attributes {test.bad = !hw.array<2xsi8>} {}")
+    with TextIOWrapper(source) as stdin, patch("sys.stdin", stdin):
+        with pytest.raises(ParseError, match="must be a signless integer"):
+            xDSLOptMain(args=["--disable-verify"]).run()
+    with pytest.raises(ValueError, match="bitwidth should be nonnegative"):
+        builtin.IntegerType(-1)
+
+
+def test_diagnostic_color_is_scoped_to_run(capsys: pytest.CaptureFixture[str]):
+    path = "tests/xdsl_opt/unverified_program.mlir"
+    with pytest.raises(DiagnosticException) as exc:
+        xDSLOptMain(args=[path, "--syntax-highlight"]).run()
+    assert "\x1b[" in "".join(exc.value.__notes__)
+
+    xDSLOptMain(args=[path, "--verify-diagnostics"]).run()
+    plain = capsys.readouterr().out
+    assert "does not verify" in plain
+    assert "\x1b[" not in plain
+
+
 def test_multiverse_discovered_once_per_instance():
     with patch.object(
         Universe, "get_multiverse", wraps=Universe.get_multiverse
@@ -73,18 +135,25 @@ def test_binary_split_input(tmp_path: Path):
     path.write_bytes(first + b"// -----" + second)
 
     opt = xDSLOptMain(args=[str(path), "--split-input-file"])
-    chunks, extension = opt.prepare_input()
-
-    assert extension == "mlir"
-    assert len(chunks) == 2
-    for (stream, offset), (source, expected_offset) in zip(
-        chunks, ((first, 0), (second, 2)), strict=True
-    ):
-        with stream:
-            assert stream.read() == source
+    with opt.prepare_input() as (chunks, extension):
+        assert extension == "mlir"
+        expected = ((first, 0), (second, 2))
+        for (stream, offset), (data, expected_offset) in zip(
+            chunks, expected, strict=True
+        ):
+            assert stream.read() == data
             assert offset == expected_offset
             stream.seek(0)
             assert opt.parse_chunk(stream, extension) is not None
+
+
+def test_split_input_in_place(tmp_path: Path):
+    path = tmp_path / "input.mlir"
+    path.write_text("builtin.module @first {}\n// -----\nbuiltin.module @second {}")
+    xDSLOptMain(args=[str(path), "--split-input-file", "-o", str(path)]).run()
+    first, second = path.read_text().split("// -----")
+    assert "@first" in first
+    assert "@second" in second
 
 
 def test_empty_program():

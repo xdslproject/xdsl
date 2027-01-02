@@ -10,7 +10,7 @@ from immutabledict import immutabledict
 
 import xdsl.parser as affine_parser
 from xdsl.context import Context
-from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface
+from xdsl.dialect_interfaces.op_asm import OpAsmDialectInterface, ResourceHandle
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
     AffineMapAttr,
@@ -118,12 +118,10 @@ class AttrParser(BaseParser):
     The key is the alias name, including the `!` or `#` prefix.
     """
 
-    dialect_resources: set[tuple[str, str]] = field(
-        default_factory=set[tuple[str, str]]
+    dialect_resources: dict[tuple[str, str], ResourceHandle] = field(
+        default_factory=dict[tuple[str, str], ResourceHandle]
     )
-    """
-    Set of resource references encountered during parsing.
-    """
+    """Map each dialect and resource name to a handle local to this input."""
 
     def parse_optional_type(self) -> TypeAttribute | None:
         """
@@ -1003,29 +1001,21 @@ class AttrParser(BaseParser):
 
         return OpaqueAttr.from_strings(*str_lit_list, type=type)
 
-    def _parse_dialect_resource_handle(
-        self, dialect_name: str, interface: OpAsmDialectInterface
-    ) -> str:
-        key = self.parse_identifier(context_msg=" for resource handle")
+    def _parse_dialect_resource_handle(self, dialect_name: str) -> ResourceHandle:
+        key = self.parse_identifier_or_str_literal(context_msg=" for resource handle")
 
-        if (dialect_name, key) not in self.dialect_resources:
-            key = interface.declare_resource(key)
-            self.dialect_resources.add((dialect_name, key))
-
-        return key
+        if (handle := self.dialect_resources.get((dialect_name, key))) is None:
+            handle = ResourceHandle(key)
+            self.dialect_resources[dialect_name, key] = handle
+        return handle
 
     def _parse_builtin_dense_resource_attr(self) -> DenseResourceAttr:
         self.parse_characters("<", " in dense_resource attribute")
 
-        resource_interface = self.ctx.get_dialect("builtin").get_interface(
-            OpAsmDialectInterface
-        )
-        if not resource_interface:
+        if not self.ctx.get_dialect("builtin").has_interface(OpAsmDialectInterface):
             self.raise_error("builtin dialect should have an OpAsmDialectInterface")
 
-        resource_handle = self._parse_dialect_resource_handle(
-            "builtin", resource_interface
-        )
+        resource_handle = self._parse_dialect_resource_handle("builtin")
 
         self.parse_characters(">", " in dense_resource attribute")
         self.parse_characters(":", " in dense_resource attribute")

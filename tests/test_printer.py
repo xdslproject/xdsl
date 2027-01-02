@@ -7,6 +7,7 @@ import pytest
 
 from xdsl.builder import ImplicitBuilder
 from xdsl.context import Context
+from xdsl.dialect_interfaces.op_asm import ResourceBlob
 from xdsl.dialects import test
 from xdsl.dialects.arith import AddiOp, Arith, ConstantOp
 from xdsl.dialects.builtin import (
@@ -15,6 +16,7 @@ from xdsl.dialects.builtin import (
     Builtin,
     CallSiteLoc,
     ComplexType,
+    DenseResourceAttr,
     FileLineColLoc,
     FloatAttr,
     FunctionType,
@@ -28,11 +30,13 @@ from xdsl.dialects.builtin import (
     Signedness,
     StringAttr,
     SymbolRefAttr,
+    TensorType,
     UnitAttr,
     UnknownLoc,
     bf16,
     f32,
     i1,
+    i8,
     i32,
 )
 from xdsl.dialects.func import Func
@@ -54,13 +58,49 @@ from xdsl.irdl import (
     var_result_def,
 )
 from xdsl.parser import AttrParser, Parser
-from xdsl.printer import Printer, SSANameState
+from xdsl.printer import (
+    Printer,
+    SSANameState,
+    diagnostic_printer,
+    get_diagnostic_printer,
+)
 from xdsl.syntax_printer import SyntaxPrinter
 from xdsl.utils.color_printer import ColorPrinter
 from xdsl.utils.colors import Colors
 from xdsl.utils.diagnostic import Diagnostic
 from xdsl.utils.exceptions import ParseError
 from xdsl.utils.test_value import create_ssa_value
+
+
+def test_print_distinct_resources_with_same_key():
+    ctx = Context()
+    first = DenseResourceAttr("data", TensorType(i8, [1]))
+    second = DenseResourceAttr("data", TensorType(i8, [1]))
+    ctx.register_resource(first.resource_handle, ResourceBlob(b"\x01", alignment=4))
+    ctx.register_resource(second.resource_handle, ResourceBlob(b"\x02", alignment=4))
+    module = ModuleOp(
+        [], attributes={"test.a": first, "test.b": second, "test.c": first}
+    )
+    output = StringIO()
+    printer = Printer(stream=output)
+    printer.print_op(module)
+    printer.print_metadata(ctx)
+    text = output.getvalue()
+    assert text.count("dense_resource<data>") == 2
+    assert text.count("dense_resource<data_1>") == 1
+    assert text.count('data: "0x0400000001"') == 1
+    assert text.count('data_1: "0x0400000002"') == 1
+    assert first.resource_handle.key == second.resource_handle.key == "data"
+
+    other = Context()
+    other.load_dialect(Builtin)
+    parsed = Parser(other, text).parse_module()
+    for key, original in module.attributes.items():
+        attr = parsed.attributes[key]
+        assert isinstance(attr, DenseResourceAttr)
+        assert isinstance(original, DenseResourceAttr)
+        assert attr.get_blob(other) == original.get_blob(ctx)
+        assert attr.get_blob(ctx) is None
 
 
 def test_simple_forgotten_op():
@@ -215,6 +255,64 @@ def test_op_message():
     diagnostic.add_message(first_op, "Test message")
 
     assert_print_op(module, expected, diagnostic=diagnostic)
+
+    with pytest.raises(ValueError, match="invalid IR") as exc:
+        diagnostic.raise_exception(first_op, ValueError("invalid IR"))
+    assert exc.value.__notes__ == [expected]
+
+
+def test_diagnostic_detached_block_and_region():
+    op = test.TestOp(result_types=[i32])
+    block = Block([op])
+    diagnostic = Diagnostic()
+    diagnostic.add_message(op, "fail")
+
+    annotated_op = """\
+  %0 = "test.op"() : () -> i32
+  ^^^^^^^^^^^^^^
+  | fail
+  --------------
+"""
+    with pytest.raises(ValueError, match="invalid IR") as exc:
+        diagnostic.raise_exception(op, ValueError("invalid IR"))
+    assert exc.value.__notes__ == ["\n^bb0:\n" + annotated_op]
+
+    region = Region(block)
+    with pytest.raises(ValueError, match="invalid IR") as exc:
+        diagnostic.raise_exception(op, ValueError("invalid IR"))
+    assert exc.value.__notes__ == ["{\n" + annotated_op + "}"]
+
+    with diagnostic_printer(SyntaxPrinter):
+        with pytest.raises(ValueError, match="invalid IR") as exc:
+            diagnostic.raise_exception(region, ValueError("invalid IR"))
+    assert '\x1b[31m%0 = "test.op"() : () -> i32\x1b[0m' in exc.value.__notes__[0]
+
+
+def test_scoped_diagnostic_printer():
+    class CustomPrinter(Printer):
+        def print_op(self, op: Operation) -> None:
+            self.print_string("custom ")
+            super().print_op(op)
+
+    op = test.TestOp()
+    diagnostic = Diagnostic()
+    diagnostic.add_message(op, "fail")
+    error = ValueError("invalid operation")
+    error.add_note("existing note")
+
+    with diagnostic_printer(SyntaxPrinter):
+        with (
+            pytest.raises(ValueError, match="invalid operation") as exc,
+            diagnostic_printer(CustomPrinter),
+        ):
+            diagnostic.raise_exception(op, error)
+        assert get_diagnostic_printer() is SyntaxPrinter
+    assert get_diagnostic_printer() is Printer
+    assert exc.value is error
+    original, annotated = error.__notes__
+    assert original == "existing note"
+    assert annotated.startswith('custom "test.op"')
+    assert "| fail" in annotated
 
 
 def test_two_different_op_messages():

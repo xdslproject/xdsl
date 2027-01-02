@@ -3,30 +3,32 @@ import dataclasses
 import inspect
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from importlib.metadata import version
 from io import BytesIO, StringIO
-from itertools import accumulate
 from typing import IO, Any, ClassVar, cast
 
 from xdsl.context import Context
 from xdsl.dialects.builtin import ModuleOp
-from xdsl.ir import Attribute
 from xdsl.passes import ModulePass, PassPipeline
-from xdsl.printer import Printer
+from xdsl.printer import Printer, diagnostic_printer
+from xdsl.syntax_printer import SyntaxPrinter
 from xdsl.tools.command_line_tool import CommandLineTool
 from xdsl.utils.arg_spec import parse_spec
-from xdsl.utils.diagnostic import Diagnostic
 from xdsl.utils.exceptions import DiagnosticException, ParseError, ShrinkException
 from xdsl.utils.target import Target
 
+_InputChunk = tuple[IO[bytes], int]
 
-def _empty_post_init(self: Attribute):
-    """
-    An empty 'post_init' function.
-    Used to replace the default 'post_init' on 'Attribute' when verification is disabled.
-    """
-    pass
+
+def _split_input(data: bytes) -> Iterator[_InputChunk]:
+    """Yield each chunk and the number of lines preceding it."""
+    offset = 0
+    for part in data.split(b"// -----"):
+        with BytesIO(part) as chunk:
+            yield chunk, offset
+        offset += part.count(b"\n")
 
 
 class xDSLOptMain(CommandLineTool):
@@ -91,59 +93,50 @@ class xDSLOptMain(CommandLineTool):
 
         self.ctx.allow_unregistered = self.args.allow_unregistered_dialect
 
-        if self.args.disable_verify:
-            Attribute.__post_init__ = _empty_post_init
-
-        if self.args.syntax_highlight:
-            Diagnostic.colored = True
-
         self.setup_pipeline()
 
     def run(self):
-        """
-        Executes the different steps.
-        """
-        chunks, file_extension = self.prepare_input()
-        output_stream = self.prepare_output()
+        """Parse, transform and emit each input chunk."""
+        printer = SyntaxPrinter if self.args.syntax_highlight else Printer
         try:
-            for i, (chunk, offset) in enumerate(chunks):
-                try:
-                    if i > 0:
-                        output_stream.write("// -----\n")
-                    module = self.parse_chunk(chunk, file_extension, offset)
-
-                    if module is not None:
-                        self.apply_passes(module)
-                        output_stream.write(self.output_resulting_program(module))
-                    output_stream.flush()
-                except ParseError as e:
-                    e.span = dataclasses.replace(e.span, line_offset=offset)
-                    if self.args.parsing_diagnostics:
-                        print(e)
-                    else:
-                        raise
-                except DiagnosticException as e:
-                    if self.args.verify_diagnostics:
-                        print(e)
-                        # Provide a default as the field is set on first note addition
-                        for note in getattr(e, "__notes__", ()):
-                            print(note)
-                    else:
-                        raise
-                finally:
-                    chunk.close()
+            with (
+                diagnostic_printer(printer),
+                self.prepare_input() as (chunks, extension),
+                self.prepare_output() as output,
+            ):
+                for i, (chunk, offset) in enumerate(chunks):
+                    if i:
+                        output.write("// -----\n")
+                    self._process_chunk(chunk, extension, offset, output)
+                    output.flush()
         except ShrinkException:
             assert self.args.shrink
             print("Success, can shrink")
-            # Exit with value 0 to let shrinkray know that it can shrink
-            exit(0)
-        finally:
-            if output_stream is not sys.stdout:
-                output_stream.close()
+            sys.exit(0)
         if self.args.shrink:
             print("Failure, can't shrink")
-            # Exit with non-0 value to let shrinkray know that it cannot shrink
-            exit(1)
+            sys.exit(1)
+
+    def _process_chunk(
+        self, chunk: IO[bytes], extension: str, offset: int, output: IO[str]
+    ) -> None:
+        try:
+            module = self.parse_chunk(chunk, extension, offset)
+            if module is not None:
+                self.apply_passes(module)
+                output.write(self.output_resulting_program(module))
+        except ParseError as e:
+            e.span = dataclasses.replace(e.span, line_offset=offset)
+            if not self.args.parsing_diagnostics:
+                raise
+            print(e)
+        except DiagnosticException as e:
+            if not self.args.verify_diagnostics:
+                raise
+            print(e)
+            # Python creates __notes__ on the first call to add_note.
+            for note in getattr(e, "__notes__", ()):
+                print(note)
 
     def register_all_arguments(self, arg_parser: argparse.ArgumentParser):
         """
@@ -305,7 +298,7 @@ class xDSLOptMain(CommandLineTool):
                 module.verify()
             if previous_pass and next_pass and self.args.print_between_passes:
                 print(f"IR after {previous_pass.name}:")
-                printer = Printer(stream=sys.stdout)
+                printer = Printer()
                 printer.print_op(module)
                 print("\n\n\n")
 
@@ -318,41 +311,22 @@ class xDSLOptMain(CommandLineTool):
             callback,
         )
 
-    def prepare_input(self) -> tuple[list[tuple[IO[bytes], int]], str]:
-        """
-        Prepare input by eventually splitting it in chunks. If not set, the parser
-        registered for this file extension is used.
-        """
+    @contextmanager
+    def prepare_input(self) -> Generator[tuple[Iterable[_InputChunk], str], None, None]:
+        """Provide the input chunks and file extension, leaving standard input open."""
+        source, extension = self.get_input_stream()
+        with nullcontext() if source is getattr(sys.stdin, "buffer", None) else source:
+            if extension not in self.available_frontends:
+                raise ValueError(f"Unrecognized file extension '{extension}'")
+            if self.args.split_input_file:
+                yield _split_input(source.read()), extension
+            else:
+                yield ((source, 0),), extension
 
-        # when using the split input flag, program is split into multiple chunks
-        # it's used for split input file
-
-        chunks: list[tuple[IO[bytes], int]] = []
-        f, file_extension = self.get_input_stream()
-        chunks = [(f, 0)]
-        if self.args.split_input_file:
-            chunks_bytes = f.read().split(b"// -----")
-            chunks_off = accumulate(
-                [0, *[chunk.count(b"\n") for chunk in chunks_bytes[:-1]]]
-            )
-            chunks = [
-                (BytesIO(chunk), off)
-                for chunk, off in zip(chunks_bytes, chunks_off, strict=True)
-            ]
-            f.close()
-
-        if file_extension not in self.available_frontends:
-            for chunk, _ in chunks:
-                chunk.close()
-            raise ValueError(f"Unrecognized file extension '{file_extension}'")
-
-        return chunks, file_extension
-
-    def prepare_output(self) -> IO[str]:
+    def prepare_output(self) -> AbstractContextManager[IO[str]]:
         if self.args.output_file is None:
-            return sys.stdout
-        else:
-            return open(self.args.output_file, "w")
+            return nullcontext(sys.stdout)
+        return open(self.args.output_file, "w")
 
     def apply_passes(self, prog: ModuleOp):
         """Apply passes in order."""

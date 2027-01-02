@@ -1,4 +1,4 @@
-// RUN: xdsl-opt -p test-transform-dialect-erase-schedule %s | filecheck
+// RUN: xdsl-opt -p test-transform-dialect-erase-schedule %s | filecheck %s
 
 func.func @hello() {
     return
