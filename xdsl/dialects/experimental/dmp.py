@@ -29,6 +29,7 @@ from xdsl.irdl import (
     irdl_attr_definition,
     irdl_op_definition,
     operand_def,
+    opt_prop_def,
     opt_result_def,
     prop_def,
     traits_def,
@@ -691,6 +692,8 @@ class SwapOp(IRDLOperation):
     swaps = prop_def(builtin.ArrayAttr[ExchangeDeclarationAttr])
 
     strategy = prop_def(DomainDecompositionStrategy)
+    z_lb = opt_prop_def(builtin.IntegerAttr, prop_name="stencil.z_lb")
+    """Origin of the column after tensorizing the z dimension."""
 
     traits = traits_def(SwapOpHasShapeInferencePatterns(), SwapOpMemoryEffect())
 

@@ -188,10 +188,7 @@ class LowerApplyOp(RewritePattern):
         ]
         send_buf = memref.SubviewOp.get(
             op.field,
-            [
-                (d - s) // 2  # symmetric offset
-                for s, d in zip(send_buf_shape, op.field.type.get_shape(), strict=True)
-            ],
+            op.core_offsets(op.field.type.get_shape(), send_buf_shape),
             (module_wrapper_op.get_param_value("chunk_size").value.data,),
             len(send_buf_shape) * [1],
             MemRefType(op.field.type.get_element_type(), send_buf_shape),

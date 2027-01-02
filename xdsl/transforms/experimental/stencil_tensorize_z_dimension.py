@@ -9,7 +9,6 @@ from xdsl.dialects.arith import (
 )
 from xdsl.dialects.builtin import (
     AnyFloat,
-    ArrayAttr,
     ContainerType,
     DenseIntOrFPElementsAttr,
     FloatAttr,
@@ -215,6 +214,8 @@ class ArithOpTensorize(RewritePattern):
 
 @dataclass(frozen=True)
 class ApplyOpTensorize(RewritePattern):
+    field_shifts: dict[SSAValue, int]
+
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: ApplyOp, rewriter: PatternRewriter, /):
         if all(is_tensorized(arg.type) for arg in op.args):
@@ -223,7 +224,10 @@ class ApplyOpTensorize(RewritePattern):
             )
             for access_op in op.region.walk():
                 if isinstance(access_op, AccessOp):
-                    z_shift = -access_patterns[access_op.temp].halo_in_axis(2)[0]
+                    z_shift = self.field_shifts.get(
+                        access_op.temp,
+                        -access_patterns[access_op.temp].halo_in_axis(2)[0],
+                    )
                     access_op.offset = IndexAttr.from_indices(
                         *[idx.data for idx in access_op.offset.array.data[:-1]],
                         access_op.offset.array.data[-1].data + z_shift,
@@ -289,7 +293,86 @@ class LoadOpTensorize(RewritePattern):
         )
 
 
+def _z_range(value: SSAValue) -> range | None:
+    typ = value.type
+    if isa(typ, FieldType[Attribute] | TempType[Attribute]):
+        bounds = typ.bounds
+        if isinstance(bounds, StencilBoundsAttr) and len(bounds.lb) == 3:
+            return range(bounds.lb.array.data[2].data, bounds.ub.array.data[2].data)
+    return None
+
+
+def _stores_need_offset(
+    value: SSAValue, column: range, exchanges: set[tuple[int, int]]
+) -> bool:
+    """A centered send may feed narrower or wider outputs with the same origin."""
+    needed = False
+    for use in value.uses:
+        apply = use.operation
+        if (
+            not isinstance(apply, ApplyOp)
+            or len(apply.args) != 1
+            or len(apply.res) != 1
+        ):
+            return False
+        core = _z_range(apply.res[0])
+        if core is None or exchanges != {(core.start, len(core))}:
+            return False
+        store = apply.res[0].get_user_of_unique_use()
+        if not isinstance(store, StoreOp) or store.bounds != apply.get_bounds():
+            return False
+        dest = _z_range(store.field)
+        if dest is None or dest.start != column.start:
+            return False
+        needed |= (len(dest) - len(core)) // 2 != core.start - column.start
+    return needed
+
+
+def _column_offsets(module: ModuleOp):
+    """Capture column origins before tensorization drops the field bounds."""
+    origins: dict[dmp.SwapOp, int] = {}
+    shifts: dict[SSAValue, int] = {}
+    for swap in module.walk():
+        if not isinstance(swap, dmp.SwapOp) or not swap.swapped_values:
+            continue
+        # The loaded temporary can cover only part of the physical column.
+        source = swap.input_stencil.owner
+        column = _z_range(
+            source.field if isinstance(source, LoadOp) else swap.swapped_values
+        )
+        if column is None:
+            continue
+        exchanges = {
+            (ex.source_area().offset[2], ex.size[2])
+            for ex in swap.swaps
+            if ex.dims == 3
+        }
+        if any(
+            start - column.start != (len(column) - size) // 2
+            for start, size in exchanges
+        ):
+            origins[swap] = column.start
+        elif isinstance(source, LoadOp) and _stores_need_offset(
+            swap.swapped_values, column, exchanges
+        ):
+            origins[swap] = column.start
+        if not isinstance(source, LoadOp):
+            continue
+        for use in swap.swapped_values.uses:
+            apply = use.operation
+            if not isinstance(apply, ApplyOp) or not apply.res:
+                continue
+            core = _z_range(apply.res[0])
+            if core is None:
+                continue
+            shifts[apply.region.block.args[use.index]] = core.start - column.start
+    return origins, shifts
+
+
+@dataclass(frozen=True)
 class DmpSwapOpTensorize(RewritePattern):
+    origins: dict[dmp.SwapOp, int]
+
     @op_type_rewrite_pattern
     def match_and_rewrite(self, op: dmp.SwapOp, rewriter: PatternRewriter, /):
         if (
@@ -297,10 +380,10 @@ class DmpSwapOpTensorize(RewritePattern):
             and op.swapped_values
             and not is_tensorized(op.swapped_values.type)
         ):
-            rewriter.replace(
-                op,
-                dmp.SwapOp.get(op.input_stencil, op.strategy, ArrayAttr(op.swaps.data)),
-            )
+            swap = dmp.SwapOp.get(op.input_stencil, op.strategy, op.swaps)
+            if op in self.origins:
+                swap.z_lb = builtin.IntegerAttr(self.origins[op], 64)
+            rewriter.replace(op, swap)
 
 
 class StoreOpTensorize(RewritePattern):
@@ -469,15 +552,16 @@ class StencilTensorizeZDimensionPass(ModulePass):
     name = "stencil-tensorize-z-dimension"
 
     def apply(self, ctx: Context, op: ModuleOp) -> None:
+        origins, shifts = _column_offsets(op)
         module_pass = PatternRewriteWalker(
             GreedyRewritePatternApplier(
                 [
                     FuncOpTensorize(),
                     StencilTypeConversion(),  # this needs to come after FuncOpTensorize()
                     LoadOpTensorize(),
-                    ApplyOpTensorize(),
+                    ApplyOpTensorize(shifts),
                     StoreOpTensorize(),
-                    DmpSwapOpTensorize(),
+                    DmpSwapOpTensorize(origins),
                     # AccessOpTensorize(),   # this doesn't work here, using second pass
                 ]
             ),
