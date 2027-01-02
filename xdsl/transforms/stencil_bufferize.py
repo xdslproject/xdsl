@@ -278,11 +278,32 @@ class ApplyStoreFoldPattern(RewritePattern):
                     "Stencil shape inference must be ran before bufferization."
                 )
 
+            # An apply writes its entire domain. Keep smaller stores as copies
+            # from a full-domain destination, allocating one only if needed.
+            stores = [store for store in stores if store.bounds == bounds]
+            destinations = [store.field for store in stores]
+            # A remaining store reads the result at its original position. A
+            # folded field can only supply that copy until its next write.
+            for source in destinations:
+                if not any(
+                    op not in stores
+                    and might_effect(op, {MemoryEffectKind.WRITE}, source)
+                    for use in stored.uses
+                    if isinstance(use.operation, StoreOp)
+                    and use.operation not in stores
+                    for op in walk_from_to(apply, use.operation)
+                ):
+                    break
+            else:
+                field_type = FieldType(bounds, stored.type.element_type)
+                alloc = rewriter.insert(AllocOp(result_types=[field_type]))
+                source = alloc.field
+                destinations.insert(0, source)
+
             new_apply = ApplyOp.build(
-                # We add new destinations for each store of the removed result
                 operands=[
                     apply.args,
-                    (*apply.dest, *(store.field for store in stores)),
+                    (*apply.dest, *destinations),
                 ],
                 # We only remove the considered result
                 result_types=[
@@ -315,7 +336,8 @@ class ApplyStoreFoldPattern(RewritePattern):
             new_return_args = list(
                 old_return.arg[: uf * temp_index]
                 + old_return.arg[uf * (temp_index + 1) :]
-                + old_return.arg[uf * temp_index : uf * (temp_index + 1)] * len(stores)
+                + old_return.arg[uf * temp_index : uf * (temp_index + 1)]
+                * len(destinations)
             )
             new_return = ReturnOp.create(
                 operands=new_return_args,
@@ -325,7 +347,7 @@ class ApplyStoreFoldPattern(RewritePattern):
             rewriter.replace(old_return, new_return)
 
             # Create a load of a destination, for any other user of the result
-            load = LoadOp(stores[0].field, bounds.lb, bounds.ub)
+            load = LoadOp(source, bounds.lb, bounds.ub)
 
             rewriter.replace(
                 op,
