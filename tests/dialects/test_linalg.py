@@ -23,7 +23,7 @@ from xdsl.dialects.builtin import (
 from xdsl.dialects.linalg.abstract_ops import (
     LinalgMemoryEffect,
     LinalgSpeculatable,
-    implicit_build_cast_signed,
+    cast_signed,
 )
 from xdsl.ir import Attribute, Block, BlockArgument, Operation, SSAValue
 from xdsl.ir.affine import AffineExpr, AffineMap
@@ -413,28 +413,33 @@ def test_memory_effect_requires_dps_op():
         (f32, f16, arith.TruncFOp),
     ],
 )
-def test_implicit_build_cast_signed(
+def test_cast_signed(
     from_type: Attribute, to_type: Attribute, op_type: type[Operation]
 ):
-    block = Block(arg_types=[from_type])
-    with ImplicitBuilder(block):
-        result = implicit_build_cast_signed(block.args[0], to_type)
-    (op,) = block.ops
+    value = create_ssa_value(from_type)
+    op, result = cast_signed(value, to_type)
     assert isinstance(op, op_type)
-    assert tuple(op.operands) == (block.args[0],)
+    assert op.parent is None
+    assert tuple(op.operands) == (value,)
     assert tuple(op.results) == (result,)
     assert result.type == to_type
 
 
-def test_implicit_build_cast_signed_same_type():
-    block = Block(arg_types=[i32])
+def test_cast_signed_implicit_builder():
+    block = Block(arg_types=[i8])
     with ImplicitBuilder(block):
-        result = implicit_build_cast_signed(block.args[0], i32)
-    assert result is block.args[0]
-    assert not block.ops
+        op, result = cast_signed(block.args[0], i32)
+    assert tuple(block.ops) == (op,)
+    assert isinstance(op, arith.ExtSIOp)
+    assert result is op.result
 
 
-def test_implicit_build_cast_signed_unsupported_type():
+def test_cast_signed_same_type():
+    value = create_ssa_value(i32)
+    assert cast_signed(value, i32) == (None, value)
+
+
+def test_cast_signed_unsupported_type():
     value = create_ssa_value(IndexType())
     with pytest.raises(ValueError, match="cannot cast a value of type index to i32"):
-        implicit_build_cast_signed(value, i32)
+        cast_signed(value, i32)
