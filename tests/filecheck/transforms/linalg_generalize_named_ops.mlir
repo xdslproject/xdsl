@@ -105,3 +105,40 @@ linalg.pooling_nchw_max {dilations = dense<[2, 3]> : tensor<2xi64>, strides = de
 //CHECK-NEXT:     linalg.yield %48 : f32
 //CHECK-NEXT:   }
 linalg.fill ins(%v : f32) outs(%filled : memref<4x5xf32>)
+
+//CHECK-NEXT:   %ia, %ib, %ic = "test.op"() : () -> (memref<2x3xi8>, memref<3x4xi8>, memref<2x4xi32>)
+//CHECK-NEXT:   %fa, %fb, %fc = "test.op"() : () -> (memref<2x3xf16>, memref<3x4xf16>, memref<2x4xf32>)
+//CHECK-NEXT:   %m1, %m2, %m3 = "test.op"() : () -> (memref<1x4x16x16xf16>, memref<6x4x3x3xf16>, memref<1x6x6x4xf32>)
+%ia, %ib, %ic = "test.op"() : () -> (memref<2x3xi8>, memref<3x4xi8>, memref<2x4xi32>)
+%fa, %fb, %fc = "test.op"() : () -> (memref<2x3xf16>, memref<3x4xf16>, memref<2x4xf32>)
+%m1, %m2, %m3 = "test.op"() : () -> (memref<1x4x16x16xf16>, memref<6x4x3x3xf16>, memref<1x6x6x4xf32>)
+
+//CHECK-NEXT:   linalg.generic {indexing_maps = [affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = ["parallel", "parallel", "reduction"]} ins(%ia, %ib : memref<2x3xi8>, memref<3x4xi8>) outs(%ic : memref<2x4xi32>) {
+//CHECK-NEXT:   ^bb0(%50: i8, %51: i8, %52: i32):
+//CHECK-NEXT:     %53 = arith.extsi %50 : i8 to i32
+//CHECK-NEXT:     %54 = arith.extsi %51 : i8 to i32
+//CHECK-NEXT:     %55 = arith.muli %53, %54 : i32
+//CHECK-NEXT:     %56 = arith.addi %55, %52 : i32
+//CHECK-NEXT:     linalg.yield %56 : i32
+//CHECK-NEXT:   }
+linalg.matmul ins(%ia, %ib : memref<2x3xi8>, memref<3x4xi8>) outs(%ic : memref<2x4xi32>)
+
+//CHECK-NEXT:   linalg.generic {indexing_maps = [affine_map<(d0, d1, d2) -> (d0, d2)>, affine_map<(d0, d1, d2) -> (d2, d1)>, affine_map<(d0, d1, d2) -> (d0, d1)>], iterator_types = ["parallel", "parallel", "reduction"]} ins(%fa, %fb : memref<2x3xf16>, memref<3x4xf16>) outs(%fc : memref<2x4xf32>) {
+//CHECK-NEXT:   ^bb0(%57: f16, %58: f16, %59: f32):
+//CHECK-NEXT:     %60 = arith.extf %57 : f16 to f32
+//CHECK-NEXT:     %61 = arith.extf %58 : f16 to f32
+//CHECK-NEXT:     %62 = arith.mulf %60, %61 : f32
+//CHECK-NEXT:     %63 = arith.addf %62, %59 : f32
+//CHECK-NEXT:     linalg.yield %63 : f32
+//CHECK-NEXT:   }
+linalg.matmul ins(%fa, %fb : memref<2x3xf16>, memref<3x4xf16>) outs(%fc : memref<2x4xf32>)
+
+//CHECK-NEXT:   linalg.generic {indexing_maps = [affine_map<(d0, d1, d2, d3, d4, d5, d6) -> (d0, d4, ((d2 * 2) + (d5 * 2)), ((d3 * 3) + (d6 * 3)))>, affine_map<(d0, d1, d2, d3, d4, d5, d6) -> (d1, d4, d5, d6)>, affine_map<(d0, d1, d2, d3, d4, d5, d6) -> (d0, d1, d2, d3)>], iterator_types = ["parallel", "parallel", "parallel", "parallel", "reduction", "reduction", "reduction"]} ins(%m1, %m2 : memref<1x4x16x16xf16>, memref<6x4x3x3xf16>) outs(%m3 : memref<1x6x6x4xf32>) {
+//CHECK-NEXT:   ^bb0(%64: f16, %65: f16, %66: f32):
+//CHECK-NEXT:     %67 = arith.extf %64 : f16 to f32
+//CHECK-NEXT:     %68 = arith.extf %65 : f16 to f32
+//CHECK-NEXT:     %69 = arith.mulf %67, %68 : f32
+//CHECK-NEXT:     %70 = arith.addf %69, %66 : f32
+//CHECK-NEXT:     linalg.yield %70 : f32
+//CHECK-NEXT:   }
+linalg.conv_2d_nchw_fchw {dilations = dense<[2, 3]> : tensor<2xi64>, strides = dense<[2, 3]> : tensor<2xi64>} ins(%m1, %m2 : memref<1x4x16x16xf16>, memref<6x4x3x3xf16>) outs(%m3 : memref<1x6x6x4xf32>)

@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from xdsl.builder import Builder
+from xdsl.builder import Builder, ImplicitBuilder
 from xdsl.dialects import arith, func, linalg, memref, test
 from xdsl.dialects.builtin import (
     DYNAMIC_INDEX,
@@ -11,13 +11,21 @@ from xdsl.dialects.builtin import (
     ArrayAttr,
     DenseArrayBase,
     FloatAttr,
+    IndexType,
     MemRefType,
     TensorType,
+    f16,
     f32,
+    i8,
+    i32,
     i64,
 )
-from xdsl.dialects.linalg.abstract_ops import LinalgMemoryEffect, LinalgSpeculatable
-from xdsl.ir import BlockArgument, Operation, SSAValue
+from xdsl.dialects.linalg.abstract_ops import (
+    LinalgMemoryEffect,
+    LinalgSpeculatable,
+    cast_signed,
+)
+from xdsl.ir import Attribute, Block, BlockArgument, Operation, SSAValue
 from xdsl.ir.affine import AffineExpr, AffineMap
 from xdsl.traits import (
     EffectInstance,
@@ -392,3 +400,46 @@ def test_effects_unknown_payload():
 def test_memory_effect_requires_dps_op():
     with pytest.raises(TypeError, match="DestinationStyleOperation"):
         LinalgMemoryEffect.get_effects(test.TestOp())
+
+
+@pytest.mark.parametrize(
+    "from_type, to_type, op_type",
+    [
+        (i8, i32, arith.ExtSIOp),
+        (i32, i8, arith.TruncIOp),
+        (i32, f32, arith.SIToFPOp),
+        (f32, i32, arith.FPToSIOp),
+        (f16, f32, arith.ExtFOp),
+        (f32, f16, arith.TruncFOp),
+    ],
+)
+def test_cast_signed(
+    from_type: Attribute, to_type: Attribute, op_type: type[Operation]
+):
+    value = create_ssa_value(from_type)
+    op, result = cast_signed(value, to_type)
+    assert isinstance(op, op_type)
+    assert op.parent is None
+    assert tuple(op.operands) == (value,)
+    assert tuple(op.results) == (result,)
+    assert result.type == to_type
+
+
+def test_cast_signed_implicit_builder():
+    block = Block(arg_types=[i8])
+    with ImplicitBuilder(block):
+        op, result = cast_signed(block.args[0], i32)
+    assert tuple(block.ops) == (op,)
+    assert isinstance(op, arith.ExtSIOp)
+    assert result is op.result
+
+
+def test_cast_signed_same_type():
+    value = create_ssa_value(i32)
+    assert cast_signed(value, i32) == (None, value)
+
+
+def test_cast_signed_unsupported_type():
+    value = create_ssa_value(IndexType())
+    with pytest.raises(ValueError, match="cannot cast a value of type index to i32"):
+        cast_signed(value, i32)

@@ -44,6 +44,43 @@ from xdsl.utils.hints import isa
 from .attrs import IteratorTypeAttr
 
 
+def cast_signed(
+    value: SSAValue, to_type: Attribute
+) -> tuple[Operation | None, SSAValue]:
+    """
+    Cast `value` to `to_type` like the default `cast_signed` of MLIR's named linalg
+    ops, which treats integers as signed. Returns the cast op and its result, or
+    `None` and `value` itself if `value` already has that type. The op is not
+    inserted by this function, so callers outside an `ImplicitBuilder` insert it
+    themselves.
+    """
+    from_type = value.type
+    if from_type == to_type:
+        return None, value
+    if not isa(from_type, IntegerType | AnyFloat) or not isa(
+        to_type, IntegerType | AnyFloat
+    ):
+        raise ValueError(f"cannot cast a value of type {from_type} to {to_type}")
+    from_int = isinstance(from_type, IntegerType)
+    to_int = isinstance(to_type, IntegerType)
+    ext = from_type.bitwidth < to_type.bitwidth
+    match from_int, to_int, ext:
+        case True, True, True:
+            op_type = arith.ExtSIOp
+        case True, True, False:
+            op_type = arith.TruncIOp
+        case True, False, _:
+            op_type = arith.SIToFPOp
+        case False, True, _:
+            op_type = arith.FPToSIOp
+        case False, False, True:
+            op_type = arith.ExtFOp
+        case False, False, False:
+            op_type = arith.TruncFOp
+    op = op_type.build(operands=[value], result_types=[to_type])
+    return op, op.results[0]
+
+
 class LoopBoundSource(NamedTuple):
     """Source information for one loop upper bound."""
 
@@ -672,13 +709,8 @@ class ConvOperation(NamedOperation, ABC):
 
         @Builder.implicit_region(arg_types)
         def hidden_region(args: tuple[BlockArgument, ...]) -> None:
-            if arg_types[0] != arg_types[-1]:
-                assert isinstance(arg_types[-1], IntegerType)
-                a = arith.ExtSIOp(args[0], arg_types[-1])
-                b = arith.ExtSIOp(args[1], arg_types[-1])
-            else:
-                a = args[0]
-                b = args[1]
+            _, a = cast_signed(args[0], arg_types[-1])
+            _, b = cast_signed(args[1], arg_types[-1])
             result = mul(a, b)
             mac = add(result, args[2])
             YieldOp(mac)
