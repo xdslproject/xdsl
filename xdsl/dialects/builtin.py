@@ -253,6 +253,10 @@ class ArrayAttr(
     def __iter__(self) -> Iterator[AttributeCovT]:
         return iter(self.data)
 
+    @override
+    def walk_immediate_sub_elements(self) -> Iterable[Attribute]:
+        return self
+
     @overload
     def __getitem__(self, index: slice) -> ArrayAttr[AttributeCovT]: ...
     @overload
@@ -2093,6 +2097,10 @@ class DictionaryAttr(_BuiltinData[immutabledict[str, Attribute]]):
         if not isinstance(value, immutabledict):
             value = immutabledict(value)
         super().__init__(value)
+
+    @override
+    def walk_immediate_sub_elements(self) -> Iterable[Attribute]:
+        return self.data.values()
 
     def print_builtin(self, printer: Printer):
         printer.print_attr_dict(self.data)

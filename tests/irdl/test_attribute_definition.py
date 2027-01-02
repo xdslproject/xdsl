@@ -871,6 +871,10 @@ def test_informative_constraint():
 class ListData(GenericData[tuple[AttributeInvT, ...]], Generic[AttributeInvT]):
     name = "test.list"
 
+    @override
+    def walk_immediate_sub_elements(self) -> tuple[AttributeInvT, ...]:
+        return self.data
+
     @classmethod
     def parse_parameter(cls, parser: AttrParser) -> tuple[AttributeInvT, ...]:
         raise NotImplementedError()
@@ -889,6 +893,14 @@ class ListData(GenericData[tuple[AttributeInvT, ...]], Generic[AttributeInvT]):
     @staticmethod
     def from_list(data: list[AttributeInvT]) -> ListData[AttributeInvT]:
         return ListData(tuple(data))
+
+
+def test_attribute_walk_custom_data():
+    leaf = IntListData((1, 2))
+    inner = ListData((leaf,))
+    root = ListData((inner,))
+
+    assert list(root.walk()) == [root, inner, leaf]
 
 
 AnyListData: TypeAlias = ListData[Attribute]
