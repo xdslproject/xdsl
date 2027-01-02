@@ -376,7 +376,7 @@ class Variadicity(Enum):
 _ElementT = TypeVar("_ElementT", covariant=True)
 
 
-class IRConstructDef(ABC, Generic[_ElementT]):
+class IRConstructDefinition(ABC, Generic[_ElementT]):
     """
     A named field in an operation's operands, results, regions or successors.
 
@@ -400,7 +400,7 @@ class IRConstructDef(ABC, Generic[_ElementT]):
 
 
 @dataclass(frozen=True)
-class OperandDef(IRConstructDef[ir.SSAValue]):
+class OperandDef(IRConstructDefinition[ir.SSAValue]):
     """An IRDL operand definition."""
 
     name = "operand"
@@ -427,7 +427,7 @@ OptOperand: TypeAlias = ir.SSAValue | None
 
 
 @dataclass(frozen=True)
-class ResultDef(IRConstructDef[ir.OpResult]):
+class ResultDef(IRConstructDefinition[ir.OpResult]):
     """An IRDL result definition."""
 
     name = "result"
@@ -453,7 +453,7 @@ OptOpResult: TypeAlias = ir.OpResult[ir.AttributeInvT] | None
 
 
 @dataclass(frozen=True)
-class RegionDef(IRConstructDef[ir.Region]):
+class RegionDef(IRConstructDefinition[ir.Region]):
     """An IRDL region definition."""
 
     name = "region"
@@ -478,7 +478,7 @@ OptRegion: TypeAlias = ir.Region | None
 
 
 @dataclass(frozen=True)
-class SuccessorDef(IRConstructDef[ir.Block]):
+class SuccessorDef(IRConstructDefinition[ir.Block]):
     """An IRDL successor definition."""
 
     name = "successor"
@@ -1469,7 +1469,7 @@ _T = TypeVar("_T")
 def irdl_build_arg_list(
     construct: VarIRConstruct,
     args: Sequence[_T | Sequence[_T] | None],
-    arg_defs: Sequence[tuple[str, IRConstructDef[object]]],
+    arg_defs: Sequence[tuple[str, IRConstructDefinition[object]]],
     error_prefix: str = "",
 ) -> tuple[list[_T], list[int]]:
     """Build a list of arguments (operands, results, regions)"""
